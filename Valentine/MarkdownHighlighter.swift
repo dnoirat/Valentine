@@ -1,4 +1,4 @@
-import AppKit
+import AppKit 
 
 final class MarkdownHighlighter {
     private let baseFont = NSFont.monospacedSystemFont(ofSize: 15, weight: .regular)

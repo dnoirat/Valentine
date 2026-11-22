@@ -1,4 +1,4 @@
-import AppKit
+import AppKit 
 
 enum MarkdownFormattingAction {
     case bold
