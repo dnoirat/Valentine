@@ -23,6 +23,7 @@ struct ValentineDocumentContainerView: View {
     @Binding var text: String
     let fileURL: URL?
     @State private var isModified: Bool
+    @ObservedObject private var typography = ValentineTypographySettings.shared
 
     init(text: Binding<String>, fileURL: URL?) {
         self._text = text
@@ -43,6 +44,7 @@ struct ValentineDocumentContainerView: View {
                 isModified: isModified
             )
         }
+        .preferredColorScheme(typography.backgroundPreset.isDark ? .dark : .light)
     }
 }
 

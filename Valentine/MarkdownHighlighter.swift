@@ -1,7 +1,6 @@
 import AppKit
 
 final class MarkdownHighlighter {
-    // Expressions régulières précompilées une seule fois
     private static let headingRegex = try! NSRegularExpression(pattern: #"^(#{1,6})([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
     private static let hrRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#, options: [.anchorsMatchLines])
     private static let bulletListRegex = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+])([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
@@ -29,13 +28,13 @@ final class MarkdownHighlighter {
     private var codeBlockParagraphStyle: NSParagraphStyle
     private var blockquoteParagraphStyle: NSParagraphStyle
 
+    private var textColor: NSColor
+    private var syntaxColor: NSColor
+    private var secondaryColor: NSColor
+    private var codeFillColor: NSColor
     private let hiddenMarkerFont = NSFont.systemFont(ofSize: 0.01)
-    private let textColor = NSColor.textColor
-    private let syntaxColor = NSColor.tertiaryLabelColor
-    private let secondaryColor = NSColor.secondaryLabelColor
     private let accentColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
-    private let highlightFillColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.14)
-    private let codeFillColor = NSColor.quaternaryLabelColor
+    private let highlightFillColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.16)
 
     private var previousActiveLineRange: NSRange?
 
@@ -54,6 +53,10 @@ final class MarkdownHighlighter {
         self.flatParagraphStyle = Self.buildParagraphStyle(lineSpacing: typography.lineSpacing)
         self.codeBlockParagraphStyle = Self.buildParagraphStyle(lineSpacing: typography.lineSpacing, headIndent: 16, tailIndent: -16)
         self.blockquoteParagraphStyle = Self.buildParagraphStyle(lineSpacing: typography.lineSpacing, headIndent: 16)
+        self.textColor = typography.textColor
+        self.syntaxColor = typography.syntaxColor
+        self.secondaryColor = typography.secondaryTextColor
+        self.codeFillColor = typography.codeFillColor
     }
 
     @discardableResult
@@ -73,6 +76,10 @@ final class MarkdownHighlighter {
         flatParagraphStyle = Self.buildParagraphStyle(lineSpacing: newTypography.lineSpacing)
         codeBlockParagraphStyle = Self.buildParagraphStyle(lineSpacing: newTypography.lineSpacing, headIndent: 16, tailIndent: -16)
         blockquoteParagraphStyle = Self.buildParagraphStyle(lineSpacing: newTypography.lineSpacing, headIndent: 16)
+        textColor = newTypography.textColor
+        syntaxColor = newTypography.syntaxColor
+        secondaryColor = newTypography.secondaryTextColor
+        codeFillColor = newTypography.codeFillColor
         return true
     }
 
@@ -113,7 +120,7 @@ final class MarkdownHighlighter {
 
         textStorage.beginEditing()
 
-        // 1. Style de base sur la plage cible (avec alinéa sur les paragraphes courants)
+        // 1. Style de base sur la plage cible
         textStorage.setAttributes([
             .font: baseFont,
             .foregroundColor: textColor,
@@ -355,7 +362,7 @@ final class MarkdownHighlighter {
             }
         }
 
-        // 14. Italique (*texte* ou _texte_) — applique CourierPrime-BoldItalic si déjà en gras
+        // 14. Italique (*texte* ou _texte_)
         applyRegex(Self.italicRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let openMarker = match.range(at: 1)
             let contentRange = match.range(at: 2)

@@ -23,12 +23,16 @@ struct ValentineStatusBar: View {
         return (words, characters, lines)
     }
 
+    private var effectiveColorScheme: ColorScheme {
+        typography.backgroundPreset.isDark ? .dark : .light
+    }
+
     var body: some View {
         let currentStats = stats
 
         VStack(spacing: 0) {
             Divider()
-                .opacity(0.45)
+                .opacity(0.35)
 
             HStack(spacing: 14) {
                 HStack(spacing: 7) {
@@ -76,7 +80,7 @@ struct ValentineStatusBar: View {
 
                 Divider()
                     .frame(height: 11)
-                    .opacity(0.5)
+                    .opacity(0.45)
 
                 Button {
                     isShowingTypographyPopover.toggle()
@@ -101,8 +105,10 @@ struct ValentineStatusBar: View {
             }
             .padding(.horizontal, 16)
             .frame(height: 26)
-            .background(Color(nsColor: .textBackgroundColor))
+            .background(Color(nsColor: typography.backgroundPreset.backgroundColor))
+            .environment(\.colorScheme, effectiveColorScheme)
         }
+        .colorScheme(effectiveColorScheme)
     }
 }
 
@@ -143,13 +149,15 @@ private struct ValentineTypographyPopoverView: View {
     private let sizePresets = ValentineFontSizePreset.allCases
     private let spacingPresets = ValentineLineSpacingPreset.allCases
     private let indentPresets = ValentineFirstLineIndentPreset.allCases
+    private let backgroundPresets = ValentineBackgroundPreset.allCases
 
     private var isDefaultTypography: Bool {
-            typography.sizePreset == .m
-                && spacingIndex == 2
-                && indentIndex == 0
-        }
-    
+        typography.sizePreset == .m
+            && typography.lineSpacingPreset == .oneHalf
+            && typography.firstLineIndentPreset == .none
+            && typography.backgroundPreset == .white
+    }
+
     private var sizeIndex: Int {
         sizePresets.firstIndex(of: typography.sizePreset) ?? 2
     }
@@ -195,7 +203,50 @@ private struct ValentineTypographyPopoverView: View {
     var body: some View {
         let indentCount = typography.firstLineIndentCharacters
 
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 15) {
+            settingBlock(
+                title: "Papier",
+                value: typography.backgroundPreset.title
+            ) {
+                HStack(spacing: 0) {
+                    ForEach(Array(backgroundPresets.enumerated()), id: \.element.id) { index, preset in
+                        let isSelected = typography.backgroundPreset == preset
+
+                        Button {
+                            typography.backgroundPreset = preset
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(preset.swatchColor)
+                                    .frame(width: 24, height: 24)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
+                                    )
+
+                                if isSelected {
+                                    Circle()
+                                        .strokeBorder(olivettiRed, lineWidth: 2)
+                                        .frame(width: 30, height: 30)
+                                }
+                            }
+                            .frame(width: 32, height: 32)
+                            .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(preset.title)
+
+                        if index < backgroundPresets.count - 1 {
+                            Spacer()
+                        }
+                    }
+                }
+                .padding(.top, 2)
+            }
+
+            Divider()
+                .opacity(0.45)
+
             settingBlock(
                 title: "Taille de police",
                 value: "\(typography.sizePreset.rawValue) · \(Int(typography.fontSize)) pt"
@@ -255,7 +306,7 @@ private struct ValentineTypographyPopoverView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(isDefaultTypography)
-                .help("Rétablir la typographie par défaut (M · 1.5 · 0)")
+                .help("Rétablir la typographie et le papier par défaut")
             }
             .padding(.top, -6)
         }

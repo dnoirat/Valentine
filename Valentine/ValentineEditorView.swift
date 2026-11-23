@@ -22,6 +22,12 @@ final class ValentineTextView: NSTextView {
         }
     }
 
+    var editorBackgroundColor: NSColor = ValentineTypographySnapshot.default.backgroundColor {
+        didSet {
+            needsDisplay = true
+        }
+    }
+
     private let minimumHorizontalInset: CGFloat = 32
 
     override func layout() {
@@ -47,8 +53,13 @@ final class ValentineTextView: NSTextView {
         }
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.textBackgroundColor.setFill()
+        editorBackgroundColor.setFill()
         dirtyRect.fill()
 
         CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
@@ -130,15 +141,42 @@ struct ValentineEditorView: NSViewRepresentable {
         return paragraphStyle
     }
 
-    private func applyTypography(_ snapshot: ValentineTypographySnapshot, to textView: ValentineTextView) {
+    private func scheduleWindowAppearanceUpdate(_ snapshot: ValentineTypographySnapshot, for textView: NSTextView) {
+        DispatchQueue.main.async { [weak textView] in
+            guard let window = textView?.window else { return }
+            if window.appearance?.name != snapshot.appearance?.name {
+                window.appearance = snapshot.appearance
+            }
+            if window.backgroundColor != snapshot.backgroundColor {
+                window.backgroundColor = snapshot.backgroundColor
+            }
+            if !window.titlebarAppearsTransparent {
+                window.titlebarAppearsTransparent = true
+            }
+            if window.titlebarSeparatorStyle != .none {
+                window.titlebarSeparatorStyle = .none
+            }
+        }
+    }
+
+    private func applyTypography(
+        _ snapshot: ValentineTypographySnapshot,
+        to textView: ValentineTextView,
+        in scrollView: NSScrollView
+    ) {
         let paragraphStyle = makeDefaultParagraphStyle(for: snapshot)
         textView.maxColumnWidth = snapshot.maxColumnWidth
+        textView.editorBackgroundColor = snapshot.backgroundColor
         textView.defaultParagraphStyle = paragraphStyle
+
+        scrollView.appearance = snapshot.appearance
+        scrollView.drawsBackground = true
+        scrollView.backgroundColor = snapshot.backgroundColor
 
         var typing = textView.typingAttributes
         typing[.paragraphStyle] = paragraphStyle
         typing[.font] = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
-        typing[.foregroundColor] = NSColor.textColor
+        typing[.foregroundColor] = snapshot.textColor
         textView.typingAttributes = typing
 
         if let storage = textView.textStorage, storage.length > 0 {
@@ -196,7 +234,7 @@ struct ValentineEditorView: NSViewRepresentable {
             .cursor: NSCursor.pointingHand
         ]
 
-        applyTypography(currentTypography, to: textView)
+        applyTypography(currentTypography, to: textView, in: scrollView)
 
         textView.string = text
         if let storage = textView.textStorage {
@@ -206,6 +244,7 @@ struct ValentineEditorView: NSViewRepresentable {
 
         DispatchQueue.main.async {
             context.coordinator.attach(textView: textView)
+            self.scheduleWindowAppearanceUpdate(currentTypography, for: textView)
             textView.window?.makeFirstResponder(textView)
         }
 
@@ -223,7 +262,8 @@ struct ValentineEditorView: NSViewRepresentable {
             if let storage = textView.textStorage {
                 context.coordinator.highlighter.highlight(storage, selectedRange: textView.selectedRange())
             }
-            applyTypography(currentTypography, to: textView)
+            applyTypography(currentTypography, to: textView, in: nsView)
+            scheduleWindowAppearanceUpdate(currentTypography, for: textView)
         }
 
         if textView.string != text {
