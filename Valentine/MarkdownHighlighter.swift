@@ -21,9 +21,11 @@ final class MarkdownHighlighter {
     private var baseFont: NSFont
     private var boldFont: NSFont
     private var italicFont: NSFont
+    private var boldItalicFont: NSFont
     private var footnoteRefFont: NSFont
     private var headingFonts: [Int: NSFont]
     private var defaultParagraphStyle: NSParagraphStyle
+    private var flatParagraphStyle: NSParagraphStyle
     private var codeBlockParagraphStyle: NSParagraphStyle
     private var blockquoteParagraphStyle: NSParagraphStyle
 
@@ -42,9 +44,14 @@ final class MarkdownHighlighter {
         self.baseFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .regular)
         self.boldFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .bold)
         self.italicFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .regular, italic: true)
+        self.boldItalicFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .bold, italic: true)
         self.footnoteRefFont = typography.fontFamily.makeFont(size: max(11, typography.fontSize - 2), weight: .bold)
         self.headingFonts = Self.buildHeadingFonts(for: typography)
-        self.defaultParagraphStyle = Self.buildParagraphStyle(lineSpacing: typography.lineSpacing)
+        self.defaultParagraphStyle = Self.buildParagraphStyle(
+            lineSpacing: typography.lineSpacing,
+            firstLineIndent: typography.firstLineIndentPoints
+        )
+        self.flatParagraphStyle = Self.buildParagraphStyle(lineSpacing: typography.lineSpacing)
         self.codeBlockParagraphStyle = Self.buildParagraphStyle(lineSpacing: typography.lineSpacing, headIndent: 16, tailIndent: -16)
         self.blockquoteParagraphStyle = Self.buildParagraphStyle(lineSpacing: typography.lineSpacing, headIndent: 16)
     }
@@ -56,9 +63,14 @@ final class MarkdownHighlighter {
         baseFont = newTypography.fontFamily.makeFont(size: newTypography.fontSize, weight: .regular)
         boldFont = newTypography.fontFamily.makeFont(size: newTypography.fontSize, weight: .bold)
         italicFont = newTypography.fontFamily.makeFont(size: newTypography.fontSize, weight: .regular, italic: true)
+        boldItalicFont = newTypography.fontFamily.makeFont(size: newTypography.fontSize, weight: .bold, italic: true)
         footnoteRefFont = newTypography.fontFamily.makeFont(size: max(11, newTypography.fontSize - 2), weight: .bold)
         headingFonts = Self.buildHeadingFonts(for: newTypography)
-        defaultParagraphStyle = Self.buildParagraphStyle(lineSpacing: newTypography.lineSpacing)
+        defaultParagraphStyle = Self.buildParagraphStyle(
+            lineSpacing: newTypography.lineSpacing,
+            firstLineIndent: newTypography.firstLineIndentPoints
+        )
+        flatParagraphStyle = Self.buildParagraphStyle(lineSpacing: newTypography.lineSpacing)
         codeBlockParagraphStyle = Self.buildParagraphStyle(lineSpacing: newTypography.lineSpacing, headIndent: 16, tailIndent: -16)
         blockquoteParagraphStyle = Self.buildParagraphStyle(lineSpacing: newTypography.lineSpacing, headIndent: 16)
         return true
@@ -81,7 +93,6 @@ final class MarkdownHighlighter {
         let nsText = text as NSString
         let currentActiveLine = activeLineRange(in: nsText, selectedRange: selectedRange)
 
-        // Détermine la zone cible : tout le document si non précisé ou petit document, sinon fenêtre incrémentale
         let targetRange: NSRange
         if let editedRange = editedRange, fullLength > 2_000 {
             var dirty = editedRange
@@ -91,7 +102,6 @@ final class MarkdownHighlighter {
             if let previous = previousActiveLineRange, NSMaxRange(previous) <= fullLength {
                 dirty = NSUnionRange(dirty, previous)
             }
-            // Étend de quelques lignes au-dessus et en dessous pour les commentaires multi-lignes (%%...%%)
             let contextStart = max(0, dirty.location - 400)
             let contextEnd = min(fullLength, NSMaxRange(dirty) + 400)
             targetRange = nsText.lineRange(for: NSRange(location: contextStart, length: contextEnd - contextStart))
@@ -103,7 +113,7 @@ final class MarkdownHighlighter {
 
         textStorage.beginEditing()
 
-        // 1. Style de base sur la plage cible
+        // 1. Style de base sur la plage cible (avec alinéa sur les paragraphes courants)
         textStorage.setAttributes([
             .font: baseFont,
             .foregroundColor: textColor,
@@ -132,7 +142,7 @@ final class MarkdownHighlighter {
             ], range: intersection)
         }
 
-        // 2 bis. Tableaux Markdown (| col1 | col2 |) — toujours en mode rendu, même lorsque le curseur est dans une cellule
+        // 2 bis. Tableaux Markdown
         let effectiveColumnWidth = editorColumnWidth ?? TableRenderer.defaultEditorColumnWidth
         let tables = TableRenderer.findTables(
             in: text,
@@ -157,19 +167,16 @@ final class MarkdownHighlighter {
                 ], range: fullIntersection)
             }
 
-            // En-tête en gras (pour conserver la métrique exacte de la ligne)
             let headerIntersection = NSIntersectionRange(table.headerRow.lineRange, targetRange)
             if headerIntersection.length > 0 {
                 textStorage.addAttribute(.font, value: boldFont, range: headerIntersection)
             }
 
-            // Masquer le contenu de la ligne séparatrice |---|---| (tout en conservant son \n)
             let sepBodyLength = max(0, table.separatorLineRange.length - 1)
             if sepBodyLength > 0 {
                 hideRange(NSRange(location: table.separatorLineRange.location, length: sepBodyLength), in: textStorage)
             }
 
-            // Appliquer le rendu transparent sur l'en-tête et chaque ligne du corps
             TableRenderer.applyRowLayout(table.headerRow, table: table, to: textStorage, hiddenMarkerFont: hiddenMarkerFont)
             for bodyRow in table.bodyRows {
                 TableRenderer.applyRowLayout(bodyRow, table: table, to: textStorage, hiddenMarkerFont: hiddenMarkerFont)
@@ -178,7 +185,7 @@ final class MarkdownHighlighter {
 
         let excludedRanges = codeBlockRanges + renderedTableRanges
 
-        // 3. Titres (# Titre)
+        // 3. Titres (# Titre) — sans alinéa
         applyRegex(Self.headingRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let hashesRange = match.range(at: 1)
             let spaceRange = match.range(at: 2)
@@ -187,6 +194,7 @@ final class MarkdownHighlighter {
             let level = hashesRange.length
             let headingFont = self.headingFonts[level] ?? self.boldFont
 
+            textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
             textStorage.addAttribute(.font, value: headingFont, range: titleTextRange)
 
             let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
@@ -199,10 +207,13 @@ final class MarkdownHighlighter {
             }
         }
 
-        // 4. Règles horizontales (---, ***, ___)
+        // 4. Règles horizontales (---, ***, ___) — sans alinéa
         applyRegex(Self.hrRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
-            textStorage.addAttribute(.valentineHorizontalRule, value: true, range: match.range)
+            textStorage.addAttributes([
+                .valentineHorizontalRule: true,
+                .paragraphStyle: self.flatParagraphStyle
+            ], range: match.range)
 
             if reveal {
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range)
@@ -211,13 +222,15 @@ final class MarkdownHighlighter {
             }
         }
 
-        // 5. Listes à puces (- / * / +)
+        // 5. Listes à puces (- / * / +) — sans alinéa
         applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
             textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 2))
         }
 
-        // 6. Listes numérotées (1. )
+        // 6. Listes numérotées (1. ) — sans alinéa
         applyRegex(Self.numberedListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
             textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 1))
         }
 
@@ -243,8 +256,9 @@ final class MarkdownHighlighter {
             }
         }
 
-        // 8. Définitions de notes de bas de page ([^1]: note)
+        // 8. Définitions de notes de bas de page ([^1]: note) — sans alinéa
         applyRegex(Self.footnoteDefRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
             textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 1))
             textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: match.range(at: 2))
         }
@@ -341,14 +355,16 @@ final class MarkdownHighlighter {
             }
         }
 
-        // 14. Italique (*texte* ou _texte_)
+        // 14. Italique (*texte* ou _texte_) — applique CourierPrime-BoldItalic si déjà en gras
         applyRegex(Self.italicRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let openMarker = match.range(at: 1)
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
             let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
 
-            textStorage.addAttribute(.font, value: self.italicFont, range: contentRange)
+            let existingFont = textStorage.attribute(.font, at: contentRange.location, effectiveRange: nil) as? NSFont
+            let isAlreadyBold = existingFont?.fontDescriptor.symbolicTraits.contains(.bold) ?? false
+            textStorage.addAttribute(.font, value: isAlreadyBold ? self.boldItalicFont : self.italicFont, range: contentRange)
 
             if reveal {
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
@@ -401,6 +417,7 @@ final class MarkdownHighlighter {
 
     private static func buildParagraphStyle(
         lineSpacing: CGFloat,
+        firstLineIndent: CGFloat = 0,
         headIndent: CGFloat = 0,
         tailIndent: CGFloat = 0
     ) -> NSParagraphStyle {
@@ -410,6 +427,8 @@ final class MarkdownHighlighter {
         if headIndent != 0 {
             style.firstLineHeadIndent = headIndent
             style.headIndent = headIndent
+        } else if firstLineIndent != 0 {
+            style.firstLineHeadIndent = firstLineIndent
         }
         if tailIndent != 0 {
             style.tailIndent = tailIndent

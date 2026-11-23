@@ -72,6 +72,30 @@ final class ValentineTextView: NSTextView {
         super.mouseDown(with: event)
     }
 
+    override func insertTab(_ sender: Any?) {
+        if TableRenderer.handleNavigation(.nextCell, in: self) {
+            updateNativeInsertionIndicatorVisibility()
+            return
+        }
+        super.insertTab(sender)
+    }
+
+    override func insertBacktab(_ sender: Any?) {
+        if TableRenderer.handleNavigation(.previousCell, in: self) {
+            updateNativeInsertionIndicatorVisibility()
+            return
+        }
+        super.insertBacktab(sender)
+    }
+
+    override func insertNewline(_ sender: Any?) {
+        if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
+            updateNativeInsertionIndicatorVisibility()
+            return
+        }
+        super.insertNewline(sender)
+    }
+
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
         if TableRenderer.isLocationInsideTable(selectedRange().location, in: self) {
             return
@@ -89,11 +113,39 @@ final class ValentineTextView: NSTextView {
 
 struct ValentineEditorView: NSViewRepresentable {
     @Binding var text: String
+    @Binding var isModified: Bool
+    var fileURL: URL? = nil
     @ObservedObject var typography = ValentineTypographySettings.shared
     @FocusedValue(\.textView) private var focusedTextView
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(self, typography: typography.snapshot)
+        Coordinator(self, typography: typography.snapshot, fileURL: fileURL)
+    }
+
+    private func makeDefaultParagraphStyle(for snapshot: ValentineTypographySnapshot) -> NSMutableParagraphStyle {
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.lineSpacing = snapshot.lineSpacing
+        paragraphStyle.firstLineHeadIndent = snapshot.firstLineIndentPoints
+        paragraphStyle.lineBreakMode = .byWordWrapping
+        return paragraphStyle
+    }
+
+    private func applyTypography(_ snapshot: ValentineTypographySnapshot, to textView: ValentineTextView) {
+        let paragraphStyle = makeDefaultParagraphStyle(for: snapshot)
+        textView.maxColumnWidth = snapshot.maxColumnWidth
+        textView.defaultParagraphStyle = paragraphStyle
+
+        var typing = textView.typingAttributes
+        typing[.paragraphStyle] = paragraphStyle
+        typing[.font] = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+        typing[.foregroundColor] = NSColor.textColor
+        textView.typingAttributes = typing
+
+        if let storage = textView.textStorage, storage.length > 0 {
+            storage.edited(.editedAttributes, range: NSRange(location: 0, length: storage.length), changeInLength: 0)
+        }
+        textView.needsLayout = true
+        textView.needsDisplay = true
     }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -113,7 +165,6 @@ struct ValentineEditorView: NSViewRepresentable {
         let currentTypography = typography.snapshot
 
         textView.delegate = context.coordinator
-        textView.maxColumnWidth = currentTypography.maxColumnWidth
         textView.isRichText = false
         textView.allowsUndo = true
         textView.usesFindBar = true
@@ -145,10 +196,7 @@ struct ValentineEditorView: NSViewRepresentable {
             .cursor: NSCursor.pointingHand
         ]
 
-        let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.lineSpacing = currentTypography.lineSpacing
-        paragraphStyle.lineBreakMode = .byWordWrapping
-        textView.defaultParagraphStyle = paragraphStyle
+        applyTypography(currentTypography, to: textView)
 
         textView.string = text
         if let storage = textView.textStorage {
@@ -157,7 +205,7 @@ struct ValentineEditorView: NSViewRepresentable {
         textView.needsDisplay = true
 
         DispatchQueue.main.async {
-            context.coordinator.activeTextView = textView
+            context.coordinator.attach(textView: textView)
             textView.window?.makeFirstResponder(textView)
         }
 
@@ -166,21 +214,16 @@ struct ValentineEditorView: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.updateFileURL(fileURL)
         guard let textView = nsView.documentView as? ValentineTextView else { return }
 
         let currentTypography = typography.snapshot
         let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
         if typographyChanged {
-            textView.maxColumnWidth = currentTypography.maxColumnWidth
-            let paragraphStyle = NSMutableParagraphStyle()
-            paragraphStyle.lineSpacing = currentTypography.lineSpacing
-            paragraphStyle.lineBreakMode = .byWordWrapping
-            textView.defaultParagraphStyle = paragraphStyle
-
             if let storage = textView.textStorage {
                 context.coordinator.highlighter.highlight(storage, selectedRange: textView.selectedRange())
             }
-            textView.needsDisplay = true
+            applyTypography(currentTypography, to: textView)
         }
 
         if textView.string != text {
@@ -200,15 +243,79 @@ struct ValentineEditorView: NSViewRepresentable {
         var parent: ValentineEditorView
         let highlighter: MarkdownHighlighter
         weak var activeTextView: NSTextView?
+        var fileURL: URL?
 
-        init(_ parent: ValentineEditorView, typography: ValentineTypographySnapshot) {
+        private var autosaveTimer: Timer?
+        private var resignObserver: NSObjectProtocol?
+        private var documentEditedObservation: NSKeyValueObservation?
+        private let autosaveDelay: TimeInterval = 1.5
+
+        init(_ parent: ValentineEditorView, typography: ValentineTypographySnapshot, fileURL: URL?) {
             self.parent = parent
             self.highlighter = MarkdownHighlighter(typography: typography)
+            self.fileURL = fileURL
+            super.init()
+
+            resignObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.willResignActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.flushPendingAutosave()
+            }
+        }
+
+        deinit {
+            autosaveTimer?.invalidate()
+            documentEditedObservation?.invalidate()
+            if let resignObserver {
+                NotificationCenter.default.removeObserver(resignObserver)
+            }
+        }
+
+        func attach(textView: NSTextView) {
+            activeTextView = textView
+            observeDocumentIfNeeded(for: textView)
+        }
+
+        func updateFileURL(_ newURL: URL?) {
+            let previousURL = fileURL
+            fileURL = newURL
+            if previousURL == nil, newURL != nil, autosaveTimer == nil {
+                setModified(false)
+            }
+            if let textView = activeTextView {
+                observeDocumentIfNeeded(for: textView)
+            }
+        }
+
+        private func observeDocumentIfNeeded(for textView: NSTextView) {
+            guard documentEditedObservation == nil,
+                  let document = textView.window?.windowController?.document as? NSDocument else {
+                return
+            }
+
+            documentEditedObservation = document.observe(\.isDocumentEdited, options: [.initial, .new]) { [weak self] doc, _ in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    let hasURL = self.fileURL != nil || doc.fileURL != nil
+                    let modified = !hasURL || doc.isDocumentEdited || self.autosaveTimer != nil
+                    self.setModified(modified)
+                }
+            }
+        }
+
+        private func setModified(_ value: Bool) {
+            if parent.isModified != value {
+                parent.isModified = value
+            }
         }
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
+            observeDocumentIfNeeded(for: textView)
             parent.text = textView.string
+            setModified(true)
 
             if let storage = textView.textStorage {
                 let edited = storage.editedRange.location != NSNotFound ? storage.editedRange : textView.selectedRange()
@@ -216,6 +323,37 @@ struct ValentineEditorView: NSViewRepresentable {
             }
             (textView as? ValentineTextView)?.updateNativeInsertionIndicatorVisibility()
             textView.needsDisplay = true
+
+            scheduleAutosave(for: textView)
+        }
+
+        private func scheduleAutosave(for textView: NSTextView) {
+            autosaveTimer?.invalidate()
+            let document = textView.window?.windowController?.document as? NSDocument
+            guard fileURL != nil || document?.fileURL != nil else { return }
+
+            autosaveTimer = Timer.scheduledTimer(withTimeInterval: autosaveDelay, repeats: false) { [weak self] _ in
+                self?.performAutosave()
+            }
+        }
+
+        private func flushPendingAutosave() {
+            guard autosaveTimer != nil else { return }
+            autosaveTimer?.invalidate()
+            autosaveTimer = nil
+            performAutosave()
+        }
+
+        private func performAutosave() {
+            autosaveTimer = nil
+            guard let document = activeTextView?.window?.windowController?.document as? NSDocument,
+                  document.fileURL != nil else {
+                return
+            }
+            if document.isDocumentEdited {
+                document.save(nil)
+            }
+            setModified(false)
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {

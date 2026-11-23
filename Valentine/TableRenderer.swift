@@ -4,6 +4,12 @@ extension NSAttributedString.Key {
     static let valentineTable = NSAttributedString.Key("ValentineTable")
 }
 
+enum TableNavigationAction {
+    case nextCell
+    case previousCell
+    case newRowOrExit
+}
+
 struct MarkdownTableBlock {
     enum ColumnAlignment: Sendable {
         case left
@@ -233,6 +239,175 @@ enum TableRenderer {
         guard let textStorage = textView.textStorage, textStorage.length > 0 else { return false }
         let safeIndex = min(max(0, location), textStorage.length - 1)
         return textStorage.attribute(.valentineTable, at: safeIndex, effectiveRange: nil) != nil
+    }
+
+    /// Gère Tab, Shift+Tab et Entrée à l'intérieur d'un tableau Markdown.
+    static func handleNavigation(_ action: TableNavigationAction, in textView: NSTextView) -> Bool {
+        guard let textStorage = textView.textStorage, textStorage.length > 0 else { return false }
+
+        let selectedRange = textView.selectedRange()
+        let location = selectedRange.location
+        let safeIndex = min(max(0, location), textStorage.length - 1)
+
+        guard let table = textStorage.attribute(.valentineTable, at: safeIndex, effectiveRange: nil) as? MarkdownTableBlock else {
+            return false
+        }
+
+        // Vérifie que le curseur est bien dans l'en-tête ou une ligne du corps (et non sur la ligne suivante)
+        let isHeader: Bool
+        let bodyRowIndex: Int?
+        let currentRow: MarkdownTableBlock.RowLayout
+
+        if location >= table.headerRow.lineRange.location && location < NSMaxRange(table.headerRow.lineRange) {
+            isHeader = true
+            bodyRowIndex = nil
+            currentRow = table.headerRow
+        } else if let foundIdx = table.bodyRows.firstIndex(where: {
+            location >= $0.lineRange.location && location < NSMaxRange($0.lineRange)
+        }) {
+            isHeader = false
+            bodyRowIndex = foundIdx
+            currentRow = table.bodyRows[foundIdx]
+        } else if !table.bodyRows.isEmpty,
+                  let lastRow = table.bodyRows.last,
+                  location == NSMaxRange(lastRow.lineRange),
+                  !lineEndsWithNewline(lastRow.lineRange, in: textStorage.string as NSString) {
+            isHeader = false
+            bodyRowIndex = table.bodyRows.count - 1
+            currentRow = lastRow
+        } else {
+            return false
+        }
+
+        // Identifie la colonne active
+        let colIdx: Int = {
+            for cell in currentRow.cells {
+                let start = cell.leadingPipeRange?.location ?? cell.contentRange.location
+                let end = cell.trailingPipeRange.map(NSMaxRange) ?? NSMaxRange(cell.contentRange)
+                if location >= start && location <= end {
+                    return cell.columnIndex
+                }
+            }
+            return 0
+        }()
+
+        switch action {
+        case .nextCell:
+            if colIdx + 1 < currentRow.cells.count {
+                moveCaret(to: NSMaxRange(currentRow.cells[colIdx + 1].contentRange), in: textView)
+                return true
+            }
+            if isHeader {
+                if let firstBody = table.bodyRows.first, let firstCell = firstBody.cells.first {
+                    moveCaret(to: NSMaxRange(firstCell.contentRange), in: textView)
+                } else {
+                    insertBlankRow(after: table.separatorLineRange, columnCount: table.columnCount, focusColumn: 0, in: textView)
+                }
+                return true
+            }
+            if let rIdx = bodyRowIndex {
+                if rIdx + 1 < table.bodyRows.count, let firstCell = table.bodyRows[rIdx + 1].cells.first {
+                    moveCaret(to: NSMaxRange(firstCell.contentRange), in: textView)
+                } else {
+                    insertBlankRow(after: currentRow.lineRange, columnCount: table.columnCount, focusColumn: 0, in: textView)
+                }
+                return true
+            }
+            return false
+
+        case .previousCell:
+            if colIdx > 0, colIdx - 1 < currentRow.cells.count {
+                moveCaret(to: NSMaxRange(currentRow.cells[colIdx - 1].contentRange), in: textView)
+                return true
+            }
+            if let rIdx = bodyRowIndex {
+                if rIdx > 0, let lastCell = table.bodyRows[rIdx - 1].cells.last {
+                    moveCaret(to: NSMaxRange(lastCell.contentRange), in: textView)
+                } else if let lastHeaderCell = table.headerRow.cells.last {
+                    moveCaret(to: NSMaxRange(lastHeaderCell.contentRange), in: textView)
+                }
+                return true
+            }
+            if let firstHeaderCell = table.headerRow.cells.first {
+                moveCaret(to: NSMaxRange(firstHeaderCell.contentRange), in: textView)
+            }
+            return true
+
+        case .newRowOrExit:
+            if isHeader {
+                if let firstBody = table.bodyRows.first {
+                    let targetCol = min(colIdx, max(0, firstBody.cells.count - 1))
+                    moveCaret(to: NSMaxRange(firstBody.cells[targetCol].contentRange), in: textView)
+                } else {
+                    insertBlankRow(after: table.separatorLineRange, columnCount: table.columnCount, focusColumn: 0, in: textView)
+                }
+                return true
+            }
+
+            if let rIdx = bodyRowIndex {
+                let isRowEmpty = currentRow.cells.allSatisfy { $0.text.isEmpty }
+                let isLastRow = (rIdx == table.bodyRows.count - 1)
+
+                if isRowEmpty && isLastRow {
+                    exitTable(removingEmptyLastRow: currentRow.lineRange, in: textView)
+                    return true
+                }
+
+                insertBlankRow(after: currentRow.lineRange, columnCount: table.columnCount, focusColumn: 0, in: textView)
+                return true
+            }
+            return false
+        }
+    }
+
+    private static func moveCaret(to location: Int, in textView: NSTextView) {
+        let safeLocation = max(0, min(location, (textView.string as NSString).length))
+        textView.setSelectedRange(NSRange(location: safeLocation, length: 0))
+        textView.scrollRangeToVisible(NSRange(location: safeLocation, length: 0))
+        textView.needsDisplay = true
+    }
+
+    private static func insertBlankRow(
+        after lineRange: NSRange,
+        columnCount: Int,
+        focusColumn: Int,
+        in textView: NSTextView
+    ) {
+        guard let textStorage = textView.textStorage else { return }
+        let nsString = textStorage.string as NSString
+        let hasNewline = lineEndsWithNewline(lineRange, in: nsString)
+        let blankRow = "|" + String(repeating: "  |", count: max(2, columnCount))
+        let clampedCol = max(0, min(focusColumn, columnCount - 1))
+        let cellCenterOffset = 2 + (3 * clampedCol)
+
+        let insertionLocation = NSMaxRange(lineRange)
+        let replacementRange = NSRange(location: insertionLocation, length: 0)
+        let insertionText = hasNewline ? "\(blankRow)\n" : "\n\(blankRow)"
+        let targetCaret = insertionLocation + (hasNewline ? 0 : 1) + cellCenterOffset
+
+        guard textView.shouldChangeText(in: replacementRange, replacementString: insertionText) else { return }
+        textStorage.replaceCharacters(in: replacementRange, with: insertionText)
+        textView.didChangeText()
+        moveCaret(to: targetCaret, in: textView)
+    }
+
+    private static func exitTable(removingEmptyLastRow rowRange: NSRange, in textView: NSTextView) {
+        guard let textStorage = textView.textStorage else { return }
+        let nsString = textStorage.string as NSString
+        let hasNewline = lineEndsWithNewline(rowRange, in: nsString)
+        let replacement = hasNewline ? "\n" : "\n\n"
+        let targetCaret = rowRange.location + 1
+
+        guard textView.shouldChangeText(in: rowRange, replacementString: replacement) else { return }
+        textStorage.replaceCharacters(in: rowRange, with: replacement)
+        textView.didChangeText()
+        moveCaret(to: targetCaret, in: textView)
+    }
+
+    private static func lineEndsWithNewline(_ lineRange: NSRange, in nsString: NSString) -> Bool {
+        guard lineRange.length > 0, NSMaxRange(lineRange) <= nsString.length else { return false }
+        let lastChar = nsString.character(at: NSMaxRange(lineRange) - 1)
+        return lastChar == 10 || lastChar == 13
     }
 
     static func drawTables(in textView: NSTextView, dirtyRect: NSRect) {
@@ -547,6 +722,12 @@ enum TableRenderer {
             }
             while trimmedEnd > trimmedStart && lineString.character(at: trimmedEnd - 1) == 32 {
                 trimmedEnd -= 1
+            }
+
+            // Si la cellule est vide avec un padding d'espaces (ex. "|  |"), on place contentRange au milieu pour garder un Markdown propre
+            if trimmedStart == trimmedEnd && (raw.cellEndLocal - raw.cellStartLocal) >= 2 {
+                trimmedStart = raw.cellStartLocal + 1
+                trimmedEnd = trimmedStart
             }
 
             let leadingPipeRange: NSRange? = raw.leadingPipeLocal.map {

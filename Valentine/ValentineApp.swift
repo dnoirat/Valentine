@@ -14,19 +14,79 @@ extension Notification.Name {
     static let valentineFormatNumberedList = Notification.Name("valentineFormatNumberedList")
     static let valentineFormatLink = Notification.Name("valentineFormatLink")
     static let valentineFormatHorizontalRule = Notification.Name("valentineFormatHorizontalRule")
+    static let valentineFormatTable = Notification.Name("valentineFormatTable")
     static let valentineFormatFootnote = Notification.Name("valentineFormatFootnote")
     static let valentineFormatComment = Notification.Name("valentineFormatComment")
+}
+
+struct ValentineDocumentContainerView: View {
+    @Binding var text: String
+    let fileURL: URL?
+    @State private var isModified: Bool
+
+    init(text: Binding<String>, fileURL: URL?) {
+        self._text = text
+        self.fileURL = fileURL
+        self._isModified = State(initialValue: fileURL == nil)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ValentineEditorView(
+                text: $text,
+                isModified: $isModified,
+                fileURL: fileURL
+            )
+
+            ValentineStatusBar(
+                text: text,
+                isModified: isModified
+            )
+        }
+    }
 }
 
 @main
 struct ValentineApp: App {
     @FocusedValue(\.textView) private var focusedTextView
+    @ObservedObject private var typography = ValentineTypographySettings.shared
 
     var body: some Scene {
         DocumentGroup(newDocument: ValentineDocument()) { configuration in
-            ValentineEditorView(text: configuration.$document.text)
+            ValentineDocumentContainerView(
+                text: configuration.$document.text,
+                fileURL: configuration.fileURL
+            )
         }
         .commands {
+            CommandGroup(after: .toolbar) {
+                Divider()
+
+                Button("Agrandir le texte") {
+                    typography.increaseFontSize()
+                }
+                .keyboardShortcut("+", modifiers: [.command])
+                .disabled(typography.sizePreset == ValentineFontSizePreset.allCases.last)
+
+                Button("Agrandir le texte (clavier QWERTY)") {
+                    typography.increaseFontSize()
+                }
+                .keyboardShortcut("=", modifiers: [.command])
+                .hidden()
+
+                Button("Réduire le texte") {
+                    typography.decreaseFontSize()
+                }
+                .keyboardShortcut("-", modifiers: [.command])
+                .disabled(typography.sizePreset == ValentineFontSizePreset.allCases.first)
+
+                Button("Taille par défaut") {
+                    typography.resetFontSize()
+                }
+                .keyboardShortcut("0", modifiers: [.command])
+                .disabled(typography.sizePreset == .m)
+            }
+
             CommandMenu("Balisage") {
                 Button("Gras") {
                     postOrApply(.bold, notification: .valentineFormatBold)
@@ -100,6 +160,11 @@ struct ValentineApp: App {
                 Button("Règle horizontale") {
                     postOrApply(.horizontalRule, notification: .valentineFormatHorizontalRule)
                 }
+
+                Button("Tableau") {
+                    postOrApply(.table, notification: .valentineFormatTable)
+                }
+                .keyboardShortcut("t", modifiers: [.command, .option])
 
                 Button("Note de bas de page") {
                     postOrApply(.footnote, notification: .valentineFormatFootnote)

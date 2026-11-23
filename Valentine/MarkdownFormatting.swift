@@ -13,6 +13,7 @@ enum MarkdownFormattingAction {
     case numberedList
     case link
     case horizontalRule
+    case table
     case footnote
     case comment
 }
@@ -105,6 +106,32 @@ enum MarkdownFormatter {
             let replacement = "\n---\n"
             let offset = (replacement as NSString).length
             replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, cursorOffset: offset)
+
+        case .table:
+            let needsLeadingNewline: Bool = {
+                guard selectedRange.location > 0 else { return false }
+                let prevChar = nsString.character(at: selectedRange.location - 1)
+                return prevChar != 10 && prevChar != 13
+            }()
+            let leading = needsLeadingNewline ? "\n\n" : ""
+
+            let endIndex = NSMaxRange(selectedRange)
+            let needsTrailingNewline: Bool = {
+                guard endIndex < nsString.length else { return true }
+                let nextChar = nsString.character(at: endIndex)
+                return nextChar != 10 && nextChar != 13
+            }()
+            let trailing = needsTrailingNewline ? "\n" : ""
+
+            let template = """
+            |  |  |  |
+            | --- | --- | --- |
+            |  |  |  |
+            """
+            let replacement = leading + template + trailing
+            // Place le curseur au centre de la première cellule d'en-tête ("|  |")
+            let cursorOffset = (leading as NSString).length + 2
+            replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, cursorOffset: cursorOffset)
 
         case .footnote:
             let existingNumbers = extractFootnoteNumbers(from: textStorage.string)
