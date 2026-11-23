@@ -1,4 +1,4 @@
-import SwiftUI 
+import SwiftUI
 import AppKit
 
 extension Notification.Name {
@@ -24,8 +24,8 @@ struct ValentineApp: App {
 
     var body: some Scene {
         DocumentGroup(newDocument: ValentineDocument()) { configuration in
-                    ValentineEditorView(text: configuration.$document.text)
-                }
+            ValentineEditorView(text: configuration.$document.text)
+        }
         .commands {
             CommandMenu("Balisage") {
                 Button("Gras") {

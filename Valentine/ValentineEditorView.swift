@@ -1,4 +1,4 @@
-import SwiftUI 
+import SwiftUI
 import AppKit
 
 struct FocusedTextViewKey: FocusedValueKey {
@@ -13,10 +13,12 @@ extension FocusedValues {
 }
 
 final class ValentineTextView: NSTextView {
-    var maxColumnWidth: CGFloat = 680 {
+    var maxColumnWidth: CGFloat = ValentineTypographySnapshot.default.maxColumnWidth {
         didSet {
-            needsLayout = true
-            needsDisplay = true
+            if abs(oldValue - maxColumnWidth) > 0.5 {
+                needsLayout = true
+                needsDisplay = true
+            }
         }
     }
 
@@ -45,22 +47,24 @@ final class ValentineTextView: NSTextView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-            NSColor.textBackgroundColor.setFill()
-            dirtyRect.fill()
+        NSColor.textBackgroundColor.setFill()
+        dirtyRect.fill()
 
-            CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
-            BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
+        CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
+        BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
+        HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
 
-            super.draw(dirtyRect)
-        }
+        super.draw(dirtyRect)
+    }
 }
 
 struct ValentineEditorView: NSViewRepresentable {
     @Binding var text: String
+    @ObservedObject var typography = ValentineTypographySettings.shared
     @FocusedValue(\.textView) private var focusedTextView
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(self)
+        Coordinator(self, typography: typography.snapshot)
     }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -77,8 +81,10 @@ struct ValentineEditorView: NSViewRepresentable {
         scrollView.documentView = textView
 
         let olivettiRed = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
+        let currentTypography = typography.snapshot
 
         textView.delegate = context.coordinator
+        textView.maxColumnWidth = currentTypography.maxColumnWidth
         textView.isRichText = false
         textView.allowsUndo = true
         textView.usesFindBar = true
@@ -111,7 +117,7 @@ struct ValentineEditorView: NSViewRepresentable {
         ]
 
         let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.lineSpacing = 6
+        paragraphStyle.lineSpacing = currentTypography.lineSpacing
         paragraphStyle.lineBreakMode = .byWordWrapping
         textView.defaultParagraphStyle = paragraphStyle
 
@@ -130,7 +136,23 @@ struct ValentineEditorView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
+        context.coordinator.parent = self
         guard let textView = nsView.documentView as? ValentineTextView else { return }
+
+        let currentTypography = typography.snapshot
+        let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
+        if typographyChanged {
+            textView.maxColumnWidth = currentTypography.maxColumnWidth
+            let paragraphStyle = NSMutableParagraphStyle()
+            paragraphStyle.lineSpacing = currentTypography.lineSpacing
+            paragraphStyle.lineBreakMode = .byWordWrapping
+            textView.defaultParagraphStyle = paragraphStyle
+
+            if let storage = textView.textStorage {
+                context.coordinator.highlighter.highlight(storage, selectedRange: textView.selectedRange())
+            }
+            textView.needsDisplay = true
+        }
 
         if textView.string != text {
             let currentSelection = textView.selectedRange()
@@ -147,11 +169,12 @@ struct ValentineEditorView: NSViewRepresentable {
 
     class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ValentineEditorView
-        let highlighter = MarkdownHighlighter()
+        let highlighter: MarkdownHighlighter
         weak var activeTextView: NSTextView?
 
-        init(_ parent: ValentineEditorView) {
+        init(_ parent: ValentineEditorView, typography: ValentineTypographySnapshot) {
             self.parent = parent
+            self.highlighter = MarkdownHighlighter(typography: typography)
         }
 
         func textDidChange(_ notification: Notification) {
@@ -159,7 +182,8 @@ struct ValentineEditorView: NSViewRepresentable {
             parent.text = textView.string
 
             if let storage = textView.textStorage {
-                highlighter.highlight(storage, selectedRange: textView.selectedRange())
+                let edited = storage.editedRange.location != NSNotFound ? storage.editedRange : textView.selectedRange()
+                highlighter.highlight(storage, selectedRange: textView.selectedRange(), editedRange: edited)
             }
             textView.needsDisplay = true
         }
@@ -167,7 +191,7 @@ struct ValentineEditorView: NSViewRepresentable {
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView,
                   let storage = textView.textStorage else { return }
-            highlighter.highlight(storage, selectedRange: textView.selectedRange())
+            highlighter.highlight(storage, selectedRange: textView.selectedRange(), editedRange: textView.selectedRange())
             textView.needsDisplay = true
         }
 

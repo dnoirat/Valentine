@@ -1,4 +1,4 @@
-import AppKit 
+import AppKit
 
 extension NSAttributedString.Key {
     static let valentineBlockquote = NSAttributedString.Key("ValentineBlockquote")
@@ -20,10 +20,10 @@ enum BlockquoteRenderer {
         let fullCharRange = NSRange(location: 0, length: textStorage.length)
         guard fullCharRange.length > 0 else { return }
 
+        let nsString = textStorage.string as NSString
         let origin = textView.textContainerOrigin
         let insetX = textView.textContainerInset.width
 
-        // Regroupe les plages de citations consécutives (séparées uniquement par un retour à la ligne)
         var quoteRanges: [NSRange] = []
         textStorage.enumerateAttribute(.valentineBlockquote, in: fullCharRange, options: []) { value, attrRange, _ in
             guard value as? Bool == true else { return }
@@ -32,7 +32,7 @@ enum BlockquoteRenderer {
                 let gapLocation = NSMaxRange(last)
                 let gapLength = attrRange.location - gapLocation
                 if gapLength >= 0 && gapLength <= 1 {
-                    let gapText = (textStorage.string as NSString).substring(with: NSRange(location: gapLocation, length: gapLength))
+                    let gapText = nsString.substring(with: NSRange(location: gapLocation, length: gapLength))
                     if gapText.trimmingCharacters(in: .newlines).isEmpty {
                         quoteRanges[quoteRanges.count - 1] = NSRange(
                             location: last.location,
@@ -47,7 +47,7 @@ enum BlockquoteRenderer {
 
         for range in quoteRanges {
             let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-            guard glyphRange.length > 0 else { return }
+            guard glyphRange.length > 0 else { continue }
 
             var minY = CGFloat.greatestFiniteMagnitude
             var maxY = -CGFloat.greatestFiniteMagnitude

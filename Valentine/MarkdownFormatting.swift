@@ -1,4 +1,4 @@
-import AppKit 
+import AppKit
 
 enum MarkdownFormattingAction {
     case bold
@@ -18,6 +18,9 @@ enum MarkdownFormattingAction {
 }
 
 enum MarkdownFormatter {
+    private static let headingPrefixRegex = try! NSRegularExpression(pattern: #"^#{1,6}\s+"#)
+    private static let footnoteNumberRegex = try! NSRegularExpression(pattern: #"\[\^(\d+)\]"#)
+
     static func apply(_ action: MarkdownFormattingAction, to textView: NSTextView) {
         guard let textStorage = textView.textStorage else { return }
         let selectedRange = textView.selectedRange()
@@ -66,10 +69,10 @@ enum MarkdownFormatter {
             let prefix = String(repeating: "#", count: clampedLevel) + " "
             let lineRange = nsString.lineRange(for: selectedRange)
             let lineText = nsString.substring(with: lineRange)
-            let cleanedLine = lineText.replacingOccurrences(
-                of: #"^#{1,6}\s+"#,
-                with: "",
-                options: .regularExpression
+            let cleanedLine = headingPrefixRegex.stringByReplacingMatches(
+                in: lineText,
+                range: NSRange(location: 0, length: (lineText as NSString).length),
+                withTemplate: ""
             )
             replace(range: lineRange, with: prefix + cleanedLine, in: textView, storage: textStorage)
 
@@ -84,13 +87,9 @@ enum MarkdownFormatter {
             }
 
         case .numberedList:
-            let lineRange = nsString.lineRange(for: selectedRange)
-            let lineText = nsString.substring(with: lineRange)
-            let lines = lineText.split(separator: "\n", omittingEmptySubsequences: false)
-            let numbered = lines.enumerated().map { index, line in
-                "\(index + 1). \(line)"
-            }.joined(separator: "\n")
-            replace(range: lineRange, with: numbered, in: textView, storage: textStorage)
+            prefixEachLine(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange) { index in
+                "\(index + 1). "
+            }
 
         case .link:
             if selectedText.isEmpty {
@@ -142,19 +141,22 @@ enum MarkdownFormatter {
     ) {
         let lineRange = nsString.lineRange(for: selectedRange)
         let lineText = nsString.substring(with: lineRange)
-        let lines = lineText.split(separator: "\n", omittingEmptySubsequences: false)
-        let formatted = lines.enumerated().map { index, line in
+        let hasTrailingNewline = lineText.hasSuffix("\n")
+        let bodyText = hasTrailingNewline ? String(lineText.dropLast()) : lineText
+        let lines = bodyText.split(separator: "\n", omittingEmptySubsequences: false)
+        var formatted = lines.enumerated().map { index, line in
             "\(prefixProvider(index))\(line)"
         }.joined(separator: "\n")
+        if hasTrailingNewline {
+            formatted += "\n"
+        }
         replace(range: lineRange, with: formatted, in: textView, storage: storage)
     }
 
     private static func extractFootnoteNumbers(from text: String) -> [Int] {
-        let pattern = #"\[\^(\d+)\]"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
         let nsText = text as NSString
         let range = NSRange(location: 0, length: nsText.length)
-        return regex.matches(in: text, range: range).compactMap { match in
+        return footnoteNumberRegex.matches(in: text, range: range).compactMap { match in
             guard match.numberOfRanges > 1 else { return nil }
             return Int(nsText.substring(with: match.range(at: 1)))
         }
