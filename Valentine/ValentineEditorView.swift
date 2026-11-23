@@ -27,6 +27,7 @@ final class ValentineTextView: NSTextView {
     override func layout() {
         updateCenteredColumnInset()
         super.layout()
+        updateNativeInsertionIndicatorVisibility()
     }
 
     func updateCenteredColumnInset() {
@@ -53,8 +54,36 @@ final class ValentineTextView: NSTextView {
         CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
         BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
         HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
+        TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
 
         super.draw(dirtyRect)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if event.clickCount == 1,
+           let targetLocation = TableRenderer.insertionLocation(forClickAt: point, in: self) {
+            window?.makeFirstResponder(self)
+            setSelectedRange(NSRange(location: targetLocation, length: 0))
+            updateNativeInsertionIndicatorVisibility()
+            needsDisplay = true
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        if TableRenderer.isLocationInsideTable(selectedRange().location, in: self) {
+            return
+        }
+        super.drawInsertionPoint(in: rect, color: color, turnedOn: flag)
+    }
+
+    func updateNativeInsertionIndicatorVisibility() {
+        let hideNativeCaret = TableRenderer.isLocationInsideTable(selectedRange().location, in: self)
+        for subview in subviews where String(describing: type(of: subview)).contains("InsertionIndicator") {
+            subview.isHidden = hideNativeCaret
+        }
     }
 }
 
@@ -185,6 +214,7 @@ struct ValentineEditorView: NSViewRepresentable {
                 let edited = storage.editedRange.location != NSNotFound ? storage.editedRange : textView.selectedRange()
                 highlighter.highlight(storage, selectedRange: textView.selectedRange(), editedRange: edited)
             }
+            (textView as? ValentineTextView)?.updateNativeInsertionIndicatorVisibility()
             textView.needsDisplay = true
         }
 
@@ -192,6 +222,7 @@ struct ValentineEditorView: NSViewRepresentable {
             guard let textView = notification.object as? NSTextView,
                   let storage = textView.textStorage else { return }
             highlighter.highlight(storage, selectedRange: textView.selectedRange(), editedRange: textView.selectedRange())
+            (textView as? ValentineTextView)?.updateNativeInsertionIndicatorVisibility()
             textView.needsDisplay = true
         }
 

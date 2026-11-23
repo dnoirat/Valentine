@@ -67,7 +67,8 @@ final class MarkdownHighlighter {
     func highlight(
         _ textStorage: NSTextStorage,
         selectedRange: NSRange? = nil,
-        editedRange: NSRange? = nil
+        editedRange: NSRange? = nil,
+        editorColumnWidth: CGFloat? = nil
     ) {
         let fullLength = textStorage.length
         let fullRange = NSRange(location: 0, length: fullLength)
@@ -113,8 +114,10 @@ final class MarkdownHighlighter {
             .valentineBlockquote: false
         ], range: targetRange)
         textStorage.removeAttribute(.link, range: targetRange)
+        textStorage.removeAttribute(.attachment, range: targetRange)
+        textStorage.removeAttribute(.valentineTable, range: targetRange)
 
-        // 2. Blocs de code clôturés (``` ... ```) — détection globale pour garantir l'intégrité des blocs ouverts/fermés
+        // 2. Blocs de code clôturés (``` ... ```)
         let codeBlockRanges = CodeBlockRenderer.findCodeBlockRanges(in: text)
         for blockRange in codeBlockRanges {
             let intersection = NSIntersectionRange(blockRange, targetRange)
@@ -129,8 +132,54 @@ final class MarkdownHighlighter {
             ], range: intersection)
         }
 
+        // 2 bis. Tableaux Markdown (| col1 | col2 |) — toujours en mode rendu, même lorsque le curseur est dans une cellule
+        let effectiveColumnWidth = editorColumnWidth ?? TableRenderer.defaultEditorColumnWidth
+        let tables = TableRenderer.findTables(
+            in: text,
+            excluding: codeBlockRanges,
+            regularFont: baseFont,
+            headerFont: boldFont,
+            editorColumnWidth: effectiveColumnWidth
+        )
+        var renderedTableRanges: [NSRange] = []
+
+        for table in tables {
+            renderedTableRanges.append(table.fullRange)
+            let tableParagraphStyle = TableRenderer.makeParagraphStyle(lineSpacing: typography.lineSpacing)
+
+            let fullIntersection = NSIntersectionRange(table.fullRange, targetRange)
+            if fullIntersection.length > 0 {
+                textStorage.addAttributes([
+                    .valentineTable: table,
+                    .paragraphStyle: tableParagraphStyle,
+                    .font: baseFont,
+                    .foregroundColor: NSColor.clear
+                ], range: fullIntersection)
+            }
+
+            // En-tête en gras (pour conserver la métrique exacte de la ligne)
+            let headerIntersection = NSIntersectionRange(table.headerRow.lineRange, targetRange)
+            if headerIntersection.length > 0 {
+                textStorage.addAttribute(.font, value: boldFont, range: headerIntersection)
+            }
+
+            // Masquer le contenu de la ligne séparatrice |---|---| (tout en conservant son \n)
+            let sepBodyLength = max(0, table.separatorLineRange.length - 1)
+            if sepBodyLength > 0 {
+                hideRange(NSRange(location: table.separatorLineRange.location, length: sepBodyLength), in: textStorage)
+            }
+
+            // Appliquer le rendu transparent sur l'en-tête et chaque ligne du corps
+            TableRenderer.applyRowLayout(table.headerRow, table: table, to: textStorage, hiddenMarkerFont: hiddenMarkerFont)
+            for bodyRow in table.bodyRows {
+                TableRenderer.applyRowLayout(bodyRow, table: table, to: textStorage, hiddenMarkerFont: hiddenMarkerFont)
+            }
+        }
+
+        let excludedRanges = codeBlockRanges + renderedTableRanges
+
         // 3. Titres (# Titre)
-        applyRegex(Self.headingRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
+        applyRegex(Self.headingRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let hashesRange = match.range(at: 1)
             let spaceRange = match.range(at: 2)
             let titleTextRange = match.range(at: 3)
@@ -151,29 +200,29 @@ final class MarkdownHighlighter {
         }
 
         // 4. Règles horizontales (---, ***, ___)
-                applyRegex(Self.hrRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
-                    let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
-                    textStorage.addAttribute(.valentineHorizontalRule, value: true, range: match.range)
+        applyRegex(Self.hrRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
+            textStorage.addAttribute(.valentineHorizontalRule, value: true, range: match.range)
 
-                    if reveal {
-                        textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range)
-                    } else {
-                        hideRange(match.range, in: textStorage)
-                    }
-                }
+            if reveal {
+                textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range)
+            } else {
+                hideRange(match.range, in: textStorage)
+            }
+        }
 
         // 5. Listes à puces (- / * / +)
-        applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
+        applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 2))
         }
 
         // 6. Listes numérotées (1. )
-        applyRegex(Self.numberedListRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
+        applyRegex(Self.numberedListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 1))
         }
 
         // 7. Citations (> texte)
-        applyRegex(Self.blockquoteRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
+        applyRegex(Self.blockquoteRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let markerRange = match.range(at: 1)
             let spaceRange = match.range(at: 2)
             let contentRange = match.range(at: 3)
@@ -195,19 +244,19 @@ final class MarkdownHighlighter {
         }
 
         // 8. Définitions de notes de bas de page ([^1]: note)
-        applyRegex(Self.footnoteDefRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
+        applyRegex(Self.footnoteDefRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 1))
             textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: match.range(at: 2))
         }
 
         // 9. Références inline de notes de bas de page ([^1])
-        applyRegex(Self.footnoteRefRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
+        applyRegex(Self.footnoteRefRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 1))
             textStorage.addAttribute(.font, value: self.footnoteRefFont, range: match.range(at: 1))
         }
 
         // 10. Liens ([texte](url))
-        applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
+        applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let fullLinkRange = match.range(at: 0)
             let openBracket = match.range(at: 1)
             let labelRange = match.range(at: 2)
@@ -237,86 +286,87 @@ final class MarkdownHighlighter {
         }
 
         // 11. Surlignage (==texte==)
-                applyRegex(Self.highlightRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
-                    let openMarker = match.range(at: 1)
-                    let contentRange = match.range(at: 2)
-                    let closeMarker = match.range(at: 3)
-                    let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
+        applyRegex(Self.highlightRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let openMarker = match.range(at: 1)
+            let contentRange = match.range(at: 2)
+            let closeMarker = match.range(at: 3)
+            let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
 
-                    textStorage.addAttribute(.backgroundColor, value: self.highlightFillColor, range: contentRange)
-                    textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: contentRange)
+            textStorage.addAttribute(.backgroundColor, value: self.highlightFillColor, range: contentRange)
+            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: contentRange)
 
-                    if reveal {
-                        textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
-                        textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
-                    } else {
-                        hideRange(openMarker, in: textStorage)
-                        hideRange(closeMarker, in: textStorage)
-                    }
-                }
+            if reveal {
+                textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
+                textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
+            } else {
+                hideRange(openMarker, in: textStorage)
+                hideRange(closeMarker, in: textStorage)
+            }
+        }
 
-                // 12. Biffé (~~texte~~)
-                applyRegex(Self.strikethroughRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
-                    let openMarker = match.range(at: 1)
-                    let contentRange = match.range(at: 2)
-                    let closeMarker = match.range(at: 3)
-                    let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
+        // 12. Biffé (~~texte~~)
+        applyRegex(Self.strikethroughRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let openMarker = match.range(at: 1)
+            let contentRange = match.range(at: 2)
+            let closeMarker = match.range(at: 3)
+            let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
 
-                    textStorage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: contentRange)
-                    textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: contentRange)
+            textStorage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: contentRange)
+            textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: contentRange)
 
-                    if reveal {
-                        textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
-                        textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
-                    } else {
-                        hideRange(openMarker, in: textStorage)
-                        hideRange(closeMarker, in: textStorage)
-                    }
-                }
+            if reveal {
+                textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
+                textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
+            } else {
+                hideRange(openMarker, in: textStorage)
+                hideRange(closeMarker, in: textStorage)
+            }
+        }
 
-                // 13. Gras (**texte**)
-                applyRegex(Self.boldRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
-                    let openMarker = match.range(at: 1)
-                    let contentRange = match.range(at: 2)
-                    let closeMarker = match.range(at: 3)
-                    let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
+        // 13. Gras (**texte**)
+        applyRegex(Self.boldRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let openMarker = match.range(at: 1)
+            let contentRange = match.range(at: 2)
+            let closeMarker = match.range(at: 3)
+            let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
 
-                    textStorage.addAttribute(.font, value: self.boldFont, range: contentRange)
+            textStorage.addAttribute(.font, value: self.boldFont, range: contentRange)
 
-                    if reveal {
-                        textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
-                        textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
-                    } else {
-                        hideRange(openMarker, in: textStorage)
-                        hideRange(closeMarker, in: textStorage)
-                    }
-                }
+            if reveal {
+                textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
+                textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
+            } else {
+                hideRange(openMarker, in: textStorage)
+                hideRange(closeMarker, in: textStorage)
+            }
+        }
 
-                // 14. Italique (*texte* ou _texte_)
-                applyRegex(Self.italicRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
-                    let openMarker = match.range(at: 1)
-                    let contentRange = match.range(at: 2)
-                    let closeMarker = match.range(at: 3)
-                    let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
+        // 14. Italique (*texte* ou _texte_)
+        applyRegex(Self.italicRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let openMarker = match.range(at: 1)
+            let contentRange = match.range(at: 2)
+            let closeMarker = match.range(at: 3)
+            let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
 
-                    textStorage.addAttribute(.font, value: self.italicFont, range: contentRange)
+            textStorage.addAttribute(.font, value: self.italicFont, range: contentRange)
 
-                    if reveal {
-                        textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
-                        textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
-                    } else {
-                        hideRange(openMarker, in: textStorage)
-                        hideRange(closeMarker, in: textStorage)
-                    }
-                }
+            if reveal {
+                textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
+                textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
+            } else {
+                hideRange(openMarker, in: textStorage)
+                hideRange(closeMarker, in: textStorage)
+            }
+        }
+
         // 15. Code inline (`code`)
-        applyRegex(Self.inlineCodeRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
+        applyRegex(Self.inlineCodeRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 0))
             textStorage.addAttribute(.backgroundColor, value: self.codeFillColor, range: match.range(at: 0))
         }
 
         // 16. Commentaires (%%texte%%)
-        applyRegex(Self.commentRegex, in: text, searchRange: targetRange, excluding: codeBlockRanges) { match in
+        applyRegex(Self.commentRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let openMarker = match.range(at: 1)
             let commentBodyRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
