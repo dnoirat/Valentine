@@ -205,6 +205,65 @@ final class ValentineTextView: NSTextView {
             subview.isHidden = hideNativeCaret
         }
     }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let menu = super.menu(for: event) else { return nil }
+
+        menu.allowsContextMenuPlugIns = false
+
+        let blockedActions: Set<Selector> = [
+            // Police
+            #selector(NSFontManager.orderFrontFontPanel(_:)),
+            #selector(NSFontManager.addFontTrait(_:)),
+            #selector(NSFontManager.modifyFont(_:)),
+
+            // Substitutions
+            #selector(NSTextView.orderFrontSubstitutionsPanel(_:)),
+            #selector(NSTextView.toggleSmartInsertDelete(_:)),
+            #selector(NSTextView.toggleAutomaticQuoteSubstitution(_:)),
+            #selector(NSTextView.toggleAutomaticDashSubstitution(_:)),
+            #selector(NSTextView.toggleAutomaticLinkDetection(_:)),
+            #selector(NSTextView.toggleAutomaticDataDetection(_:)),
+            #selector(NSTextView.toggleAutomaticTextReplacement(_:)),
+
+            // Transformations
+            #selector(NSResponder.uppercaseWord(_:)),
+            #selector(NSResponder.lowercaseWord(_:)),
+            #selector(NSResponder.capitalizeWord(_:)),
+
+            // Services
+            #selector(NSMenu.submenuAction(_:))
+        ]
+
+        menu.items.removeAll { item in
+            if let action = item.action, blockedActions.contains(action) {
+                return true
+            }
+            if let submenu = item.submenu {
+                return submenu.items.contains { subItem in
+                    guard let subAction = subItem.action else { return false }
+                    return blockedActions.contains(subAction)
+                }
+            }
+            return false
+        }
+
+        var index = 0
+        while index < menu.items.count {
+            let isCurrentSeparator = menu.items[index].isSeparatorItem
+            let isPrevSeparator = index > 0 && menu.items[index - 1].isSeparatorItem
+            if isCurrentSeparator && (index == 0 || isPrevSeparator) {
+                menu.removeItem(at: index)
+            } else {
+                index += 1
+            }
+        }
+        while menu.items.last?.isSeparatorItem == true {
+            menu.removeItem(at: menu.items.count - 1)
+        }
+
+        return menu
+    }
 }
 
 struct ValentineEditorView: NSViewRepresentable {
@@ -241,6 +300,20 @@ struct ValentineEditorView: NSViewRepresentable {
             if window.titlebarSeparatorStyle != .none {
                 window.titlebarSeparatorStyle = .none
             }
+            if let rootVC = window.contentViewController {
+                enableFullHeightSidebars(in: rootVC)
+            }
+        }
+    }
+
+    private func enableFullHeightSidebars(in viewController: NSViewController) {
+        if let splitVC = viewController as? NSSplitViewController {
+            for item in splitVC.splitViewItems where !item.allowsFullHeightLayout {
+                item.allowsFullHeightLayout = true
+            }
+        }
+        for child in viewController.children {
+            enableFullHeightSidebars(in: child)
         }
     }
 
@@ -293,6 +366,7 @@ struct ValentineEditorView: NSViewRepresentable {
 
         textView.delegate = context.coordinator
         textView.isRichText = false
+        textView.usesFontPanel = false
         textView.allowsUndo = true
         textView.usesFindBar = true
         textView.isAutomaticQuoteSubstitutionEnabled = false
@@ -383,7 +457,9 @@ struct ValentineEditorView: NSViewRepresentable {
         var isTypographicApostropheEnabled: Bool
 
         private var autosaveTimer: Timer?
+        private var selectionNotificationWorkItem: DispatchWorkItem?
         private var resignObserver: NSObjectProtocol?
+        private var navigationObserver: NSObjectProtocol?
         private var documentEditedObservation: NSKeyValueObservation?
         private let autosaveDelay: TimeInterval = 1.5
         private var isApplyingTypographicSubstitution = false
@@ -403,13 +479,53 @@ struct ValentineEditorView: NSViewRepresentable {
             ) { [weak self] _ in
                 self?.flushPendingAutosave()
             }
+
+            navigationObserver = NotificationCenter.default.addObserver(
+                forName: .valentineNavigateToRange,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let self,
+                      let textView = self.activeTextView,
+                      let window = textView.window,
+                      window.isKeyWindow || window.isMainWindow,
+                      let rangeValue = notification.object as? NSValue else {
+                    return
+                }
+
+                let targetRange = rangeValue.rangeValue
+                let maxLen = (textView.string as NSString).length
+                let safeLocation = min(max(0, targetRange.location), maxLen)
+                let caretRange = NSRange(location: safeLocation, length: 0)
+
+                window.makeFirstResponder(textView)
+                textView.setSelectedRange(caretRange)
+
+                if let valentineTextView = textView as? ValentineTextView {
+                    valentineTextView.updateNativeInsertionIndicatorVisibility()
+                    if valentineTextView.isTypewriterScrollingEnabled {
+                        valentineTextView.centerCurrentLineIfNeeded(animated: true)
+                    } else {
+                        let visibleLength = min(targetRange.length, maxLen - safeLocation)
+                        valentineTextView.scrollRangeToVisible(NSRange(location: safeLocation, length: visibleLength))
+                    }
+                } else {
+                    textView.scrollRangeToVisible(caretRange)
+                }
+
+                textView.needsDisplay = true
+            }
         }
 
         deinit {
             autosaveTimer?.invalidate()
+            selectionNotificationWorkItem?.cancel()
             documentEditedObservation?.invalidate()
             if let resignObserver {
                 NotificationCenter.default.removeObserver(resignObserver)
+            }
+            if let navigationObserver {
+                NotificationCenter.default.removeObserver(navigationObserver)
             }
         }
 
@@ -623,9 +739,10 @@ struct ValentineEditorView: NSViewRepresentable {
             parent.text = textView.string
             setModified(true)
 
+            let selection = textView.selectedRange()
             if let storage = textView.textStorage {
-                let edited = storage.editedRange.location != NSNotFound ? storage.editedRange : textView.selectedRange()
-                highlighter.highlight(storage, selectedRange: textView.selectedRange(), editedRange: edited)
+                let edited = storage.editedRange.location != NSNotFound ? storage.editedRange : selection
+                highlighter.highlight(storage, selectedRange: selection, editedRange: edited)
             }
             if let valentineTextView = textView as? ValentineTextView {
                 valentineTextView.updateNativeInsertionIndicatorVisibility()
@@ -633,7 +750,20 @@ struct ValentineEditorView: NSViewRepresentable {
             }
             textView.needsDisplay = true
 
+            postSelectionChangeThrottled(location: selection.location)
             scheduleAutosave(for: textView)
+        }
+
+        private func postSelectionChangeThrottled(location: Int) {
+            selectionNotificationWorkItem?.cancel()
+            let workItem = DispatchWorkItem {
+                NotificationCenter.default.post(
+                    name: .valentineEditorSelectionDidChange,
+                    object: location
+                )
+            }
+            selectionNotificationWorkItem = workItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: workItem)
         }
 
         private func scheduleAutosave(for textView: NSTextView) {
@@ -668,12 +798,17 @@ struct ValentineEditorView: NSViewRepresentable {
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView,
                   let storage = textView.textStorage else { return }
-            highlighter.highlight(storage, selectedRange: textView.selectedRange(), editedRange: textView.selectedRange())
+
+            let selection = textView.selectedRange()
+            highlighter.highlight(storage, selectedRange: selection, editedRange: selection)
+
             if let valentineTextView = textView as? ValentineTextView {
                 valentineTextView.updateNativeInsertionIndicatorVisibility()
                 valentineTextView.centerCurrentLineIfNeeded(animated: false)
             }
             textView.needsDisplay = true
+
+            postSelectionChangeThrottled(location: selection.location)
         }
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {

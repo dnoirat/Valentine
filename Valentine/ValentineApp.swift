@@ -17,13 +17,18 @@ extension Notification.Name {
     static let valentineFormatTable = Notification.Name("valentineFormatTable")
     static let valentineFormatFootnote = Notification.Name("valentineFormatFootnote")
     static let valentineFormatComment = Notification.Name("valentineFormatComment")
+    static let valentineToggleRightSidebar = Notification.Name("valentineToggleRightSidebar")
+    static let valentineNavigateToRange = Notification.Name("valentineNavigateToRange")
+    static let valentineEditorSelectionDidChange = Notification.Name("valentineEditorSelectionDidChange")
 }
 
 struct ValentineDocumentContainerView: View {
     @Binding var text: String
     let fileURL: URL?
     @State private var isModified: Bool
+    @State private var isRightSidebarPresented: Bool = false
     @ObservedObject private var typography = ValentineTypographySettings.shared
+    @Environment(\.openSettings) private var openSettings
 
     init(text: Binding<String>, fileURL: URL?) {
         self._text = text
@@ -32,17 +37,37 @@ struct ValentineDocumentContainerView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ValentineEditorView(
-                text: $text,
-                isModified: $isModified,
-                fileURL: fileURL
-            )
+        ValentineEditorView(
+            text: $text,
+            isModified: $isModified,
+            fileURL: fileURL
+        )
+        .inspector(isPresented: $isRightSidebarPresented) {
+            ValentineRightSidebarView(text: text)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .automatic) {
+                Button {
+                    openSettings()
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .help("Réglages")
 
-            ValentineStatusBar(
-                text: text,
-                isModified: isModified
-            )
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        isRightSidebarPresented.toggle()
+                    }
+                } label: {
+                    Image(systemName: "sidebar.right")
+                }
+                .help(isRightSidebarPresented ? "Masquer le volet latéral" : "Afficher le volet latéral")
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .valentineToggleRightSidebar)) { _ in
+            withAnimation(.easeInOut(duration: 0.18)) {
+                isRightSidebarPresented.toggle()
+            }
         }
         .preferredColorScheme(typography.backgroundPreset.colorScheme)
     }
@@ -61,6 +86,15 @@ struct ValentineApp: App {
             )
         }
         .commands {
+            CommandGroup(after: .sidebar) {
+                Button("Afficher / Masquer le volet latéral") {
+                    NotificationCenter.default.post(name: .valentineToggleRightSidebar, object: nil)
+                }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+
+                Divider()
+            }
+
             CommandGroup(after: .toolbar) {
                 Divider()
 
