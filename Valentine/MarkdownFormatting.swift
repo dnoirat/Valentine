@@ -19,93 +19,57 @@ enum MarkdownFormattingAction {
 }
 
 enum MarkdownFormatter {
-    private static let headingPrefixRegex = try! NSRegularExpression(pattern: #"^#{1,6}\s+"#)
+    private static let headingPrefixRegex = try! NSRegularExpression(pattern: #"^(#{1,6})([ \t]+)"#)
+    private static let blockquotePrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*>[ \t]?)"#)
+    private static let bulletPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+"#)
+    private static let numberedPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)\d+\.[ \t]+"#)
+    private static let hrLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
     private static let footnoteNumberRegex = try! NSRegularExpression(pattern: #"\[\^(\d+)\]"#)
 
     static func apply(_ action: MarkdownFormattingAction, to textView: NSTextView) {
         guard let textStorage = textView.textStorage else { return }
         let selectedRange = textView.selectedRange()
         let nsString = textView.string as NSString
-        let selectedText = selectedRange.length > 0 ? nsString.substring(with: selectedRange) : ""
 
         switch action {
         case .bold:
-            let inner = selectedText.isEmpty ? "texte en gras" : selectedText
-            let replacement = "**\(inner)**"
-            let offset = selectedText.isEmpty ? 2 : (replacement as NSString).length
-            replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, cursorOffset: offset)
+            toggleInlinePair(open: "**", close: "**", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
         case .italic:
-            let inner = selectedText.isEmpty ? "texte en italique" : selectedText
-            let replacement = "*\(inner)*"
-            let offset = selectedText.isEmpty ? 1 : (replacement as NSString).length
-            replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, cursorOffset: offset)
+            toggleInlinePair(open: "*", close: "*", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange, disallowAdjacentAsterisk: true)
 
         case .strikethrough:
-            let inner = selectedText.isEmpty ? "texte biffé" : selectedText
-            let replacement = "~~\(inner)~~"
-            let offset = selectedText.isEmpty ? 2 : (replacement as NSString).length
-            replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, cursorOffset: offset)
+            toggleInlinePair(open: "~~", close: "~~", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
         case .highlight:
-            let inner = selectedText.isEmpty ? "texte surligné" : selectedText
-            let replacement = "==\(inner)=="
-            let offset = selectedText.isEmpty ? 2 : (replacement as NSString).length
-            replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, cursorOffset: offset)
+            toggleInlinePair(open: "==", close: "==", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
         case .inlineCode:
-            let inner = selectedText.isEmpty ? "code" : selectedText
-            let replacement = "`\(inner)`"
-            let offset = selectedText.isEmpty ? 1 : (replacement as NSString).length
-            replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, cursorOffset: offset)
+            toggleInlinePair(open: "`", close: "`", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange, disallowAdjacentBacktick: true)
+
+        case .comment:
+            toggleInlinePair(open: "%%", close: "%%", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange, allowMultiline: true)
 
         case .codeBlock:
-            let inner = selectedText.isEmpty ? "code" : selectedText
-            let replacement = "```\n\(inner)\n```"
-            let offset = selectedText.isEmpty ? 4 : (replacement as NSString).length
-            replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, cursorOffset: offset)
+            toggleCodeBlock(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
         case .heading(let level):
-            let clampedLevel = max(1, min(6, level))
-            let prefix = String(repeating: "#", count: clampedLevel) + " "
-            let lineRange = nsString.lineRange(for: selectedRange)
-            let lineText = nsString.substring(with: lineRange)
-            let cleanedLine = headingPrefixRegex.stringByReplacingMatches(
-                in: lineText,
-                range: NSRange(location: 0, length: (lineText as NSString).length),
-                withTemplate: ""
-            )
-            replace(range: lineRange, with: prefix + cleanedLine, in: textView, storage: textStorage)
+            toggleHeading(level: level, in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
         case .blockquote:
-            prefixEachLine(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange) { _ in
-                "> "
-            }
+            toggleBlockquote(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
         case .bulletList:
-            prefixEachLine(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange) { _ in
-                "- "
-            }
+            toggleBulletList(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
         case .numberedList:
-            prefixEachLine(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange) { index in
-                "\(index + 1). "
-            }
+            toggleNumberedList(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
         case .link:
-            if selectedText.isEmpty {
-                let replacement = "[texte du lien](https://)"
-                replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, cursorOffset: 1)
-            } else {
-                let replacement = "[\(selectedText)](https://)"
-                let offset = (replacement as NSString).length - 1
-                replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, cursorOffset: offset)
-            }
+            toggleLink(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
         case .horizontalRule:
-            let replacement = "\n---\n"
-            let offset = (replacement as NSString).length
-            replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, cursorOffset: offset)
+            toggleHorizontalRule(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
         case .table:
             let needsLeadingNewline: Bool = {
@@ -129,9 +93,8 @@ enum MarkdownFormatter {
             |  |  |  |
             """
             let replacement = leading + template + trailing
-            // Place le curseur au centre de la première cellule d'en-tête ("|  |")
             let cursorOffset = (leading as NSString).length + 2
-            replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, cursorOffset: cursorOffset)
+            replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, newSelection: NSRange(location: selectedRange.location + cursorOffset, length: 0))
 
         case .footnote:
             let existingNumbers = extractFootnoteNumbers(from: textStorage.string)
@@ -150,35 +113,555 @@ enum MarkdownFormatter {
             }
 
             textView.setSelectedRange(NSRange(location: textStorage.length, length: 0))
-
-        case .comment:
-            let inner = selectedText.isEmpty ? "commentaire" : selectedText
-            let replacement = "%%\(inner)%%"
-            let offset = selectedText.isEmpty ? 2 : (replacement as NSString).length
-            replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, cursorOffset: offset)
         }
     }
 
-    private static func prefixEachLine(
+    // MARK: - Balises inline (ON/OFF)
+
+    private static func toggleInlinePair(
+        open: String,
+        close: String,
         in textView: NSTextView,
         storage: NSTextStorage,
         nsString: NSString,
         selectedRange: NSRange,
-        prefixProvider: (Int) -> String
+        disallowAdjacentAsterisk: Bool = false,
+        disallowAdjacentBacktick: Bool = false,
+        allowMultiline: Bool = false
+    ) {
+        let openLen = (open as NSString).length
+        let closeLen = (close as NSString).length
+
+        // 1. Cas avec texte sélectionné
+        if selectedRange.length > 0 {
+            let selectedText = nsString.substring(with: selectedRange)
+
+            // 1a. La sélection inclut déjà les balises ouvrante et fermante : "**mot**" -> "mot"
+            if selectedRange.length >= openLen + closeLen,
+               selectedText.hasPrefix(open),
+               selectedText.hasSuffix(close),
+               !hasForbiddenNeighbor(in: nsString, openLocation: selectedRange.location, closeEnd: NSMaxRange(selectedRange), asterisk: disallowAdjacentAsterisk, backtick: disallowAdjacentBacktick) {
+                let innerRange = NSRange(
+                    location: selectedRange.location + openLen,
+                    length: selectedRange.length - openLen - closeLen
+                )
+                let innerText = nsString.substring(with: innerRange)
+                let finalSelection = NSRange(location: selectedRange.location, length: innerRange.length)
+                replace(range: selectedRange, with: innerText, in: textView, storage: storage, newSelection: finalSelection)
+                return
+            }
+
+            // 1b. Les balises encadrent immédiatement la sélection : **[mot]** -> "mot"
+            if let surrounding = matchingSurroundingRange(
+                around: selectedRange,
+                open: open,
+                close: close,
+                in: nsString,
+                disallowAdjacentAsterisk: disallowAdjacentAsterisk,
+                disallowAdjacentBacktick: disallowAdjacentBacktick
+            ) {
+                let finalSelection = NSRange(location: surrounding.location, length: selectedRange.length)
+                replace(range: surrounding, with: selectedText, in: textView, storage: storage, newSelection: finalSelection)
+                return
+            }
+
+            // 1c. Sinon, on applique la balise autour de la sélection et on garde le texte sélectionné
+            let wrapped = "\(open)\(selectedText)\(close)"
+            let finalSelection = NSRange(location: selectedRange.location + openLen, length: selectedRange.length)
+            replace(range: selectedRange, with: wrapped, in: textView, storage: storage, newSelection: finalSelection)
+            return
+        }
+
+        // 2. Cas sans sélection (curseur simple)
+        let caret = selectedRange.location
+
+        // 2a. Le curseur est directement entre les deux balises : "**|**" -> ""
+        if let emptyPairRange = matchingSurroundingRange(
+            around: selectedRange,
+            open: open,
+            close: close,
+            in: nsString,
+            disallowAdjacentAsterisk: disallowAdjacentAsterisk,
+            disallowAdjacentBacktick: disallowAdjacentBacktick
+        ) {
+            let finalSelection = NSRange(location: emptyPairRange.location, length: 0)
+            replace(range: emptyPairRange, with: "", in: textView, storage: storage, newSelection: finalSelection)
+            return
+        }
+
+        // 2b. Le curseur est à l'intérieur d'un segment déjà balisé : "**mo|t**" -> "mo|t"
+        if let enclosing = findEnclosingInlinePair(
+            at: caret,
+            open: open,
+            close: close,
+            in: nsString,
+            disallowAdjacentAsterisk: disallowAdjacentAsterisk,
+            disallowAdjacentBacktick: disallowAdjacentBacktick,
+            allowMultiline: allowMultiline
+        ) {
+            let innerRange = NSRange(
+                location: enclosing.location + openLen,
+                length: enclosing.length - openLen - closeLen
+            )
+            let innerText = nsString.substring(with: innerRange)
+            let relativeCaret = max(0, min(caret - innerRange.location, innerRange.length))
+            let finalSelection = NSRange(location: enclosing.location + relativeCaret, length: 0)
+            replace(range: enclosing, with: innerText, in: textView, storage: storage, newSelection: finalSelection)
+            return
+        }
+
+        // 2c. Sinon, insertion des balises ouvrante + fermante avec curseur placé au centre
+        let pair = "\(open)\(close)"
+        let finalSelection = NSRange(location: caret + openLen, length: 0)
+        replace(range: selectedRange, with: pair, in: textView, storage: storage, newSelection: finalSelection)
+    }
+
+    private static func matchingSurroundingRange(
+        around range: NSRange,
+        open: String,
+        close: String,
+        in nsString: NSString,
+        disallowAdjacentAsterisk: Bool,
+        disallowAdjacentBacktick: Bool
+    ) -> NSRange? {
+        let openLen = (open as NSString).length
+        let closeLen = (close as NSString).length
+        let end = NSMaxRange(range)
+
+        guard range.location >= openLen, end + closeLen <= nsString.length else { return nil }
+
+        let beforeRange = NSRange(location: range.location - openLen, length: openLen)
+        let afterRange = NSRange(location: end, length: closeLen)
+
+        guard nsString.substring(with: beforeRange) == open,
+              nsString.substring(with: afterRange) == close else {
+            return nil
+        }
+
+        let fullRange = NSRange(location: beforeRange.location, length: openLen + range.length + closeLen)
+        if hasForbiddenNeighbor(
+            in: nsString,
+            openLocation: fullRange.location,
+            closeEnd: NSMaxRange(fullRange),
+            asterisk: disallowAdjacentAsterisk,
+            backtick: disallowAdjacentBacktick
+        ) {
+            return nil
+        }
+
+        return fullRange
+    }
+
+    private static func findEnclosingInlinePair(
+        at caret: Int,
+        open: String,
+        close: String,
+        in nsString: NSString,
+        disallowAdjacentAsterisk: Bool,
+        disallowAdjacentBacktick: Bool,
+        allowMultiline: Bool
+    ) -> NSRange? {
+        guard nsString.length > 0 else { return nil }
+        let safeCaret = max(0, min(caret, nsString.length))
+        let searchBounds = allowMultiline
+            ? NSRange(location: 0, length: nsString.length)
+            : nsString.lineRange(for: NSRange(location: safeCaret, length: 0))
+
+        let openLen = (open as NSString).length
+        let closeLen = (close as NSString).length
+
+        var searchStart = searchBounds.location
+        let searchEnd = NSMaxRange(searchBounds)
+
+        while searchStart + openLen + closeLen <= searchEnd {
+            let openSearchRange = NSRange(location: searchStart, length: searchEnd - searchStart)
+            let foundOpen = nsString.range(of: open, options: [], range: openSearchRange)
+            guard foundOpen.location != NSNotFound else { break }
+
+            let afterOpen = NSMaxRange(foundOpen)
+            guard afterOpen + closeLen <= searchEnd else { break }
+
+            let closeSearchRange = NSRange(location: afterOpen, length: searchEnd - afterOpen)
+            let foundClose = nsString.range(of: close, options: [], range: closeSearchRange)
+            guard foundClose.location != NSNotFound else { break }
+
+            let candidate = NSRange(location: foundOpen.location, length: NSMaxRange(foundClose) - foundOpen.location)
+            let forbidden = hasForbiddenNeighbor(
+                in: nsString,
+                openLocation: candidate.location,
+                closeEnd: NSMaxRange(candidate),
+                asterisk: disallowAdjacentAsterisk,
+                backtick: disallowAdjacentBacktick
+            )
+
+            if !forbidden, safeCaret >= candidate.location, safeCaret <= NSMaxRange(candidate) {
+                return candidate
+            }
+
+            searchStart = foundOpen.location + 1
+        }
+
+        return nil
+    }
+
+    private static func hasForbiddenNeighbor(
+        in nsString: NSString,
+        openLocation: Int,
+        closeEnd: Int,
+        asterisk: Bool,
+        backtick: Bool
+    ) -> Bool {
+        if asterisk {
+            if openLocation > 0 && nsString.character(at: openLocation - 1) == 42 { return true }
+            if closeEnd < nsString.length && nsString.character(at: closeEnd) == 42 { return true }
+        }
+        if backtick {
+            if openLocation > 0 && nsString.character(at: openLocation - 1) == 96 { return true }
+            if closeEnd < nsString.length && nsString.character(at: closeEnd) == 96 { return true }
+        }
+        return false
+    }
+
+    // MARK: - Bloc de code (ON/OFF)
+
+    private static func toggleCodeBlock(
+        in textView: NSTextView,
+        storage: NSTextStorage,
+        nsString: NSString,
+        selectedRange: NSRange
+    ) {
+        let openFence = "```\n"
+        let closeFence = "\n```"
+        let openLen = (openFence as NSString).length
+        let closeLen = (closeFence as NSString).length
+
+        if selectedRange.length > 0 {
+            let selectedText = nsString.substring(with: selectedRange)
+
+            if selectedText.hasPrefix(openFence), selectedText.hasSuffix(closeFence), selectedRange.length >= openLen + closeLen {
+                let innerRange = NSRange(location: selectedRange.location + openLen, length: selectedRange.length - openLen - closeLen)
+                let innerText = nsString.substring(with: innerRange)
+                replace(range: selectedRange, with: innerText, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location, length: innerRange.length))
+                return
+            }
+
+            if let surrounding = matchingSurroundingRange(
+                around: selectedRange,
+                open: openFence,
+                close: closeFence,
+                in: nsString,
+                disallowAdjacentAsterisk: false,
+                disallowAdjacentBacktick: false
+            ) {
+                replace(range: surrounding, with: selectedText, in: textView, storage: storage, newSelection: NSRange(location: surrounding.location, length: selectedRange.length))
+                return
+            }
+
+            let wrapped = "\(openFence)\(selectedText)\(closeFence)"
+            replace(range: selectedRange, with: wrapped, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location + openLen, length: selectedRange.length))
+            return
+        }
+
+        // Curseur vide : vérifier s'il est déjà entre ```\n et \n```
+        if let emptyBlock = matchingSurroundingRange(
+            around: selectedRange,
+            open: openFence,
+            close: closeFence,
+            in: nsString,
+            disallowAdjacentAsterisk: false,
+            disallowAdjacentBacktick: false
+        ) {
+            replace(range: emptyBlock, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyBlock.location, length: 0))
+            return
+        }
+
+        // Vérifier si le curseur se trouve à l'intérieur d'un bloc de code existant
+        let codeBlocks = CodeBlockRenderer.findCodeBlockRanges(in: textStorageString(nsString))
+        if let existingBlock = codeBlocks.first(where: { NSLocationInRange(selectedRange.location, $0) || selectedRange.location == NSMaxRange($0) }) {
+            let blockText = nsString.substring(with: existingBlock)
+            var lines = blockText.components(separatedBy: "\n")
+            if lines.count >= 2 {
+                lines.removeFirst()
+                if lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true, lines.count >= 2 {
+                    lines.removeLast()
+                }
+                if lines.last?.trimmingCharacters(in: .whitespaces).hasPrefix("```") == true {
+                    lines.removeLast()
+                }
+                let unwrapped = lines.joined(separator: "\n") + (blockText.hasSuffix("\n") ? "\n" : "")
+                let newCursor = min(existingBlock.location, existingBlock.location + (unwrapped as NSString).length)
+                replace(range: existingBlock, with: unwrapped, in: textView, storage: storage, newSelection: NSRange(location: newCursor, length: 0))
+                return
+            }
+        }
+
+        let template = "\(openFence)\(closeFence)"
+        replace(range: selectedRange, with: template, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location + openLen, length: 0))
+    }
+
+    private static func textStorageString(_ nsString: NSString) -> String {
+        nsString as String
+    }
+
+    // MARK: - Lien (ON/OFF)
+
+    private static func toggleLink(
+        in textView: NSTextView,
+        storage: NSTextStorage,
+        nsString: NSString,
+        selectedRange: NSRange
+    ) {
+        let linkRegex = try! NSRegularExpression(pattern: #"^\[([^\]]*)\]\(([^)]*)\)$"#)
+
+        if selectedRange.length > 0 {
+            let selectedText = nsString.substring(with: selectedRange)
+            let fullMatchRange = NSRange(location: 0, length: (selectedText as NSString).length)
+
+            if let match = linkRegex.firstMatch(in: selectedText, range: fullMatchRange) {
+                let label = (selectedText as NSString).substring(with: match.range(at: 1))
+                replace(range: selectedRange, with: label, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location, length: (label as NSString).length))
+                return
+            }
+
+            // Si le texte sélectionné est entouré par `[` et `](url)` -> supprimer le lien
+            if selectedRange.location >= 1,
+               nsString.character(at: selectedRange.location - 1) == 91 { // '['
+                let afterStart = NSMaxRange(selectedRange)
+                let tailRange = NSRange(location: afterStart, length: nsString.length - afterStart)
+                let tail = nsString.substring(with: tailRange)
+                if tail.hasPrefix("]("), let closeParen = tail.firstIndex(of: ")") {
+                    let suffixLen = tail.distance(from: tail.startIndex, to: closeParen) + 1
+                    let fullLinkRange = NSRange(location: selectedRange.location - 1, length: 1 + selectedRange.length + suffixLen)
+                    replace(range: fullLinkRange, with: selectedText, in: textView, storage: storage, newSelection: NSRange(location: fullLinkRange.location, length: selectedRange.length))
+                    return
+                }
+            }
+
+            let wrapped = "[\(selectedText)](https://)"
+            replace(range: selectedRange, with: wrapped, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location + 1, length: selectedRange.length))
+            return
+        }
+
+        // Curseur vide : vérifier si on est dans `[](https://)` ou `[]()`
+        if let emptyDefaultLink = matchingSurroundingRange(
+            around: selectedRange,
+            open: "[",
+            close: "](https://)",
+            in: nsString,
+            disallowAdjacentAsterisk: false,
+            disallowAdjacentBacktick: false
+        ) {
+            replace(range: emptyDefaultLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyDefaultLink.location, length: 0))
+            return
+        }
+
+        if let emptyLink = matchingSurroundingRange(
+            around: selectedRange,
+            open: "[",
+            close: "]()",
+            in: nsString,
+            disallowAdjacentAsterisk: false,
+            disallowAdjacentBacktick: false
+        ) {
+            replace(range: emptyLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyLink.location, length: 0))
+            return
+        }
+
+        let template = "[](https://)"
+        replace(range: selectedRange, with: template, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location + 1, length: 0))
+    }
+
+    // MARK: - Titres, citations, listes et règle horizontale (ON/OFF)
+
+    private static func toggleHeading(
+        level: Int,
+        in textView: NSTextView,
+        storage: NSTextStorage,
+        nsString: NSString,
+        selectedRange: NSRange
+    ) {
+        let clampedLevel = max(1, min(6, level))
+        let targetPrefix = String(repeating: "#", count: clampedLevel) + " "
+        let lineRange = nsString.lineRange(for: selectedRange)
+        let lineText = nsString.substring(with: lineRange)
+        let lineNS = lineText as NSString
+        let fullLineNSRange = NSRange(location: 0, length: lineNS.length)
+
+        let replacement: String
+        let delta: Int
+
+        if let match = headingPrefixRegex.firstMatch(in: lineText, range: fullLineNSRange) {
+            let existingHashes = lineNS.substring(with: match.range(at: 1))
+            let cleanedLine = lineNS.substring(from: NSMaxRange(match.range))
+
+            if existingHashes.count == clampedLevel {
+                // Même niveau de titre -> suppression (OFF)
+                replacement = cleanedLine
+                delta = -match.range.length
+            } else {
+                // Changement de niveau de titre
+                replacement = targetPrefix + cleanedLine
+                delta = (targetPrefix as NSString).length - match.range.length
+            }
+        } else {
+            replacement = targetPrefix + lineText
+            delta = (targetPrefix as NSString).length
+        }
+
+        let newCaret = max(lineRange.location, min(selectedRange.location + delta, lineRange.location + (replacement as NSString).length))
+        replace(range: lineRange, with: replacement, in: textView, storage: storage, newSelection: NSRange(location: newCaret, length: selectedRange.length))
+    }
+
+    private static func toggleBlockquote(
+        in textView: NSTextView,
+        storage: NSTextStorage,
+        nsString: NSString,
+        selectedRange: NSRange
+    ) {
+        toggleLinePrefixes(
+            in: textView,
+            storage: storage,
+            nsString: nsString,
+            selectedRange: selectedRange,
+            matchesExisting: { line in
+                let ns = line as NSString
+                return blockquotePrefixRegex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) != nil
+            },
+            stripExisting: { line in
+                let ns = line as NSString
+                return blockquotePrefixRegex.stringByReplacingMatches(in: line, range: NSRange(location: 0, length: ns.length), withTemplate: "")
+            },
+            addPrefix: { _, line in "> \(line)" }
+        )
+    }
+
+    private static func toggleBulletList(
+        in textView: NSTextView,
+        storage: NSTextStorage,
+        nsString: NSString,
+        selectedRange: NSRange
+    ) {
+        toggleLinePrefixes(
+            in: textView,
+            storage: storage,
+            nsString: nsString,
+            selectedRange: selectedRange,
+            matchesExisting: { line in
+                let ns = line as NSString
+                return bulletPrefixRegex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) != nil
+            },
+            stripExisting: { line in
+                let ns = line as NSString
+                return bulletPrefixRegex.stringByReplacingMatches(in: line, range: NSRange(location: 0, length: ns.length), withTemplate: "$1")
+            },
+            addPrefix: { _, line in "- \(line)" }
+        )
+    }
+
+    private static func toggleNumberedList(
+        in textView: NSTextView,
+        storage: NSTextStorage,
+        nsString: NSString,
+        selectedRange: NSRange
+    ) {
+        toggleLinePrefixes(
+            in: textView,
+            storage: storage,
+            nsString: nsString,
+            selectedRange: selectedRange,
+            matchesExisting: { line in
+                let ns = line as NSString
+                return numberedPrefixRegex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) != nil
+            },
+            stripExisting: { line in
+                let ns = line as NSString
+                return numberedPrefixRegex.stringByReplacingMatches(in: line, range: NSRange(location: 0, length: ns.length), withTemplate: "$1")
+            },
+            addPrefix: { index, line in "\(index + 1). \(line)" }
+        )
+    }
+
+    private static func toggleLinePrefixes(
+        in textView: NSTextView,
+        storage: NSTextStorage,
+        nsString: NSString,
+        selectedRange: NSRange,
+        matchesExisting: (String) -> Bool,
+        stripExisting: (String) -> String,
+        addPrefix: (Int, String) -> String
     ) {
         let lineRange = nsString.lineRange(for: selectedRange)
         let lineText = nsString.substring(with: lineRange)
         let hasTrailingNewline = lineText.hasSuffix("\n")
         let bodyText = hasTrailingNewline ? String(lineText.dropLast()) : lineText
-        let lines = bodyText.split(separator: "\n", omittingEmptySubsequences: false)
-        var formatted = lines.enumerated().map { index, line in
-            "\(prefixProvider(index))\(line)"
-        }.joined(separator: "\n")
+        let lines = bodyText.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+
+        let nonEmptyLines = lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let shouldRemove = !nonEmptyLines.isEmpty && nonEmptyLines.allSatisfy(matchesExisting)
+
+        var formattedLines: [String] = []
+        var prefixCounter = 0
+
+        for line in lines {
+            if shouldRemove {
+                formattedLines.append(stripExisting(line))
+            } else if lines.count > 1 && line.trimmingCharacters(in: .whitespaces).isEmpty {
+                formattedLines.append(line)
+            } else {
+                formattedLines.append(addPrefix(prefixCounter, line))
+                prefixCounter += 1
+            }
+        }
+
+        var formatted = formattedLines.joined(separator: "\n")
         if hasTrailingNewline {
             formatted += "\n"
         }
-        replace(range: lineRange, with: formatted, in: textView, storage: storage)
+
+        let formattedLen = (formatted as NSString).length
+        let newSelection: NSRange
+        if selectedRange.length == 0 {
+            let delta = formattedLen - lineRange.length
+            let newCaret = max(lineRange.location, min(selectedRange.location + delta, lineRange.location + formattedLen))
+            newSelection = NSRange(location: newCaret, length: 0)
+        } else {
+            let visibleLen = hasTrailingNewline ? max(0, formattedLen - 1) : formattedLen
+            newSelection = NSRange(location: lineRange.location, length: visibleLen)
+        }
+
+        replace(range: lineRange, with: formatted, in: textView, storage: storage, newSelection: newSelection)
     }
+
+    private static func toggleHorizontalRule(
+        in textView: NSTextView,
+        storage: NSTextStorage,
+        nsString: NSString,
+        selectedRange: NSRange
+    ) {
+        let lineRange = nsString.lineRange(for: selectedRange)
+        let lineText = nsString.substring(with: lineRange)
+        let trimmed = lineText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNS = trimmed as NSString
+
+        // Si la ligne courante est déjà une règle horizontale -> suppression (OFF)
+        if !trimmed.isEmpty,
+           hrLineRegex.firstMatch(in: trimmed, range: NSRange(location: 0, length: trimmedNS.length)) != nil {
+            replace(range: lineRange, with: "", in: textView, storage: storage, newSelection: NSRange(location: lineRange.location, length: 0))
+            return
+        }
+
+        let needsLeadingNewline: Bool = {
+            guard selectedRange.location > 0 else { return false }
+            let prevChar = nsString.character(at: selectedRange.location - 1)
+            return prevChar != 10 && prevChar != 13
+        }()
+        let leading = needsLeadingNewline ? "\n" : ""
+        let replacement = "\(leading)---\n"
+        let newCaret = selectedRange.location + (replacement as NSString).length
+        replace(range: selectedRange, with: replacement, in: textView, storage: storage, newSelection: NSRange(location: newCaret, length: 0))
+    }
+
+    // MARK: - Helpers
 
     private static func extractFootnoteNumbers(from text: String) -> [Int] {
         let nsText = text as NSString
@@ -194,21 +677,15 @@ enum MarkdownFormatter {
         with string: String,
         in textView: NSTextView,
         storage: NSTextStorage,
-        cursorOffset: Int? = nil
+        newSelection: NSRange
     ) {
         guard textView.shouldChangeText(in: range, replacementString: string) else { return }
         storage.replaceCharacters(in: range, with: string)
         textView.didChangeText()
 
-        let nsString = string as NSString
-        let targetLocation: Int
-        if let offset = cursorOffset {
-            targetLocation = range.location + offset
-        } else {
-            targetLocation = range.location + nsString.length
-        }
-
-        let safeLocation = max(0, min(targetLocation, storage.length))
-        textView.setSelectedRange(NSRange(location: safeLocation, length: 0))
+        let maxLen = storage.length
+        let safeLoc = max(0, min(newSelection.location, maxLen))
+        let safeLen = max(0, min(newSelection.length, maxLen - safeLoc))
+        textView.setSelectedRange(NSRange(location: safeLoc, length: safeLen))
     }
 }

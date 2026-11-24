@@ -1,0 +1,396 @@
+import SwiftUI
+import AppKit
+import Combine
+
+enum ValentineSettingsTab: String, Hashable {
+    case general
+    case editor
+}
+
+final class ValentineSettingsNavigation: ObservableObject {
+    static let shared = ValentineSettingsNavigation()
+    @Published var selectedTab: ValentineSettingsTab = .general
+
+    private init() {}
+
+    func open(tab: ValentineSettingsTab? = nil) {
+        if let tab {
+            selectedTab = tab
+        }
+        NSApp.activate(ignoringOtherApps: true)
+
+        if let appMenu = NSApp.mainMenu?.items.first?.submenu,
+           let settingsItem = appMenu.items.first(where: {
+               $0.keyEquivalent == "," && $0.keyEquivalentModifierMask.contains(.command)
+           }),
+           let action = settingsItem.action {
+            NSApp.sendAction(action, to: settingsItem.target, from: settingsItem)
+            return
+        }
+
+        if !NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) {
+            NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
+        }
+    }
+}
+
+struct ValentineSettingsView: View {
+    @ObservedObject private var navigation = ValentineSettingsNavigation.shared
+    @ObservedObject private var typography = ValentineTypographySettings.shared
+
+    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
+
+    var body: some View {
+        TabView(selection: $navigation.selectedTab) {
+            ValentineGeneralSettingsTab()
+                .tabItem {
+                    Label("Général", systemImage: "gearshape")
+                }
+                .tag(ValentineSettingsTab.general)
+
+            ValentineEditorSettingsTab(typography: typography)
+                .tabItem {
+                    Label("Éditeur", systemImage: "doc.text")
+                }
+                .tag(ValentineSettingsTab.editor)
+        }
+        .tint(olivettiRed)
+        .frame(width: 440)
+    }
+}
+
+private struct ValentineGeneralSettingsTab: View {
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("Aucun réglage général pour le moment.")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 180)
+        .padding(24)
+    }
+}
+
+private struct ValentineEditorSettingsTab: View {
+    @ObservedObject var typography: ValentineTypographySettings
+
+    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
+    private let inactiveLabelColor = Color.secondary.opacity(0.6)
+    private let sizePresets = ValentineFontSizePreset.allCases
+    private let spacingPresets = ValentineLineSpacingPreset.allCases
+    private let indentPresets = ValentineFirstLineIndentPreset.allCases
+    private let columnWidthPresets = ValentineColumnWidthPreset.allCases
+    private let backgroundPresets = ValentineBackgroundPreset.allCases
+
+    private var isDefaultTypography: Bool {
+        typography.sizePreset == .m
+            && typography.lineSpacingPreset == .oneHalf
+            && typography.firstLineIndentPreset == .none
+            && typography.columnWidthPreset == .sixty
+            && typography.backgroundPreset == .system
+            && !typography.isTypewriterScrollingEnabled
+            && !typography.isFrenchQuotesEnabled
+            && !typography.isTypographicApostropheEnabled
+    }
+
+    private var sizeIndex: Int {
+        sizePresets.firstIndex(of: typography.sizePreset) ?? 2
+    }
+
+    private var spacingIndex: Int {
+        spacingPresets.firstIndex(of: typography.lineSpacingPreset) ?? 2
+    }
+
+    private var indentIndex: Int {
+        indentPresets.firstIndex(of: typography.firstLineIndentPreset) ?? 0
+    }
+
+    private var columnWidthIndex: Int {
+        columnWidthPresets.firstIndex(of: typography.columnWidthPreset) ?? 2
+    }
+
+    private var sizeIndexBinding: Binding<Double> {
+        Binding(
+            get: { Double(sizeIndex) },
+            set: { newValue in
+                let index = min(max(Int(newValue.rounded()), 0), sizePresets.count - 1)
+                typography.sizePreset = sizePresets[index]
+            }
+        )
+    }
+
+    private var spacingIndexBinding: Binding<Double> {
+        Binding(
+            get: { Double(spacingIndex) },
+            set: { newValue in
+                let index = min(max(Int(newValue.rounded()), 0), spacingPresets.count - 1)
+                typography.lineSpacingPreset = spacingPresets[index]
+            }
+        )
+    }
+
+    private var indentIndexBinding: Binding<Double> {
+        Binding(
+            get: { Double(indentIndex) },
+            set: { newValue in
+                let index = min(max(Int(newValue.rounded()), 0), indentPresets.count - 1)
+                typography.firstLineIndentPreset = indentPresets[index]
+            }
+        )
+    }
+
+    private var columnWidthIndexBinding: Binding<Double> {
+        Binding(
+            get: { Double(columnWidthIndex) },
+            set: { newValue in
+                let index = min(max(Int(newValue.rounded()), 0), columnWidthPresets.count - 1)
+                typography.columnWidthPreset = columnWidthPresets[index]
+            }
+        )
+    }
+
+    var body: some View {
+        let indentCount = typography.firstLineIndentCharacters
+
+        VStack(alignment: .leading, spacing: 18) {
+            // Couleur de fond
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Couleur de fond")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text(typography.backgroundPreset.title)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+
+                HStack(spacing: 12) {
+                    ForEach(backgroundPresets) { preset in
+                        let isSelected = typography.backgroundPreset == preset
+
+                        Button {
+                            typography.backgroundPreset = preset
+                        } label: {
+                            ZStack {
+                                backgroundSwatch(for: preset)
+                                    .frame(width: 24, height: 24)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
+                                    )
+
+                                if isSelected {
+                                    Circle()
+                                        .strokeBorder(olivettiRed, lineWidth: 2)
+                                        .frame(width: 30, height: 30)
+                                }
+                            }
+                            .frame(width: 32, height: 32)
+                            .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(preset.title)
+                    }
+                    Spacer()
+                }
+            }
+
+            Divider()
+
+            // Réglettes typographiques
+            VStack(alignment: .leading, spacing: 14) {
+                settingBlock(
+                    title: "Taille de police",
+                    value: "\(typography.sizePreset.rawValue) · \(Int(typography.fontSize)) pt"
+                ) {
+                    tickSlider(
+                        value: sizeIndexBinding,
+                        labels: sizePresets.map(\.rawValue),
+                        selectedIndex: sizeIndex,
+                        onSelect: { typography.sizePreset = sizePresets[$0] }
+                    )
+                }
+
+                settingBlock(
+                    title: "Interligne",
+                    value: typography.lineSpacingPreset.rawValue
+                ) {
+                    tickSlider(
+                        value: spacingIndexBinding,
+                        labels: spacingPresets.map(\.rawValue),
+                        selectedIndex: spacingIndex,
+                        onSelect: { typography.lineSpacingPreset = spacingPresets[$0] }
+                    )
+                }
+
+                settingBlock(
+                    title: "Alinéa",
+                    value: indentCount == 0 ? "Aucun" : "\(indentCount) car."
+                ) {
+                    tickSlider(
+                        value: indentIndexBinding,
+                        labels: indentPresets.map(\.label),
+                        selectedIndex: indentIndex,
+                        onSelect: { typography.firstLineIndentPreset = indentPresets[$0] }
+                    )
+                }
+
+                settingBlock(
+                    title: "Largeur de colonne",
+                    value: "\(typography.columnWidthCharacters) car."
+                ) {
+                    tickSlider(
+                        value: columnWidthIndexBinding,
+                        labels: columnWidthPresets.map(\.label),
+                        selectedIndex: columnWidthIndex,
+                        onSelect: { typography.columnWidthPreset = columnWidthPresets[$0] }
+                    )
+                }
+            }
+
+            Divider()
+
+            // Options de saisie et défilement
+            VStack(alignment: .leading, spacing: 12) {
+                toggleRow(
+                    title: "Machine à écrire",
+                    subtitle: "Maintenir la ligne active centrée (⌘⇧T)",
+                    isOn: $typography.isTypewriterScrollingEnabled
+                )
+
+                toggleRow(
+                    title: "Guillemets français",
+                    subtitle: "Convertir \" en «\u{00A0}…\u{00A0}»",
+                    isOn: $typography.isFrenchQuotesEnabled
+                )
+
+                toggleRow(
+                    title: "Apostrophe typographique",
+                    subtitle: "Convertir ' en ’",
+                    isOn: $typography.isTypographicApostropheEnabled
+                )
+            }
+
+            Divider()
+
+            HStack {
+                Spacer()
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        typography.resetToDefaults()
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 11, weight: .medium))
+                        Text("Réinitialiser")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                }
+                .disabled(isDefaultTypography)
+                .help("Rétablir la couleur de fond et la typographie par défaut")
+            }
+        }
+        .padding(24)
+    }
+
+    @ViewBuilder
+    private func backgroundSwatch(for preset: ValentineBackgroundPreset) -> some View {
+        if preset == .system {
+            HStack(spacing: 0) {
+                Color.white
+                Color(red: 0.118, green: 0.118, blue: 0.125)
+            }
+            .clipShape(Circle())
+        } else {
+            Circle()
+                .fill(preset.swatchColor)
+        }
+    }
+
+    @ViewBuilder
+    private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .tint(olivettiRed)
+        }
+    }
+
+    @ViewBuilder
+    private func tickSlider(
+        value: Binding<Double>,
+        labels: [String],
+        selectedIndex: Int,
+        onSelect: @escaping (Int) -> Void
+    ) -> some View {
+        let maxIndex = max(1, labels.count - 1)
+        let thumbInset: CGFloat = 8.5
+
+        VStack(spacing: 4) {
+            Slider(
+                value: value,
+                in: 0...Double(maxIndex),
+                step: 1
+            )
+            .tint(olivettiRed)
+
+            GeometryReader { geometry in
+                let usableWidth = max(0, geometry.size.width - (thumbInset * 2))
+                ZStack(alignment: .top) {
+                    ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
+                        let ratio = CGFloat(index) / CGFloat(maxIndex)
+                        let centerX = thumbInset + usableWidth * ratio
+
+                        Text(label)
+                            .font(.system(size: 10, weight: selectedIndex == index ? .semibold : .regular))
+                            .monospacedDigit()
+                            .foregroundStyle(selectedIndex == index ? olivettiRed : inactiveLabelColor)
+                            .fixedSize()
+                            .position(x: centerX, y: 7)
+                            .onTapGesture {
+                                onSelect(index)
+                            }
+                    }
+                }
+            }
+            .frame(height: 14)
+        }
+    }
+
+    @ViewBuilder
+    private func settingBlock<Content: View>(
+        title: String,
+        value: String,
+        @ViewBuilder control: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Text(value)
+                    .font(.system(size: 11.5))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+
+            control()
+        }
+    }
+}

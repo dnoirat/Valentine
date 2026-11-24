@@ -28,7 +28,20 @@ final class ValentineTextView: NSTextView {
         }
     }
 
+    var isTypewriterScrollingEnabled: Bool = false {
+        didSet {
+            guard oldValue != isTypewriterScrollingEnabled else { return }
+            updateCenteredColumnInset()
+            if isTypewriterScrollingEnabled {
+                DispatchQueue.main.async { [weak self] in
+                    self?.centerCurrentLineIfNeeded(animated: true)
+                }
+            }
+        }
+    }
+
     private let minimumHorizontalInset: CGFloat = 32
+    private let defaultVerticalInset: CGFloat = 40
 
     override func layout() {
         updateCenteredColumnInset()
@@ -47,9 +60,77 @@ final class ValentineTextView: NSTextView {
             targetInsetX = minimumHorizontalInset
         }
 
-        if abs(textContainerInset.width - targetInsetX) > 0.5 {
-            textContainerInset = NSSize(width: targetInsetX, height: textContainerInset.height)
+        let targetInsetY: CGFloat
+        if isTypewriterScrollingEnabled, let clipView = enclosingScrollView?.contentView {
+            let visibleHeight = clipView.bounds.height
+            let fontLineHeight = (typingAttributes[.font] as? NSFont).map { ceil($0.ascender - $0.descender) } ?? 24
+            targetInsetY = max(defaultVerticalInset, floor((visibleHeight - fontLineHeight) / 2))
+        } else {
+            targetInsetY = defaultVerticalInset
+        }
+
+        if abs(textContainerInset.width - targetInsetX) > 0.5 || abs(textContainerInset.height - targetInsetY) > 1.0 {
+            textContainerInset = NSSize(width: targetInsetX, height: targetInsetY)
             needsDisplay = true
+        }
+    }
+
+    func centerCurrentLineIfNeeded(animated: Bool = false) {
+        guard isTypewriterScrollingEnabled,
+              let scrollView = enclosingScrollView,
+              let layoutManager = layoutManager,
+              let textContainer = textContainer else {
+            return
+        }
+
+        let clipView = scrollView.contentView
+        let visibleHeight = clipView.bounds.height
+        guard visibleHeight > 0 else { return }
+
+        layoutManager.ensureLayout(for: textContainer)
+
+        let selectedLocation = selectedRange().location
+        let storageLength = textStorage?.length ?? 0
+        let originY = textContainerOrigin.y
+        let lineMidY: CGFloat
+
+        if storageLength == 0 {
+            let extraRect = layoutManager.extraLineFragmentRect
+            lineMidY = (extraRect.height > 0 ? extraRect.midY : 12) + originY
+        } else if selectedLocation >= storageLength {
+            let nsString = (textStorage?.string ?? "") as NSString
+            let endsWithNewline = nsString.length > 0 && (nsString.character(at: nsString.length - 1) == 10 || nsString.character(at: nsString.length - 1) == 13)
+            if endsWithNewline && layoutManager.extraLineFragmentRect.height > 0 {
+                lineMidY = layoutManager.extraLineFragmentRect.midY + originY
+            } else {
+                let lastGlyph = max(0, layoutManager.numberOfGlyphs - 1)
+                let lineRect = layoutManager.lineFragmentRect(forGlyphAt: lastGlyph, effectiveRange: nil, withoutAdditionalLayout: true)
+                lineMidY = lineRect.midY + originY
+            }
+        } else {
+            let glyphIndex = layoutManager.glyphIndexForCharacter(at: selectedLocation)
+            let safeGlyph = min(glyphIndex, max(0, layoutManager.numberOfGlyphs - 1))
+            let lineRect = layoutManager.lineFragmentRect(forGlyphAt: safeGlyph, effectiveRange: nil, withoutAdditionalLayout: true)
+            lineMidY = lineRect.midY + originY
+        }
+
+        let minScrollY = -clipView.contentInsets.top
+        let maxScrollY = max(minScrollY, bounds.height - visibleHeight)
+        let targetY = min(max(lineMidY - (visibleHeight / 2), minScrollY), maxScrollY)
+
+        guard abs(clipView.bounds.origin.y - targetY) > 0.5 else { return }
+
+        let targetOrigin = NSPoint(x: clipView.bounds.origin.x, y: round(targetY))
+        if animated {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.14
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                clipView.animator().setBoundsOrigin(targetOrigin)
+            }
+            scrollView.reflectScrolledClipView(clipView)
+        } else {
+            clipView.setBoundsOrigin(targetOrigin)
+            scrollView.reflectScrolledClipView(clipView)
         }
     }
 
@@ -77,6 +158,7 @@ final class ValentineTextView: NSTextView {
             window?.makeFirstResponder(self)
             setSelectedRange(NSRange(location: targetLocation, length: 0))
             updateNativeInsertionIndicatorVisibility()
+            centerCurrentLineIfNeeded(animated: true)
             needsDisplay = true
             return
         }
@@ -86,6 +168,7 @@ final class ValentineTextView: NSTextView {
     override func insertTab(_ sender: Any?) {
         if TableRenderer.handleNavigation(.nextCell, in: self) {
             updateNativeInsertionIndicatorVisibility()
+            centerCurrentLineIfNeeded(animated: false)
             return
         }
         super.insertTab(sender)
@@ -94,6 +177,7 @@ final class ValentineTextView: NSTextView {
     override func insertBacktab(_ sender: Any?) {
         if TableRenderer.handleNavigation(.previousCell, in: self) {
             updateNativeInsertionIndicatorVisibility()
+            centerCurrentLineIfNeeded(animated: false)
             return
         }
         super.insertBacktab(sender)
@@ -102,6 +186,7 @@ final class ValentineTextView: NSTextView {
     override func insertNewline(_ sender: Any?) {
         if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
             updateNativeInsertionIndicatorVisibility()
+            centerCurrentLineIfNeeded(animated: false)
             return
         }
         super.insertNewline(sender)
@@ -179,6 +264,8 @@ struct ValentineEditorView: NSViewRepresentable {
         typing[.foregroundColor] = snapshot.textColor
         textView.typingAttributes = typing
 
+        textView.isTypewriterScrollingEnabled = snapshot.isTypewriterScrollingEnabled
+
         if let storage = textView.textStorage, storage.length > 0 {
             storage.edited(.editedAttributes, range: NSRange(location: 0, length: storage.length), changeInLength: 0)
         }
@@ -201,6 +288,8 @@ struct ValentineEditorView: NSViewRepresentable {
 
         let olivettiRed = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
         let currentTypography = typography.snapshot
+        context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
+        context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
 
         textView.delegate = context.coordinator
         textView.isRichText = false
@@ -246,6 +335,8 @@ struct ValentineEditorView: NSViewRepresentable {
             context.coordinator.attach(textView: textView)
             self.scheduleWindowAppearanceUpdate(currentTypography, for: textView)
             textView.window?.makeFirstResponder(textView)
+            textView.updateCenteredColumnInset()
+            textView.centerCurrentLineIfNeeded(animated: false)
         }
 
         return scrollView
@@ -257,6 +348,9 @@ struct ValentineEditorView: NSViewRepresentable {
         guard let textView = nsView.documentView as? ValentineTextView else { return }
 
         let currentTypography = typography.snapshot
+        context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
+        context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
+
         let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
         if typographyChanged {
             if let storage = textView.textStorage {
@@ -275,6 +369,7 @@ struct ValentineEditorView: NSViewRepresentable {
             if let storage = textView.textStorage {
                 context.coordinator.highlighter.highlight(storage, selectedRange: safeRange)
             }
+            textView.centerCurrentLineIfNeeded(animated: false)
             textView.needsDisplay = true
         }
     }
@@ -284,16 +379,21 @@ struct ValentineEditorView: NSViewRepresentable {
         let highlighter: MarkdownHighlighter
         weak var activeTextView: NSTextView?
         var fileURL: URL?
+        var isFrenchQuotesEnabled: Bool
+        var isTypographicApostropheEnabled: Bool
 
         private var autosaveTimer: Timer?
         private var resignObserver: NSObjectProtocol?
         private var documentEditedObservation: NSKeyValueObservation?
         private let autosaveDelay: TimeInterval = 1.5
+        private var isApplyingTypographicSubstitution = false
 
         init(_ parent: ValentineEditorView, typography: ValentineTypographySnapshot, fileURL: URL?) {
             self.parent = parent
             self.highlighter = MarkdownHighlighter(typography: typography)
             self.fileURL = fileURL
+            self.isFrenchQuotesEnabled = typography.isFrenchQuotesEnabled
+            self.isTypographicApostropheEnabled = typography.isTypographicApostropheEnabled
             super.init()
 
             resignObserver = NotificationCenter.default.addObserver(
@@ -351,6 +451,172 @@ struct ValentineEditorView: NSViewRepresentable {
             }
         }
 
+        // MARK: - Substitutions typographiques
+
+        func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
+            guard !isApplyingTypographicSubstitution,
+                  let replacementString,
+                  let textStorage = textView.textStorage else {
+                return true
+            }
+
+            // 1. Points de suspension automatiques (... -> …)
+            if replacementString == ".", affectedCharRange.location >= 2 {
+                let fullText = textStorage.string
+                let nsText = fullText as NSString
+
+                if nsText.character(at: affectedCharRange.location - 1) == 46,
+                   nsText.character(at: affectedCharRange.location - 2) == 46,
+                   !isLocationInsideCode(affectedCharRange.location, in: fullText, nsText: nsText) {
+                    let targetRange = NSRange(
+                        location: affectedCharRange.location - 2,
+                        length: affectedCharRange.length + 2
+                    )
+                    applyTypographicReplacement("…", to: targetRange, in: textView, textStorage: textStorage)
+                    return false
+                }
+            }
+
+            // 2. Tiret cadratin automatique (-- + Espace -> — ), y compris en début de ligne
+            if replacementString == " ", affectedCharRange.location >= 2 {
+                let fullText = textStorage.string
+                let nsText = fullText as NSString
+                let loc = affectedCharRange.location
+
+                let hasExactlyTwoHyphens = nsText.character(at: loc - 1) == 45
+                    && nsText.character(at: loc - 2) == 45
+                    && (loc < 3 || nsText.character(at: loc - 3) != 45)
+
+                if hasExactlyTwoHyphens,
+                   !isLocationInsideCode(loc, in: fullText, nsText: nsText),
+                   !isTableLine(at: loc, in: nsText) {
+                    let targetRange = NSRange(
+                        location: loc - 2,
+                        length: affectedCharRange.length + 2
+                    )
+                    applyTypographicReplacement("— ", to: targetRange, in: textView, textStorage: textStorage)
+                    return false
+                }
+            }
+
+            // 3. Apostrophe typographique (' -> ’)
+            if isTypographicApostropheEnabled && replacementString == "'" {
+                let fullText = textStorage.string
+                let nsText = fullText as NSString
+
+                if isLocationInsideCode(affectedCharRange.location, in: fullText, nsText: nsText) {
+                    return true
+                }
+
+                applyTypographicReplacement("’", to: affectedCharRange, in: textView, textStorage: textStorage)
+                return false
+            }
+
+            // 4. Guillemets français (" -> « … »)
+            if isFrenchQuotesEnabled && replacementString == "\"" {
+                let fullText = textStorage.string
+                let nsText = fullText as NSString
+
+                if isLocationInsideCode(affectedCharRange.location, in: fullText, nsText: nsText) {
+                    return true
+                }
+
+                let nbsp = "\u{00A0}"
+                var targetRange = affectedCharRange
+                let replacement: String
+
+                if hasUnclosedFrenchQuote(before: affectedCharRange.location, in: nsText) {
+                    if affectedCharRange.location > 0 {
+                        let prevChar = nsText.character(at: affectedCharRange.location - 1)
+                        if prevChar == 32 || prevChar == 160 {
+                            if affectedCharRange.location >= 2 && nsText.character(at: affectedCharRange.location - 2) == 171 { // '«'
+                                replacement = "»"
+                            } else {
+                                targetRange = NSRange(location: affectedCharRange.location - 1, length: affectedCharRange.length + 1)
+                                replacement = "\(nbsp)»"
+                            }
+                        } else {
+                            replacement = "\(nbsp)»"
+                        }
+                    } else {
+                        replacement = "\(nbsp)»"
+                    }
+                } else {
+                    replacement = "«\(nbsp)"
+                }
+
+                applyTypographicReplacement(replacement, to: targetRange, in: textView, textStorage: textStorage)
+                return false
+            }
+
+            return true
+        }
+
+        private func applyTypographicReplacement(
+            _ replacement: String,
+            to targetRange: NSRange,
+            in textView: NSTextView,
+            textStorage: NSTextStorage
+        ) {
+            isApplyingTypographicSubstitution = true
+            defer { isApplyingTypographicSubstitution = false }
+
+            if textView.shouldChangeText(in: targetRange, replacementString: replacement) {
+                textStorage.replaceCharacters(in: targetRange, with: replacement)
+                textView.didChangeText()
+                let newCaret = targetRange.location + (replacement as NSString).length
+                textView.setSelectedRange(NSRange(location: newCaret, length: 0))
+            }
+        }
+
+        private func hasUnclosedFrenchQuote(before location: Int, in nsText: NSString) -> Bool {
+            guard nsText.length > 0, location > 0 else { return false }
+            let safeLoc = min(location, nsText.length)
+            let paragraphRange = nsText.paragraphRange(for: NSRange(location: safeLoc, length: 0))
+            let prefixLength = max(0, safeLoc - paragraphRange.location)
+            guard prefixLength > 0 else { return false }
+
+            var openCount = 0
+            var closeCount = 0
+            for idx in paragraphRange.location..<(paragraphRange.location + prefixLength) {
+                let ch = nsText.character(at: idx)
+                if ch == 171 { // '«'
+                    openCount += 1
+                } else if ch == 187 { // '»'
+                    closeCount += 1
+                }
+            }
+            return openCount > closeCount
+        }
+
+        private func isLocationInsideCode(_ location: Int, in fullText: String, nsText: NSString) -> Bool {
+            let codeBlocks = CodeBlockRenderer.findCodeBlockRanges(in: fullText)
+            if codeBlocks.contains(where: { location >= $0.location && location <= NSMaxRange($0) }) {
+                return true
+            }
+
+            guard nsText.length > 0 else { return false }
+            let safeLoc = min(max(0, location), nsText.length)
+            let lineRange = nsText.lineRange(for: NSRange(location: safeLoc, length: 0))
+            let prefixLen = max(0, safeLoc - lineRange.location)
+            guard prefixLen > 0 else { return false }
+
+            let linePrefix = nsText.substring(with: NSRange(location: lineRange.location, length: prefixLen))
+            let backtickCount = linePrefix.filter { $0 == "`" }.count
+            return backtickCount % 2 == 1
+        }
+
+        private func isTableLine(at location: Int, in nsText: NSString) -> Bool {
+            guard nsText.length > 0 else { return false }
+            let safeLoc = min(max(0, location), nsText.length)
+            let lineRange = nsText.lineRange(for: NSRange(location: safeLoc, length: 0))
+            let prefixLen = max(0, safeLoc - lineRange.location)
+            let linePrefix = nsText.substring(with: NSRange(location: lineRange.location, length: prefixLen))
+            return linePrefix.trimmingCharacters(in: .whitespaces).hasPrefix("|")
+        }
+
+        // MARK: - Cycle d'édition et sauvegarde automatique
+
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
             observeDocumentIfNeeded(for: textView)
@@ -361,7 +627,10 @@ struct ValentineEditorView: NSViewRepresentable {
                 let edited = storage.editedRange.location != NSNotFound ? storage.editedRange : textView.selectedRange()
                 highlighter.highlight(storage, selectedRange: textView.selectedRange(), editedRange: edited)
             }
-            (textView as? ValentineTextView)?.updateNativeInsertionIndicatorVisibility()
+            if let valentineTextView = textView as? ValentineTextView {
+                valentineTextView.updateNativeInsertionIndicatorVisibility()
+                valentineTextView.centerCurrentLineIfNeeded(animated: false)
+            }
             textView.needsDisplay = true
 
             scheduleAutosave(for: textView)
@@ -400,7 +669,10 @@ struct ValentineEditorView: NSViewRepresentable {
             guard let textView = notification.object as? NSTextView,
                   let storage = textView.textStorage else { return }
             highlighter.highlight(storage, selectedRange: textView.selectedRange(), editedRange: textView.selectedRange())
-            (textView as? ValentineTextView)?.updateNativeInsertionIndicatorVisibility()
+            if let valentineTextView = textView as? ValentineTextView {
+                valentineTextView.updateNativeInsertionIndicatorVisibility()
+                valentineTextView.centerCurrentLineIfNeeded(animated: false)
+            }
             textView.needsDisplay = true
         }
 

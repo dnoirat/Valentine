@@ -44,7 +44,7 @@ struct ValentineDocumentContainerView: View {
                 isModified: isModified
             )
         }
-        .preferredColorScheme(typography.backgroundPreset.isDark ? .dark : .light)
+        .preferredColorScheme(typography.backgroundPreset.colorScheme)
     }
 }
 
@@ -62,6 +62,11 @@ struct ValentineApp: App {
         }
         .commands {
             CommandGroup(after: .toolbar) {
+                Divider()
+
+                Toggle("Défilement machine à écrire", isOn: $typography.isTypewriterScrollingEnabled)
+                    .keyboardShortcut("t", modifiers: [.command, .shift])
+
                 Divider()
 
                 Button("Agrandir le texte") {
@@ -179,6 +184,10 @@ struct ValentineApp: App {
                 }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
             }
+        }
+
+        Settings {
+            ValentineSettingsView()
         }
     }
 

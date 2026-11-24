@@ -56,106 +56,224 @@ enum ValentineFirstLineIndentPreset: Int, CaseIterable, Identifiable {
     }
 }
 
+enum ValentineColumnWidthPreset: Int, CaseIterable, Identifiable {
+    case forty = 40
+    case fifty = 50
+    case sixty = 60
+    case seventy = 70
+    case eighty = 80
+
+    var id: Int { rawValue }
+
+    var label: String {
+        "\(rawValue)"
+    }
+}
+
 enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
+    case system = "system"
     case white = "white"
+    case warmPaper = "warmPaper"
     case solarized = "solarized"
     case lightGray = "lightGray"
+    case dosBlue = "dosBlue"
     case darkGray = "darkGray"
+    case solarizedDark = "solarizedDark"
     case black = "black"
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .white:     return "Blanc"
-        case .solarized: return "Solarisé"
-        case .lightGray: return "Gris pâle"
-        case .darkGray:  return "Gris foncé"
-        case .black:     return "Noir"
+        case .system:        return "Système"
+        case .white:         return "Blanc"
+        case .warmPaper:     return "Crème"
+        case .solarized:     return "Solarisé"
+        case .lightGray:     return "Gris pâle"
+        case .dosBlue:       return "Bleu MS-DOS"
+        case .darkGray:      return "Gris foncé"
+        case .solarizedDark: return "Solarisé sombre"
+        case .black:         return "Noir"
         }
     }
 
     var isDark: Bool {
         switch self {
-        case .white, .solarized, .lightGray:
+        case .system:
+            let match = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
+            return match == .darkAqua
+        case .white, .warmPaper, .solarized, .lightGray:
             return false
-        case .darkGray, .black:
+        case .dosBlue, .darkGray, .solarizedDark, .black:
             return true
         }
     }
 
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system:
+            return nil
+        case .white, .warmPaper, .solarized, .lightGray:
+            return .light
+        case .dosBlue, .darkGray, .solarizedDark, .black:
+            return .dark
+        }
+    }
+
     var appearance: NSAppearance? {
-        NSAppearance(named: isDark ? .darkAqua : .aqua)
+        switch self {
+        case .system:
+            return nil
+        case .white, .warmPaper, .solarized, .lightGray:
+            return NSAppearance(named: .aqua)
+        case .dosBlue, .darkGray, .solarizedDark, .black:
+            return NSAppearance(named: .darkAqua)
+        }
     }
 
     var backgroundColor: NSColor {
         switch self {
+        case .system:
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.118, green: 0.118, blue: 0.125, alpha: 1.0)
+                    : NSColor(calibratedWhite: 1.0, alpha: 1.0)
+            }
         case .white:
-            return NSColor(calibratedWhite: 1.0, alpha: 1.0) // #FFFFFF
+            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
+        case .warmPaper:
+            // #F3F1ED
+            return NSColor(calibratedRed: 0.953, green: 0.945, blue: 0.929, alpha: 1.0)
         case .solarized:
-            return NSColor(calibratedRed: 0.992, green: 0.965, blue: 0.890, alpha: 1.0) // #FDF6E3
+            // Solarized Light base3 (#fdf6e3)
+            return NSColor(calibratedRed: 0.992, green: 0.965, blue: 0.890, alpha: 1.0)
         case .lightGray:
-            return NSColor(calibratedRed: 0.902, green: 0.902, blue: 0.894, alpha: 1.0) // #E6E6E4
+            return NSColor(calibratedRed: 0.902, green: 0.902, blue: 0.894, alpha: 1.0)
+        case .dosBlue:
+            // VGA Blue (#0000AA)
+            return NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
         case .darkGray:
-            return NSColor(calibratedRed: 0.141, green: 0.141, blue: 0.149, alpha: 1.0) // #242426
+            return NSColor(calibratedRed: 0.141, green: 0.141, blue: 0.149, alpha: 1.0)
+        case .solarizedDark:
+            // Solarized Dark base03 (#002b36)
+            return NSColor(calibratedRed: 0.000, green: 0.169, blue: 0.212, alpha: 1.0)
         case .black:
-            return NSColor(calibratedRed: 0.067, green: 0.067, blue: 0.075, alpha: 1.0) // #111113
+            return NSColor(calibratedRed: 0.067, green: 0.067, blue: 0.075, alpha: 1.0)
         }
     }
 
     var textColor: NSColor {
         switch self {
+        case .system:
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.910, green: 0.910, blue: 0.902, alpha: 1.0)
+                    : NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.110, alpha: 1.0)
+            }
         case .white:
-            return NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.110, alpha: 1.0) // #1A1A1C
+            return NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.110, alpha: 1.0)
+        case .warmPaper:
+            return NSColor(calibratedRed: 0.122, green: 0.118, blue: 0.114, alpha: 1.0)
         case .solarized:
-            return NSColor(calibratedRed: 0.180, green: 0.169, blue: 0.141, alpha: 1.0) // #2E2B24
+            return NSColor(calibratedRed: 0.180, green: 0.169, blue: 0.141, alpha: 1.0)
         case .lightGray:
-            return NSColor(calibratedRed: 0.110, green: 0.110, blue: 0.118, alpha: 1.0) // #1C1C1E
+            return NSColor(calibratedRed: 0.110, green: 0.110, blue: 0.118, alpha: 1.0)
+        case .dosBlue:
+            // VGA Bright White (#FFFFFF)
+            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
         case .darkGray:
-            return NSColor(calibratedRed: 0.898, green: 0.898, blue: 0.886, alpha: 1.0) // #E5E5E2
+            return NSColor(calibratedRed: 0.898, green: 0.898, blue: 0.886, alpha: 1.0)
+        case .solarizedDark:
+            // Solarized Dark base0 (#839496)
+            return NSColor(calibratedRed: 0.514, green: 0.580, blue: 0.588, alpha: 1.0)
         case .black:
-            return NSColor(calibratedRed: 0.925, green: 0.925, blue: 0.914, alpha: 1.0) // #ECECE9
+            return NSColor(calibratedRed: 0.925, green: 0.925, blue: 0.914, alpha: 1.0)
         }
     }
 
     var secondaryTextColor: NSColor {
         switch self {
+        case .system:
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 0.60, alpha: 1.0)
+                    : NSColor(calibratedWhite: 0.40, alpha: 1.0)
+            }
         case .white:
             return NSColor(calibratedWhite: 0.40, alpha: 1.0)
+        case .warmPaper:
+            return NSColor(calibratedRed: 0.420, green: 0.408, blue: 0.392, alpha: 1.0)
         case .solarized:
             return NSColor(calibratedRed: 0.396, green: 0.369, blue: 0.322, alpha: 1.0)
         case .lightGray:
             return NSColor(calibratedRed: 0.353, green: 0.353, blue: 0.369, alpha: 1.0)
+        case .dosBlue:
+            // VGA Light Gray (#AAAAAA)
+            return NSColor(calibratedWhite: 0.667, alpha: 1.0)
         case .darkGray:
             return NSColor(calibratedRed: 0.620, green: 0.620, blue: 0.604, alpha: 1.0)
+        case .solarizedDark:
+            // Solarized Dark base01 (#586e75)
+            return NSColor(calibratedRed: 0.345, green: 0.431, blue: 0.459, alpha: 1.0)
         case .black:
             return NSColor(calibratedRed: 0.580, green: 0.580, blue: 0.565, alpha: 1.0)
         }
     }
 
     var syntaxColor: NSColor {
-        if isDark {
-            return NSColor(calibratedWhite: 1.0, alpha: 0.36)
-        } else {
-            return NSColor(calibratedWhite: 0.0, alpha: 0.36)
+        switch self {
+        case .system:
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 1.0, alpha: 0.36)
+                    : NSColor(calibratedWhite: 0.0, alpha: 0.36)
+            }
+        case .dosBlue:
+            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.72)
+        case .solarizedDark:
+            return NSColor(calibratedRed: 0.345, green: 0.431, blue: 0.459, alpha: 1.0)
+        default:
+            return isDark
+                ? NSColor(calibratedWhite: 1.0, alpha: 0.36)
+                : NSColor(calibratedWhite: 0.0, alpha: 0.36)
         }
     }
 
     var codeFillColor: NSColor {
-        if isDark {
-            return NSColor(calibratedWhite: 1.0, alpha: 0.08)
-        } else {
-            return NSColor(calibratedWhite: 0.0, alpha: 0.055)
+        switch self {
+        case .system:
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 1.0, alpha: 0.08)
+                    : NSColor(calibratedWhite: 0.0, alpha: 0.055)
+            }
+        case .dosBlue:
+            return NSColor(calibratedWhite: 0.0, alpha: 0.24)
+        case .solarizedDark:
+            return NSColor(calibratedRed: 0.027, green: 0.212, blue: 0.259, alpha: 1.0)
+        default:
+            return isDark
+                ? NSColor(calibratedWhite: 1.0, alpha: 0.08)
+                : NSColor(calibratedWhite: 0.0, alpha: 0.055)
         }
     }
 
     var swatchColor: Color {
         switch self {
-        case .white:     return .white
-        case .solarized: return Color(red: 0.992, green: 0.965, blue: 0.890)
-        case .lightGray: return Color(red: 0.902, green: 0.902, blue: 0.894)
-        case .darkGray:  return Color(red: 0.141, green: 0.141, blue: 0.149)
-        case .black:     return Color(red: 0.067, green: 0.067, blue: 0.075)
+        case .system:        return .white
+        case .white:         return .white
+        case .warmPaper:     return Color(red: 0.953, green: 0.945, blue: 0.929)
+        case .solarized:     return Color(red: 0.992, green: 0.965, blue: 0.890)
+        case .lightGray:     return Color(red: 0.902, green: 0.902, blue: 0.894)
+        case .dosBlue:       return Color(red: 0.0, green: 0.0, blue: 0.667)
+        case .darkGray:      return Color(red: 0.141, green: 0.141, blue: 0.149)
+        case .solarizedDark: return Color(red: 0.000, green: 0.169, blue: 0.212)
+        case .black:         return Color(red: 0.067, green: 0.067, blue: 0.075)
         }
     }
 }
@@ -196,6 +314,9 @@ struct ValentineTypographySnapshot: Equatable {
     let firstLineIndentPoints: CGFloat
     let maxColumnWidth: CGFloat
     let backgroundPreset: ValentineBackgroundPreset
+    let isTypewriterScrollingEnabled: Bool
+    let isFrenchQuotesEnabled: Bool
+    let isTypographicApostropheEnabled: Bool
 
     var backgroundColor: NSColor { backgroundPreset.backgroundColor }
     var textColor: NSColor { backgroundPreset.textColor }
@@ -209,13 +330,18 @@ struct ValentineTypographySnapshot: Equatable {
         let font = ValentineFontFamily.courierPrime.makeFont(size: size)
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
         let spacing = max(0, round(lineHeight * (ValentineLineSpacingPreset.oneHalf.multiplier - 1.0)))
+        let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
+        let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixty.rawValue)) + 10
         return ValentineTypographySnapshot(
             fontFamily: .courierPrime,
             fontSize: size,
             lineSpacing: spacing,
             firstLineIndentPoints: 0,
-            maxColumnWidth: 680,
-            backgroundPreset: .white
+            maxColumnWidth: columnWidth,
+            backgroundPreset: .system,
+            isTypewriterScrollingEnabled: false,
+            isFrenchQuotesEnabled: false,
+            isTypographicApostropheEnabled: false
         )
     }()
 }
@@ -227,7 +353,11 @@ final class ValentineTypographySettings: ObservableObject {
         static let sizePreset = "valentine.typography.sizePreset"
         static let lineSpacingPreset = "valentine.typography.lineSpacingPreset"
         static let firstLineIndentPreset = "valentine.typography.firstLineIndentPreset"
+        static let columnWidthPreset = "valentine.typography.columnWidthPreset"
         static let backgroundPreset = "valentine.typography.backgroundPreset"
+        static let typewriterScrolling = "valentine.typography.typewriterScrolling"
+        static let frenchQuotes = "valentine.typography.frenchQuotes"
+        static let typographicApostrophe = "valentine.typography.typographicApostrophe"
     }
 
     @Published var sizePreset: ValentineFontSizePreset {
@@ -248,9 +378,33 @@ final class ValentineTypographySettings: ObservableObject {
         }
     }
 
+    @Published var columnWidthPreset: ValentineColumnWidthPreset {
+        didSet {
+            UserDefaults.standard.set(columnWidthPreset.rawValue, forKey: Keys.columnWidthPreset)
+        }
+    }
+
     @Published var backgroundPreset: ValentineBackgroundPreset {
         didSet {
             UserDefaults.standard.set(backgroundPreset.rawValue, forKey: Keys.backgroundPreset)
+        }
+    }
+
+    @Published var isTypewriterScrollingEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isTypewriterScrollingEnabled, forKey: Keys.typewriterScrolling)
+        }
+    }
+
+    @Published var isFrenchQuotesEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isFrenchQuotesEnabled, forKey: Keys.frenchQuotes)
+        }
+    }
+
+    @Published var isTypographicApostropheEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isTypographicApostropheEnabled, forKey: Keys.typographicApostrophe)
         }
     }
 
@@ -278,12 +432,23 @@ final class ValentineTypographySettings: ObservableObject {
             self.firstLineIndentPreset = .none
         }
 
+        if defaults.object(forKey: Keys.columnWidthPreset) != nil,
+           let savedWidth = ValentineColumnWidthPreset(rawValue: defaults.integer(forKey: Keys.columnWidthPreset)) {
+            self.columnWidthPreset = savedWidth
+        } else {
+            self.columnWidthPreset = .sixty
+        }
+
         if let rawBg = defaults.string(forKey: Keys.backgroundPreset),
            let savedBg = ValentineBackgroundPreset(rawValue: rawBg) {
             self.backgroundPreset = savedBg
         } else {
-            self.backgroundPreset = .white
+            self.backgroundPreset = .system
         }
+
+        self.isTypewriterScrollingEnabled = defaults.bool(forKey: Keys.typewriterScrolling)
+        self.isFrenchQuotesEnabled = defaults.bool(forKey: Keys.frenchQuotes)
+        self.isTypographicApostropheEnabled = defaults.bool(forKey: Keys.typographicApostrophe)
     }
 
     var fontSize: CGFloat {
@@ -294,6 +459,10 @@ final class ValentineTypographySettings: ObservableObject {
         firstLineIndentPreset.rawValue
     }
 
+    var columnWidthCharacters: Int {
+        columnWidthPreset.rawValue
+    }
+
     var snapshot: ValentineTypographySnapshot {
         let font = ValentineFontFamily.courierPrime.makeFont(size: fontSize)
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
@@ -301,15 +470,7 @@ final class ValentineTypographySettings: ObservableObject {
 
         let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
         let indentPoints = round(charWidth * CGFloat(firstLineIndentCharacters))
-
-        let columnWidth: CGFloat
-        switch sizePreset {
-        case .xs: columnWidth = 600
-        case .s:  columnWidth = 640
-        case .m:  columnWidth = 680
-        case .l:  columnWidth = 740
-        case .xl: columnWidth = 800
-        }
+        let columnWidth = round(charWidth * CGFloat(columnWidthCharacters)) + 10
 
         return ValentineTypographySnapshot(
             fontFamily: .courierPrime,
@@ -317,7 +478,10 @@ final class ValentineTypographySettings: ObservableObject {
             lineSpacing: spacing,
             firstLineIndentPoints: indentPoints,
             maxColumnWidth: columnWidth,
-            backgroundPreset: backgroundPreset
+            backgroundPreset: backgroundPreset,
+            isTypewriterScrollingEnabled: isTypewriterScrollingEnabled,
+            isFrenchQuotesEnabled: isFrenchQuotesEnabled,
+            isTypographicApostropheEnabled: isTypographicApostropheEnabled
         )
     }
 
@@ -343,6 +507,10 @@ final class ValentineTypographySettings: ObservableObject {
         sizePreset = .m
         lineSpacingPreset = .oneHalf
         firstLineIndentPreset = .none
-        backgroundPreset = .white
+        columnWidthPreset = .sixty
+        backgroundPreset = .system
+        isTypewriterScrollingEnabled = false
+        isFrenchQuotesEnabled = false
+        isTypographicApostropheEnabled = false
     }
 }
