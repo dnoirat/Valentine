@@ -3,13 +3,13 @@ import AppKit
 import Combine
 
 enum ValentineSettingsTab: String, Hashable {
-    case general
-    case editor
+    case appearance
+    case writing
 }
 
 final class ValentineSettingsNavigation: ObservableObject {
     static let shared = ValentineSettingsNavigation()
-    @Published var selectedTab: ValentineSettingsTab = .general
+    @Published var selectedTab: ValentineSettingsTab = .appearance
 
     private init() {}
 
@@ -54,36 +54,26 @@ struct ValentineSettingsView: View {
 
     var body: some View {
         TabView(selection: $navigation.selectedTab) {
-            ValentineGeneralSettingsTab()
+            ValentineAppearanceSettingsTab(typography: typography)
                 .tabItem {
-                    Label("Général", systemImage: "gearshape")
+                    Label("Apparence", systemImage: "paintbrush")
                 }
-                .tag(ValentineSettingsTab.general)
+                .tag(ValentineSettingsTab.appearance)
 
-            ValentineEditorSettingsTab(typography: typography)
+            ValentineWritingSettingsTab(typography: typography)
                 .tabItem {
-                    Label("Éditeur", systemImage: "doc.text")
+                    Label("Écriture", systemImage: "keyboard")
                 }
-                .tag(ValentineSettingsTab.editor)
+                .tag(ValentineSettingsTab.writing)
         }
         .tint(olivettiRed)
         .frame(width: 440)
     }
 }
 
-private struct ValentineGeneralSettingsTab: View {
-    var body: some View {
-        VStack(spacing: 8) {
-            Text("Aucun réglage général pour le moment.")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, minHeight: 180)
-        .padding(24)
-    }
-}
+// MARK: - Onglet Apparence
 
-private struct ValentineEditorSettingsTab: View {
+private struct ValentineAppearanceSettingsTab: View {
     @ObservedObject var typography: ValentineTypographySettings
     @Namespace private var swatchSelectionNamespace
 
@@ -96,15 +86,12 @@ private struct ValentineEditorSettingsTab: View {
     private let columnWidthPresets = ValentineColumnWidthPreset.allCases
     private let backgroundPresets = ValentineBackgroundPreset.allCases
 
-    private var isDefaultTypography: Bool {
+    private var isDefaultAppearance: Bool {
         typography.sizePreset == .m
             && typography.lineSpacingPreset == .oneHalf
             && typography.firstLineIndentPreset == .none
             && typography.columnWidthPreset == .sixty
             && typography.backgroundPreset == .system
-            && !typography.isTypewriterScrollingEnabled
-            && !typography.isFrenchQuotesEnabled
-            && !typography.isTypographicApostropheEnabled
     }
 
     private var sizeIndex: Int {
@@ -297,33 +284,11 @@ private struct ValentineEditorSettingsTab: View {
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 12) {
-                toggleRow(
-                    title: "Machine à écrire",
-                    subtitle: "Maintenir la ligne active centrée (⌘⇧T)",
-                    isOn: $typography.isTypewriterScrollingEnabled
-                )
-
-                toggleRow(
-                    title: "Guillemets français",
-                    subtitle: "Convertir \" en «\u{00A0}…\u{00A0}»",
-                    isOn: $typography.isFrenchQuotesEnabled
-                )
-
-                toggleRow(
-                    title: "Apostrophe typographique",
-                    subtitle: "Convertir ' en ’",
-                    isOn: $typography.isTypographicApostropheEnabled
-                )
-            }
-
-            Divider()
-
             HStack {
                 Spacer()
                 Button {
                     withAnimation(tactileSpring) {
-                        typography.resetToDefaults()
+                        typography.resetAppearanceToDefaults()
                     }
                 } label: {
                     HStack(spacing: 5) {
@@ -333,7 +298,7 @@ private struct ValentineEditorSettingsTab: View {
                             .font(.system(size: 12, weight: .medium))
                     }
                 }
-                .disabled(isDefaultTypography)
+                .disabled(isDefaultAppearance)
                 .help("Rétablir la couleur de fond et la typographie par défaut")
             }
         }
@@ -351,28 +316,6 @@ private struct ValentineEditorSettingsTab: View {
         } else {
             Circle()
                 .fill(preset.swatchColor)
-        }
-    }
-
-    @ViewBuilder
-    private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .tint(olivettiRed)
         }
     }
 
@@ -441,6 +384,118 @@ private struct ValentineEditorSettingsTab: View {
             }
 
             control()
+        }
+    }
+}
+
+// MARK: - Onglet Écriture
+
+private struct ValentineWritingSettingsTab: View {
+    @ObservedObject var typography: ValentineTypographySettings
+
+    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
+    private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
+
+    private var isDefaultWriting: Bool {
+        !typography.isTypewriterScrollingEnabled
+            && !typography.isFrenchQuotesEnabled
+            && !typography.isTypographicApostropheEnabled
+            && typography.isSmartEllipsisEnabled
+            && typography.isSmartEmDashEnabled
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader("NAVIGATION")
+
+                toggleRow(
+                    title: "Machine à écrire",
+                    subtitle: "Maintenir la ligne active centrée (⌘⇧T)",
+                    isOn: $typography.isTypewriterScrollingEnabled
+                )
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 12) {
+                sectionHeader("SUBSTITUTIONS TYPOGRAPHIQUES")
+
+                toggleRow(
+                    title: "Guillemets français",
+                    subtitle: "Convertir \" en «\u{00A0}…\u{00A0}»",
+                    isOn: $typography.isFrenchQuotesEnabled
+                )
+
+                toggleRow(
+                    title: "Apostrophe typographique",
+                    subtitle: "Convertir ' en ’",
+                    isOn: $typography.isTypographicApostropheEnabled
+                )
+
+                toggleRow(
+                    title: "Points de suspension",
+                    subtitle: "Convertir ... en …",
+                    isOn: $typography.isSmartEllipsisEnabled
+                )
+
+                toggleRow(
+                    title: "Tiret cadratin",
+                    subtitle: "Convertir -- suivi d'une espace en —",
+                    isOn: $typography.isSmartEmDashEnabled
+                )
+            }
+
+            Divider()
+
+            HStack {
+                Spacer()
+                Button {
+                    withAnimation(tactileSpring) {
+                        typography.resetWritingToDefaults()
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 11, weight: .medium))
+                        Text("Réinitialiser")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                }
+                .disabled(isDefaultWriting)
+                .help("Rétablir les réglages d'écriture par défaut")
+            }
+        }
+        .padding(24)
+    }
+
+    @ViewBuilder
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 10.5, weight: .semibold))
+            .tracking(0.6)
+            .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .tint(olivettiRed)
         }
     }
 }

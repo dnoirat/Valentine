@@ -317,6 +317,8 @@ struct ValentineTypographySnapshot: Equatable {
     let isTypewriterScrollingEnabled: Bool
     let isFrenchQuotesEnabled: Bool
     let isTypographicApostropheEnabled: Bool
+    let isSmartEllipsisEnabled: Bool
+    let isSmartEmDashEnabled: Bool
 
     var backgroundColor: NSColor { backgroundPreset.backgroundColor }
     var textColor: NSColor { backgroundPreset.textColor }
@@ -341,7 +343,9 @@ struct ValentineTypographySnapshot: Equatable {
             backgroundPreset: .system,
             isTypewriterScrollingEnabled: false,
             isFrenchQuotesEnabled: false,
-            isTypographicApostropheEnabled: false
+            isTypographicApostropheEnabled: false,
+            isSmartEllipsisEnabled: true,
+            isSmartEmDashEnabled: true
         )
     }()
 }
@@ -358,6 +362,8 @@ final class ValentineTypographySettings: ObservableObject {
         static let typewriterScrolling = "valentine.typography.typewriterScrolling"
         static let frenchQuotes = "valentine.typography.frenchQuotes"
         static let typographicApostrophe = "valentine.typography.typographicApostrophe"
+        static let smartEllipsis = "valentine.typography.smartEllipsis"
+        static let smartEmDash = "valentine.typography.smartEmDash"
     }
 
     @Published var sizePreset: ValentineFontSizePreset {
@@ -408,6 +414,18 @@ final class ValentineTypographySettings: ObservableObject {
         }
     }
 
+    @Published var isSmartEllipsisEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isSmartEllipsisEnabled, forKey: Keys.smartEllipsis)
+        }
+    }
+
+    @Published var isSmartEmDashEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isSmartEmDashEnabled, forKey: Keys.smartEmDash)
+        }
+    }
+
     private init() {
         let defaults = UserDefaults.standard
 
@@ -449,6 +467,12 @@ final class ValentineTypographySettings: ObservableObject {
         self.isTypewriterScrollingEnabled = defaults.bool(forKey: Keys.typewriterScrolling)
         self.isFrenchQuotesEnabled = defaults.bool(forKey: Keys.frenchQuotes)
         self.isTypographicApostropheEnabled = defaults.bool(forKey: Keys.typographicApostrophe)
+        self.isSmartEllipsisEnabled = defaults.object(forKey: Keys.smartEllipsis) != nil
+            ? defaults.bool(forKey: Keys.smartEllipsis)
+            : true
+        self.isSmartEmDashEnabled = defaults.object(forKey: Keys.smartEmDash) != nil
+            ? defaults.bool(forKey: Keys.smartEmDash)
+            : true
     }
 
     var fontSize: CGFloat {
@@ -481,7 +505,9 @@ final class ValentineTypographySettings: ObservableObject {
             backgroundPreset: backgroundPreset,
             isTypewriterScrollingEnabled: isTypewriterScrollingEnabled,
             isFrenchQuotesEnabled: isFrenchQuotesEnabled,
-            isTypographicApostropheEnabled: isTypographicApostropheEnabled
+            isTypographicApostropheEnabled: isTypographicApostropheEnabled,
+            isSmartEllipsisEnabled: isSmartEllipsisEnabled,
+            isSmartEmDashEnabled: isSmartEmDashEnabled
         )
     }
 
@@ -503,14 +529,24 @@ final class ValentineTypographySettings: ObservableObject {
         sizePreset = .m
     }
 
-    func resetToDefaults() {
+    func resetAppearanceToDefaults() {
         sizePreset = .m
         lineSpacingPreset = .oneHalf
         firstLineIndentPreset = .none
         columnWidthPreset = .sixty
         backgroundPreset = .system
+    }
+
+    func resetWritingToDefaults() {
         isTypewriterScrollingEnabled = false
         isFrenchQuotesEnabled = false
         isTypographicApostropheEnabled = false
+        isSmartEllipsisEnabled = true
+        isSmartEmDashEnabled = true
+    }
+
+    func resetToDefaults() {
+        resetAppearanceToDefaults()
+        resetWritingToDefaults()
     }
 }

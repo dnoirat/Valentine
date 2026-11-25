@@ -659,6 +659,8 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         let currentTypography = typography.snapshot
         context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
         context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
+        context.coordinator.isSmartEllipsisEnabled = currentTypography.isSmartEllipsisEnabled
+        context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
 
         textView.delegate = context.coordinator
         textView.isRichText = false
@@ -725,6 +727,8 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         let currentTypography = typography.snapshot
         context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
         context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
+        context.coordinator.isSmartEllipsisEnabled = currentTypography.isSmartEllipsisEnabled
+        context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
 
         let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
         if typographyChanged {
@@ -769,6 +773,8 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         var fileURL: URL?
         var isFrenchQuotesEnabled: Bool
         var isTypographicApostropheEnabled: Bool
+        var isSmartEllipsisEnabled: Bool
+        var isSmartEmDashEnabled: Bool
 
         private var autosaveTimer: Timer?
         private var isAutosaving = false
@@ -794,6 +800,8 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             self.selectionOverlay = selectionOverlay
             self.isFrenchQuotesEnabled = typography.isFrenchQuotesEnabled
             self.isTypographicApostropheEnabled = typography.isTypographicApostropheEnabled
+            self.isSmartEllipsisEnabled = typography.isSmartEllipsisEnabled
+            self.isSmartEmDashEnabled = typography.isSmartEmDashEnabled
             super.init()
 
             resignObserver = NotificationCenter.default.addObserver(
@@ -1034,7 +1042,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 return true
             }
 
-            if replacementString == ".", affectedCharRange.location >= 2 {
+            if isSmartEllipsisEnabled, replacementString == ".", affectedCharRange.location >= 2 {
                 let fullText = textStorage.string
                 let nsText = fullText as NSString
 
@@ -1050,7 +1058,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 }
             }
 
-            if replacementString == " ", affectedCharRange.location >= 2 {
+            if isSmartEmDashEnabled, replacementString == " ", affectedCharRange.location >= 2 {
                 let fullText = textStorage.string
                 let nsText = fullText as NSString
                 let loc = affectedCharRange.location

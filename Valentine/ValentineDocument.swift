@@ -8,9 +8,17 @@ extension UTType {
 }
 
 struct ValentineDocument: FileDocument {
+    static let defaultText = """
+    # Valentine
+
+    Commencez à écrire…
+
+    > Pensez à enregistrer ce fichier une première fois (⌘S) afin d'activer la sauvegarde automatique.
+    """
+
     var text: String
 
-    init(text: String = "# Valentine\n\nCommencez à écrire...") {
+    init(text: String = ValentineDocument.defaultText) {
         self.text = text
     }
 
