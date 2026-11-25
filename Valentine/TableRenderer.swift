@@ -663,18 +663,34 @@ enum TableRenderer {
     ) {
         guard let textStorage = textView.textStorage,
               let layoutManager = textView.layoutManager,
-              let textContainer = textView.textContainer else {
+              let textContainer = textView.textContainer,
+              textStorage.length > 0 else {
             return
         }
-
-        let fullCharRange = NSRange(location: 0, length: textStorage.length)
-        guard fullCharRange.length > 0 else { return }
 
         let origin = textView.textContainerOrigin
         let linePadding = textContainer.lineFragmentPadding
         let containerWidth = textContainer.size.width
 
-        textStorage.enumerateAttribute(.valentineTable, in: fullCharRange, options: []) { value, tableRange, _ in
+        let searchRange: NSRange
+        if let dirtyRect {
+            let containerDirtyRect = dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y)
+            let visibleGlyphs = layoutManager.glyphRange(
+                forBoundingRectWithoutAdditionalLayout: containerDirtyRect,
+                in: textContainer
+            )
+            guard visibleGlyphs.length > 0 else { return }
+            let charRange = layoutManager.characterRange(forGlyphRange: visibleGlyphs, actualGlyphRange: nil)
+            let start = max(0, charRange.location - 256)
+            let end = min(textStorage.length, NSMaxRange(charRange) + 256)
+            searchRange = NSRange(location: start, length: end - start)
+        } else {
+            searchRange = NSRange(location: 0, length: textStorage.length)
+        }
+
+        guard searchRange.length > 0 else { return }
+
+        textStorage.enumerateAttribute(.valentineTable, in: searchRange, options: []) { value, tableRange, _ in
             guard let table = value as? MarkdownTableBlock else { return }
 
             let glyphRange = layoutManager.glyphRange(forCharacterRange: tableRange, actualCharacterRange: nil)
@@ -699,7 +715,7 @@ enum TableRenderer {
                 height: maxY - minY
             )
 
-            if let dirtyRect = dirtyRect {
+            if let dirtyRect {
                 let margin = ceil(borderWidth) + 2
                 guard tableRect.insetBy(dx: -margin, dy: -margin).intersects(dirtyRect) else { return }
             }
@@ -742,7 +758,7 @@ enum TableRenderer {
             let hasCellSelection = cellSelection.length > 0 && nsCellText.length > 0
 
             let isCaretInCell: Bool
-            if let caretLocation = caretLocation {
+            if let caretLocation {
                 isCaretInCell = caretLocation >= cell.contentRange.location && caretLocation <= NSMaxRange(cell.contentRange)
             } else {
                 isCaretInCell = false

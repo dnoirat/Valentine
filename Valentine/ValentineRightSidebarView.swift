@@ -834,11 +834,26 @@ struct ValentineRightSidebarView: View {
     }
 
     private func analyzeDocument(from source: String) {
-        let parsedHeadings = ValentineMarkdownOutlineParser.parseHeadings(in: source)
-        flatHeadings = parsedHeadings
-        headingTree = ValentineMarkdownOutlineParser.buildTree(from: parsedHeadings)
-        statistics = ValentineDocumentStatistics.compute(from: source)
-    }
+            if source.isEmpty {
+                flatHeadings = []
+                headingTree = []
+                statistics = .empty
+                return
+            }
+
+            DispatchQueue.global(qos: .userInitiated).async {
+                let parsedHeadings = ValentineMarkdownOutlineParser.parseHeadings(in: source)
+                let tree = ValentineMarkdownOutlineParser.buildTree(from: parsedHeadings)
+                let stats = ValentineDocumentStatistics.compute(from: source)
+
+                DispatchQueue.main.async {
+                    guard self.text == source else { return }
+                    self.flatHeadings = parsedHeadings
+                    self.headingTree = tree
+                    self.statistics = stats
+                }
+            }
+        }
 }
 
 // MARK: - Branche et ligne récursives (sans AnyView)

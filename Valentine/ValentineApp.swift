@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 extension Notification.Name {
     static let valentineFormatBold = Notification.Name("valentineFormatBold")
@@ -22,64 +23,207 @@ extension Notification.Name {
     static let valentineEditorSelectionDidChange = Notification.Name("valentineEditorSelectionDidChange")
 }
 
-struct ValentineDocumentContainerView: View {
-    @Binding var text: String
-    let fileURL: URL?
-    @State private var isModified: Bool
-    @State private var columnVisibility: NavigationSplitViewVisibility = .detailOnly
-    @State private var isRightSidebarPresented: Bool = false
-    @State private var selectedSidebarFileURL: URL?
-    @State private var sidebarText: String = ""
-    @State private var sidebarSaveWorkItem: DispatchWorkItem?
-    @ObservedObject private var typography = ValentineTypographySettings.shared
-    @Environment(\.openSettings) private var openSettings
+final class ValentineWorkspaceDocumentState: ObservableObject {
+    @Published var activeFileURL: URL?
+    @Published var editorText: String = ""
+    @Published var inspectorText: String = ""
+    @Published var isModified: Bool = false
 
-    init(text: Binding<String>, fileURL: URL?) {
-        self._text = text
-        self.fileURL = fileURL
-        self._isModified = State(initialValue: fileURL == nil)
+    private var contentCache: [URL: String] = [:]
+    private var saveWorkItem: DispatchWorkItem?
+    private var inspectorWorkItem: DispatchWorkItem?
+
+    func updateTextFromEditor(_ newValue: String) {
+        editorText = newValue
+        scheduleInspectorUpdate(with: newValue)
+        if let url = activeFileURL {
+            contentCache[url.standardizedFileURL] = newValue
+            scheduleFileSave()
+        }
     }
 
-    private var activeFileURL: URL? {
-        selectedSidebarFileURL ?? fileURL
+    func loadFile(_ url: URL) {
+        let standardizedURL = url.standardizedFileURL
+        if activeFileURL?.standardizedFileURL == standardizedURL {
+            return
+        }
+
+        flushFileSave(synchronous: false)
+        activeFileURL = url
+        isModified = false
+
+        if let cached = contentCache[standardizedURL] {
+            editorText = cached
+            scheduleInspectorUpdate(with: cached)
+            return
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let diskContent = try? String(contentsOf: url, encoding: .utf8) else { return }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.contentCache[standardizedURL] = diskContent
+                guard self.activeFileURL?.standardizedFileURL == standardizedURL else { return }
+                self.editorText = diskContent
+                self.scheduleInspectorUpdate(with: diskContent)
+            }
+        }
     }
+
+    func scheduleInspectorUpdate(with newText: String) {
+        inspectorWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.inspectorText = newText
+        }
+        inspectorWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: workItem)
+    }
+
+    func scheduleFileSave() {
+        guard activeFileURL != nil else { return }
+        saveWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.flushFileSave(synchronous: false)
+        }
+        saveWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: workItem)
+    }
+
+    func flushFileSave(synchronous: Bool) {
+        let hadPendingSave = saveWorkItem != nil
+        saveWorkItem?.cancel()
+        saveWorkItem = nil
+
+        guard hadPendingSave, let url = activeFileURL else { return }
+        let contentToSave = editorText
+        contentCache[url.standardizedFileURL] = contentToSave
+        isModified = false
+
+        if synchronous {
+            try? contentToSave.write(to: url, atomically: true, encoding: .utf8)
+        } else {
+            DispatchQueue.global(qos: .utility).async {
+                try? contentToSave.write(to: url, atomically: true, encoding: .utf8)
+            }
+        }
+    }
+
+    func handleItemRenamed(from oldURL: URL, to newURL: URL) {
+        let oldStandardized = oldURL.standardizedFileURL
+        let newStandardized = newURL.standardizedFileURL
+
+        if let cached = contentCache.removeValue(forKey: oldStandardized) {
+            contentCache[newStandardized] = cached
+        } else {
+            let oldPrefix = oldStandardized.path + "/"
+            let matchingKeys = contentCache.keys.filter { $0.path.hasPrefix(oldPrefix) }
+            for key in matchingKeys {
+                if let cached = contentCache.removeValue(forKey: key) {
+                    let relativePath = String(key.path.dropFirst(oldPrefix.count))
+                    let updatedKey = newStandardized.appendingPathComponent(relativePath).standardizedFileURL
+                    contentCache[updatedKey] = cached
+                }
+            }
+        }
+
+        guard let currentURL = activeFileURL else { return }
+        let currentPath = currentURL.standardizedFileURL.path
+        let oldPath = oldStandardized.path
+
+        if currentPath == oldPath {
+            activeFileURL = newURL
+        } else if currentPath.hasPrefix(oldPath + "/") {
+            let relativePath = String(currentPath.dropFirst(oldPath.count + 1))
+            activeFileURL = newURL.appendingPathComponent(relativePath)
+        }
+    }
+
+    func handleItemDeleted(at deletedURL: URL) {
+        let deletedStandardized = deletedURL.standardizedFileURL
+        let deletedPath = deletedStandardized.path
+        let deletedPrefix = deletedPath + "/"
+
+        contentCache.removeValue(forKey: deletedStandardized)
+        let matchingKeys = contentCache.keys.filter { $0.path.hasPrefix(deletedPrefix) }
+        for key in matchingKeys {
+            contentCache.removeValue(forKey: key)
+        }
+
+        guard let currentURL = activeFileURL else { return }
+        let currentPath = currentURL.standardizedFileURL.path
+
+        if currentPath == deletedPath || currentPath.hasPrefix(deletedPrefix) {
+            saveWorkItem?.cancel()
+            saveWorkItem = nil
+            inspectorWorkItem?.cancel()
+            inspectorWorkItem = nil
+            activeFileURL = nil
+            editorText = ""
+            inspectorText = ""
+            isModified = false
+        }
+    }
+}
+
+private struct ValentineEditorPaneContainer: View {
+    @ObservedObject var documentState: ValentineWorkspaceDocumentState
 
     private var activeTextBinding: Binding<String> {
         Binding(
-            get: {
-                selectedSidebarFileURL != nil ? sidebarText : text
-            },
-            set: { newValue in
-                if selectedSidebarFileURL != nil {
-                    sidebarText = newValue
-                    scheduleSidebarFileSave()
-                } else {
-                    text = newValue
-                }
-            }
+            get: { documentState.editorText },
+            set: { documentState.updateTextFromEditor($0) }
         )
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            ValentineLeftSidebarView(
-                activeFileURL: activeFileURL,
-                onSelectFile: loadFileFromSidebar(_:),
-                onItemRenamed: handleSidebarItemRenamed(from:to:),
-                onItemDeleted: handleSidebarItemDeleted(at:)
-            )
-        } detail: {
+        ZStack {
             ValentineEditorView(
                 text: activeTextBinding,
-                isModified: $isModified,
-                fileURL: activeFileURL
+                isModified: $documentState.isModified,
+                fileURL: documentState.activeFileURL
             )
             .ignoresSafeArea(.container, edges: .top)
             .scrollEdgeEffectStyle(.soft, for: .top)
+            .opacity(documentState.activeFileURL != nil ? 1 : 0)
+            .allowsHitTesting(documentState.activeFileURL != nil)
+
+            if documentState.activeFileURL == nil {
+                ValentineEmptyEditorView()
+                    .ignoresSafeArea(.container, edges: .top)
+            }
         }
-        .navigationTitle(selectedSidebarFileURL?.lastPathComponent ?? fileURL?.lastPathComponent ?? "Sans titre")
+    }
+}
+
+private struct ValentineInspectorPaneContainer: View {
+    @ObservedObject var documentState: ValentineWorkspaceDocumentState
+
+    var body: some View {
+        ValentineRightSidebarView(text: documentState.inspectorText)
+    }
+}
+
+struct ValentineMainView: View {
+    @StateObject private var documentState = ValentineWorkspaceDocumentState()
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var isRightSidebarPresented: Bool = true
+    @ObservedObject private var typography = ValentineTypographySettings.shared
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            ValentineLeftSidebarView(
+                activeFileURL: documentState.activeFileURL,
+                onSelectFile: { documentState.loadFile($0) },
+                onItemRenamed: { documentState.handleItemRenamed(from: $0, to: $1) },
+                onItemDeleted: { documentState.handleItemDeleted(at: $0) }
+            )
+        } detail: {
+            ValentineEditorPaneContainer(documentState: documentState)
+        }
+        .navigationTitle(documentState.activeFileURL?.lastPathComponent ?? "Valentine")
         .inspector(isPresented: $isRightSidebarPresented) {
-            ValentineRightSidebarView(text: activeTextBinding.wrappedValue)
+            ValentineInspectorPaneContainer(documentState: documentState)
         }
         .toolbar {
             ToolbarItemGroup(placement: .automatic) {
@@ -105,71 +249,13 @@ struct ValentineDocumentContainerView: View {
                 isRightSidebarPresented.toggle()
             }
         }
+        .onOpenURL { url in
+            documentState.loadFile(url)
+        }
         .onDisappear {
-            flushSidebarFileSave()
+            documentState.flushFileSave(synchronous: true)
         }
         .preferredColorScheme(typography.backgroundPreset.colorScheme)
-    }
-
-    private func loadFileFromSidebar(_ url: URL) {
-        if selectedSidebarFileURL?.standardizedFileURL == url.standardizedFileURL {
-            return
-        }
-
-        flushSidebarFileSave()
-
-        guard let content = try? String(contentsOf: url, encoding: .utf8) else {
-            return
-        }
-
-        selectedSidebarFileURL = url
-        sidebarText = content
-        isModified = false
-    }
-
-    private func scheduleSidebarFileSave() {
-        guard selectedSidebarFileURL != nil else { return }
-        sidebarSaveWorkItem?.cancel()
-        let workItem = DispatchWorkItem {
-            flushSidebarFileSave()
-        }
-        sidebarSaveWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: workItem)
-    }
-
-    private func flushSidebarFileSave() {
-        sidebarSaveWorkItem?.cancel()
-        sidebarSaveWorkItem = nil
-        guard let url = selectedSidebarFileURL else { return }
-        try? sidebarText.write(to: url, atomically: true, encoding: .utf8)
-        isModified = false
-    }
-
-    private func handleSidebarItemRenamed(from oldURL: URL, to newURL: URL) {
-        guard let currentURL = selectedSidebarFileURL else { return }
-        let currentPath = currentURL.standardizedFileURL.path
-        let oldPath = oldURL.standardizedFileURL.path
-
-        if currentPath == oldPath {
-            selectedSidebarFileURL = newURL
-        } else if currentPath.hasPrefix(oldPath + "/") {
-            let relativePath = String(currentPath.dropFirst(oldPath.count + 1))
-            selectedSidebarFileURL = newURL.appendingPathComponent(relativePath)
-        }
-    }
-
-    private func handleSidebarItemDeleted(at deletedURL: URL) {
-        guard let currentURL = selectedSidebarFileURL else { return }
-        let currentPath = currentURL.standardizedFileURL.path
-        let deletedPath = deletedURL.standardizedFileURL.path
-
-        if currentPath == deletedPath || currentPath.hasPrefix(deletedPath + "/") {
-            sidebarSaveWorkItem?.cancel()
-            sidebarSaveWorkItem = nil
-            selectedSidebarFileURL = nil
-            sidebarText = ""
-            isModified = (fileURL == nil)
-        }
     }
 }
 
@@ -179,11 +265,8 @@ struct ValentineApp: App {
     @ObservedObject private var typography = ValentineTypographySettings.shared
 
     var body: some Scene {
-        DocumentGroup(newDocument: ValentineDocument()) { configuration in
-            ValentineDocumentContainerView(
-                text: configuration.$document.text,
-                fileURL: configuration.fileURL
-            )
+        WindowGroup {
+            ValentineMainView()
         }
         .commands {
             CommandGroup(replacing: .newItem) {}

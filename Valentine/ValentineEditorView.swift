@@ -161,7 +161,7 @@ final class ValentineTextView: NSTextView {
         guard isTypewriterScrollingEnabled,
               let scrollView = enclosingScrollView,
               let layoutManager = layoutManager,
-              let textContainer = textContainer else {
+              textContainer != nil else {
             return
         }
 
@@ -169,10 +169,13 @@ final class ValentineTextView: NSTextView {
         let visibleHeight = clipView.bounds.height
         guard visibleHeight > 0 else { return }
 
-        layoutManager.ensureLayout(for: textContainer)
-
-        let selectedLocation = selectedRange().location
         let storageLength = textStorage?.length ?? 0
+        let selectedLocation = selectedRange().location
+        if storageLength > 0 {
+            let targetChar = min(selectedLocation, storageLength - 1)
+            layoutManager.ensureLayout(forCharacterRange: NSRange(location: targetChar, length: 0))
+        }
+
         let originY = textContainerOrigin.y
         let lineMidY: CGFloat
 
@@ -361,6 +364,78 @@ final class ValentineTextView: NSTextView {
         }
 
         return menu
+    }
+}
+
+struct ValentineEmptyEditorView: View {
+    @ObservedObject private var typography = ValentineTypographySettings.shared
+
+    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
+
+    var body: some View {
+        let snapshot = typography.snapshot
+
+        ZStack {
+            Color(nsColor: snapshot.backgroundColor)
+                .ignoresSafeArea()
+
+            Text("VALENTINE")
+                .font(Font(snapshot.fontFamily.makeFont(size: 28, weight: .bold)))
+                .tracking(6)
+                .foregroundStyle(olivettiRed)
+                .accessibilityLabel("Valentine")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(ValentineWindowChromeConfigurator(snapshot: snapshot))
+    }
+}
+
+private struct ValentineWindowChromeConfigurator: NSViewRepresentable {
+    let snapshot: ValentineTypographySnapshot
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        applyWindowAppearance(from: view)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        applyWindowAppearance(from: nsView)
+    }
+
+    private func applyWindowAppearance(from view: NSView) {
+        DispatchQueue.main.async { [weak view] in
+            guard let window = view?.window else { return }
+            if !window.styleMask.contains(.fullSizeContentView) {
+                window.styleMask.insert(.fullSizeContentView)
+            }
+            if window.appearance?.name != snapshot.appearance?.name {
+                window.appearance = snapshot.appearance
+            }
+            if window.backgroundColor != snapshot.backgroundColor {
+                window.backgroundColor = snapshot.backgroundColor
+            }
+            if !window.titlebarAppearsTransparent {
+                window.titlebarAppearsTransparent = true
+            }
+            if window.titlebarSeparatorStyle != .none {
+                window.titlebarSeparatorStyle = .none
+            }
+            if let rootVC = window.contentViewController {
+                enableFullHeightSidebars(in: rootVC)
+            }
+        }
+    }
+
+    private func enableFullHeightSidebars(in viewController: NSViewController) {
+        if let splitVC = viewController as? NSSplitViewController {
+            for item in splitVC.splitViewItems where !item.allowsFullHeightLayout {
+                item.allowsFullHeightLayout = true
+            }
+        }
+        for child in viewController.children {
+            enableFullHeightSidebars(in: child)
+        }
     }
 }
 
@@ -663,6 +738,10 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
 
         textView.delegate = context.coordinator
+        if let layoutManager = textView.layoutManager {
+            layoutManager.allowsNonContiguousLayout = true
+            layoutManager.limitsLayoutForSuspiciousContents = true
+        }
         textView.isRichText = false
         textView.usesFontPanel = false
         textView.allowsUndo = true
@@ -699,9 +778,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         textView.string = text
         if let storage = textView.textStorage {
+            let visibleCap = NSRange(location: 0, length: min(storage.length, 6_000))
             context.coordinator.highlighter.highlight(
                 storage,
                 selectedRange: textView.selectedRange(),
+                editedRange: visibleCap,
                 editorColumnWidth: currentTypography.maxColumnWidth
             )
         }
@@ -720,6 +801,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
+        let fileChanged = context.coordinator.fileURL?.standardizedFileURL != fileURL?.standardizedFileURL
         context.coordinator.parent = self
         context.coordinator.updateFileURL(fileURL)
         guard let textView = nsView.documentView as? ValentineTextView else { return }
@@ -753,15 +835,24 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         if textChanged {
             let currentSelection = textView.selectedRange()
             textView.string = text
-            let safeLocation = min(currentSelection.location, (textView.string as NSString).length)
+
+            let nsLen = (textView.string as NSString).length
+            let safeLocation = fileChanged ? 0 : min(currentSelection.location, nsLen)
             let safeRange = NSRange(location: safeLocation, length: 0)
             textView.setSelectedRange(safeRange)
+
             if let storage = textView.textStorage {
+                let visibleCap = NSRange(location: 0, length: min(nsLen, 6_000))
                 context.coordinator.highlighter.highlight(
                     storage,
                     selectedRange: safeRange,
+                    editedRange: visibleCap,
                     editorColumnWidth: currentTypography.maxColumnWidth
                 )
+            }
+
+            if fileChanged {
+                textView.scrollRangeToVisible(safeRange)
             }
             textView.centerCurrentLineIfNeeded(animated: false)
             textView.needsDisplay = true
@@ -786,16 +877,10 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         var isSmartEmDashEnabled: Bool
         var isUpdatingFromSwiftUI = false
 
-        private var autosaveTimer: Timer?
-        private var isAutosaving = false
-        private var needsAutosaveAfterCurrent = false
         private var selectionNotificationWorkItem: DispatchWorkItem?
         private var resignObserver: NSObjectProtocol?
-        private var windowCloseObserver: NSObjectProtocol?
         private var navigationObserver: NSObjectProtocol?
         private var boundsObserver: NSObjectProtocol?
-        private var documentEditedObservation: NSKeyValueObservation?
-        private let autosaveDelay: TimeInterval = 1.5
         private var isApplyingTypographicSubstitution = false
 
         init(
@@ -819,7 +904,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                self?.flushPendingAutosave()
                 self?.selectionOverlay.hide()
             }
 
@@ -845,6 +929,17 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 textView.setSelectedRange(caretRange)
                 self.selectionOverlay.hide()
 
+                if let storage = textView.textStorage {
+                    let highlightStart = max(0, safeLocation - 1_500)
+                    let highlightEnd = min(storage.length, safeLocation + 1_500)
+                    self.highlighter.highlight(
+                        storage,
+                        selectedRange: caretRange,
+                        editedRange: NSRange(location: highlightStart, length: highlightEnd - highlightStart),
+                        editorColumnWidth: self.currentColumnWidth(for: textView)
+                    )
+                }
+
                 if let valentineTextView = textView as? ValentineTextView {
                     valentineTextView.updateNativeInsertionIndicatorVisibility()
                     if valentineTextView.isTypewriterScrollingEnabled {
@@ -863,14 +958,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         deinit {
-            autosaveTimer?.invalidate()
             selectionNotificationWorkItem?.cancel()
-            documentEditedObservation?.invalidate()
             if let resignObserver {
                 NotificationCenter.default.removeObserver(resignObserver)
-            }
-            if let windowCloseObserver {
-                NotificationCenter.default.removeObserver(windowCloseObserver)
             }
             if let navigationObserver {
                 NotificationCenter.default.removeObserver(navigationObserver)
@@ -883,8 +973,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         func attach(textView: NSTextView) {
             activeTextView = textView
             selectionOverlay.textView = textView
-            observeDocumentIfNeeded(for: textView)
-            observeWindowCloseIfNeeded(for: textView)
             observeScrollBoundsIfNeeded(for: textView)
             updateTitlebarGlass(for: textView)
         }
@@ -900,7 +988,31 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 guard let self, let textView else { return }
                 self.updateTitlebarGlass(for: textView)
                 self.updateSelectionOverlay(for: textView)
+                self.highlightVisibleRange(in: textView)
             }
+        }
+
+        private func highlightVisibleRange(in textView: NSTextView) {
+            guard let layoutManager = textView.layoutManager,
+                  let textContainer = textView.textContainer,
+                  let storage = textView.textStorage,
+                  storage.length > 6_000 else { return }
+
+            let visibleRect = textView.visibleRect
+            let glyphRange = layoutManager.glyphRange(forBoundingRectWithoutAdditionalLayout: visibleRect, in: textContainer)
+            let charRange = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+            guard charRange.length > 0 else { return }
+
+            let paddedStart = max(0, charRange.location - 500)
+            let paddedEnd = min(storage.length, NSMaxRange(charRange) + 500)
+            let paddedRange = NSRange(location: paddedStart, length: paddedEnd - paddedStart)
+
+            highlighter.highlight(
+                storage,
+                selectedRange: textView.selectedRange(),
+                editedRange: paddedRange,
+                editorColumnWidth: currentColumnWidth(for: textView)
+            )
         }
 
         func updateTitlebarGlass(for textView: NSTextView) {
@@ -949,7 +1061,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             if let tableSelectionRect = TableRenderer.visualSelectionRect(for: selection, in: textView) {
                 boundingInTextView = tableSelectionRect
             } else {
-                layoutManager.ensureLayout(for: textContainer)
+                layoutManager.ensureLayout(forCharacterRange: selection)
                 let glyphRange = layoutManager.glyphRange(forCharacterRange: selection, actualCharacterRange: nil)
                 guard glyphRange.length > 0 else {
                     selectionOverlay.hide()
@@ -997,39 +1109,8 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         func updateFileURL(_ newURL: URL?) {
             let previousURL = fileURL
             fileURL = newURL
-            if previousURL == nil, newURL != nil, autosaveTimer == nil, !isAutosaving {
+            if previousURL?.standardizedFileURL != newURL?.standardizedFileURL {
                 setModified(false)
-            }
-            if let textView = activeTextView {
-                observeDocumentIfNeeded(for: textView)
-                observeWindowCloseIfNeeded(for: textView)
-            }
-        }
-
-        private func observeWindowCloseIfNeeded(for textView: NSTextView) {
-            guard windowCloseObserver == nil, let window = textView.window else { return }
-            windowCloseObserver = NotificationCenter.default.addObserver(
-                forName: NSWindow.willCloseNotification,
-                object: window,
-                queue: .main
-            ) { [weak self] _ in
-                self?.flushPendingAutosave()
-            }
-        }
-
-        private func observeDocumentIfNeeded(for textView: NSTextView) {
-            guard documentEditedObservation == nil,
-                  let document = textView.window?.windowController?.document as? NSDocument else {
-                return
-            }
-
-            documentEditedObservation = document.observe(\.isDocumentEdited, options: [.initial, .new]) { [weak self] doc, _ in
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    let hasURL = self.fileURL != nil || doc.fileURL != nil
-                    let modified = !hasURL || doc.isDocumentEdited || self.autosaveTimer != nil || self.isAutosaving
-                    self.setModified(modified)
-                }
             }
         }
 
@@ -1205,12 +1286,10 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             return linePrefix.trimmingCharacters(in: .whitespaces).hasPrefix("|")
         }
 
-        // MARK: - Cycle d'édition et sauvegarde automatique
+        // MARK: - Cycle d'édition
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
-            observeDocumentIfNeeded(for: textView)
-            observeWindowCloseIfNeeded(for: textView)
             parent.text = textView.string
             setModified(true)
 
@@ -1233,7 +1312,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textView.needsDisplay = true
 
             postSelectionChangeThrottled(location: selection.location)
-            scheduleAutosave(for: textView)
         }
 
         private func postSelectionChangeThrottled(location: Int) {
@@ -1246,65 +1324,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             }
             selectionNotificationWorkItem = workItem
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: workItem)
-        }
-
-        private func scheduleAutosave(for textView: NSTextView) {
-            autosaveTimer?.invalidate()
-            let document = textView.window?.windowController?.document as? NSDocument
-            guard fileURL != nil || document?.fileURL != nil else { return }
-
-            if isAutosaving {
-                needsAutosaveAfterCurrent = true
-                return
-            }
-
-            autosaveTimer = Timer.scheduledTimer(withTimeInterval: autosaveDelay, repeats: false) { [weak self] _ in
-                self?.performAutosave()
-            }
-        }
-
-        private func flushPendingAutosave() {
-            guard autosaveTimer != nil else { return }
-            autosaveTimer?.invalidate()
-            autosaveTimer = nil
-            performAutosave()
-        }
-
-        private func performAutosave() {
-            autosaveTimer = nil
-            guard !isAutosaving else {
-                needsAutosaveAfterCurrent = true
-                return
-            }
-            guard let document = activeTextView?.window?.windowController?.document as? NSDocument,
-                  document.fileURL != nil else {
-                return
-            }
-            guard document.isDocumentEdited else {
-                setModified(false)
-                return
-            }
-
-            isAutosaving = true
-            needsAutosaveAfterCurrent = false
-            document.save(
-                withDelegate: self,
-                didSave: #selector(document(_:didSave:contextInfo:)),
-                contextInfo: nil
-            )
-        }
-
-        @objc private func document(_ doc: NSDocument, didSave: Bool, contextInfo: UnsafeMutableRawPointer?) {
-            isAutosaving = false
-            let hasPendingChanges = needsAutosaveAfterCurrent || doc.isDocumentEdited
-            setModified(!didSave || hasPendingChanges)
-
-            if needsAutosaveAfterCurrent {
-                needsAutosaveAfterCurrent = false
-                if let textView = activeTextView {
-                    scheduleAutosave(for: textView)
-                }
-            }
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
@@ -1344,4 +1363,3 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
     }
 }
-
