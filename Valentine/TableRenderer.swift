@@ -55,14 +55,14 @@ struct MarkdownTableBlock {
 }
 
 enum TableRenderer {
-    static let borderColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.55)
+    static let borderColor = NSColor.labelColor.withAlphaComponent(0.16)
     static let headerDividerColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.75)
-    static let innerGridColor = NSColor.separatorColor.withAlphaComponent(0.35)
-    static let headerBackgroundColor = NSColor.labelColor.withAlphaComponent(0.065)
+    static let innerGridColor = NSColor.separatorColor.withAlphaComponent(0.28)
+    static let headerBackgroundColor = NSColor.labelColor.withAlphaComponent(0.06)
     static let alternatingRowColor = NSColor.labelColor.withAlphaComponent(0.025)
 
     static let cornerRadius: CGFloat = 6
-    static let borderWidth: CGFloat = 1.0
+    static let borderWidth: CGFloat = 0.5
     static let verticalPadding: CGFloat = 4
     nonisolated static let cellHorizontalPadding: CGFloat = 14
     nonisolated static let defaultEditorColumnWidth: CGFloat = 680
@@ -234,6 +234,137 @@ enum TableRenderer {
         return resolvedLocation
     }
 
+    /// Renvoie la plage du mot double-cliqué à l'intérieur de la cellule visuelle.
+    static func selectionRange(forDoubleClickAt point: NSPoint, in textView: NSTextView) -> NSRange? {
+        var resolvedRange: NSRange?
+
+        forEachTableGeometry(in: textView, dirtyRect: nil) { table, tableRect, lineRects, origin, equalColWidth in
+            guard resolvedRange == nil, tableRect.contains(point) else { return }
+
+            let relativeX = point.x - tableRect.minX
+            let colIdx = min(max(0, Int(floor(relativeX / equalColWidth))), max(0, table.columnCount - 1))
+
+            let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
+            let visibleBodyRects = Array(lineRects.dropFirst(2))
+
+            let isHeader: Bool
+            let targetRow: MarkdownTableBlock.RowLayout?
+            if point.y < headerBottomY || visibleBodyRects.isEmpty || table.bodyRows.isEmpty {
+                isHeader = true
+                targetRow = table.headerRow
+            } else {
+                isHeader = false
+                var matchedRow: MarkdownTableBlock.RowLayout?
+                for (rowIdx, rect) in visibleBodyRects.enumerated() {
+                    guard rowIdx < table.bodyRows.count else { break }
+                    let rowTop = rowIdx == 0 ? headerBottomY : (rect.minY + origin.y)
+                    let rowBottom = rowIdx == visibleBodyRects.count - 1 ? tableRect.maxY : (rect.maxY + origin.y)
+                    if point.y >= rowTop && point.y <= rowBottom {
+                        matchedRow = table.bodyRows[rowIdx]
+                        break
+                    }
+                }
+                targetRow = matchedRow ?? table.bodyRows.last
+            }
+
+            guard let cell = targetRow?.cells.first(where: { $0.columnIndex == colIdx }) else { return }
+            let nsCellText = cell.text as NSString
+            guard nsCellText.length > 0 else {
+                resolvedRange = NSRange(location: cell.contentRange.location, length: 0)
+                return
+            }
+
+            let font = isHeader ? table.headerFont : table.regularFont
+            let attrs: [NSAttributedString.Key: Any] = [.font: font]
+            let cellInnerLeft = tableRect.minX + (CGFloat(colIdx) * equalColWidth) + cellHorizontalPadding
+            let clickOffsetX = max(0, point.x - cellInnerLeft)
+
+            var clickedCharIndex = nsCellText.length - 1
+            for idx in 0..<nsCellText.length {
+                let prefixWidth = (nsCellText.substring(to: idx + 1) as NSString).size(withAttributes: attrs).width
+                if prefixWidth >= clickOffsetX {
+                    clickedCharIndex = idx
+                    break
+                }
+            }
+
+            var matchedWordRange: NSRange?
+            nsCellText.enumerateSubstrings(
+                in: NSRange(location: 0, length: nsCellText.length),
+                options: [.byWords, .substringNotRequired]
+            ) { _, wordRange, _, stop in
+                if clickedCharIndex >= wordRange.location && clickedCharIndex < NSMaxRange(wordRange) {
+                    matchedWordRange = wordRange
+                    stop.pointee = true
+                }
+            }
+
+            let localRange = matchedWordRange ?? NSRange(location: 0, length: nsCellText.length)
+            resolvedRange = NSRange(
+                location: cell.contentRange.location + localRange.location,
+                length: localRange.length
+            )
+        }
+
+        return resolvedRange
+    }
+
+    /// Renvoie le rectangle visuel d'une sélection dans un tableau (dans les coordonnées de `textView`).
+    static func visualSelectionRect(for selectedRange: NSRange, in textView: NSTextView) -> NSRect? {
+        guard selectedRange.length > 0 else { return nil }
+        var resolvedRect: NSRect?
+
+        forEachTableGeometry(in: textView, dirtyRect: nil) { table, tableRect, lineRects, origin, equalColWidth in
+            guard resolvedRect == nil, NSIntersectionRange(table.fullRange, selectedRange).length > 0 else { return }
+
+            let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
+            let visibleBodyRects = Array(lineRects.dropFirst(2))
+
+            var candidates: [(row: MarkdownTableBlock.RowLayout, topY: CGFloat, height: CGFloat, font: NSFont)] = [
+                (table.headerRow, tableRect.minY, max(0, headerBottomY - tableRect.minY), table.headerFont)
+            ]
+
+            for (rowIdx, bodyRow) in table.bodyRows.enumerated() where rowIdx < visibleBodyRects.count {
+                let rect = visibleBodyRects[rowIdx]
+                candidates.append((bodyRow, rect.minY + origin.y, rect.height, table.regularFont))
+            }
+
+            for candidate in candidates {
+                for cell in candidate.row.cells where cell.columnIndex < table.columnCount {
+                    let intersection = NSIntersectionRange(selectedRange, cell.contentRange)
+                    guard intersection.length > 0 else { continue }
+
+                    let nsCellText = cell.text as NSString
+                    let localStart = max(0, intersection.location - cell.contentRange.location)
+                    let localLength = min(intersection.length, max(0, nsCellText.length - localStart))
+                    let attrs: [NSAttributedString.Key: Any] = [.font: candidate.font]
+
+                    let prefixWidth = localStart > 0
+                        ? (nsCellText.substring(to: localStart) as NSString).size(withAttributes: attrs).width
+                        : 0
+                    let selectionWidth = localLength > 0
+                        ? (nsCellText.substring(with: NSRange(location: localStart, length: localLength)) as NSString).size(withAttributes: attrs).width
+                        : 8
+
+                    let cellInnerLeft = tableRect.minX + (CGFloat(cell.columnIndex) * equalColWidth) + cellHorizontalPadding
+                    let cellInnerWidth = max(10, equalColWidth - (cellHorizontalPadding * 2))
+                    let clampedX = min(cellInnerLeft + prefixWidth, cellInnerLeft + cellInnerWidth)
+                    let clampedWidth = max(6, min(selectionWidth, (cellInnerLeft + cellInnerWidth) - clampedX))
+
+                    resolvedRect = NSRect(
+                        x: clampedX,
+                        y: candidate.topY,
+                        width: clampedWidth,
+                        height: candidate.height
+                    )
+                    return
+                }
+            }
+        }
+
+        return resolvedRect
+    }
+
     /// Indique si l'index de sélection se situe dans un tableau rendu (pour éviter le double curseur brut).
     static func isLocationInsideTable(_ location: Int, in textView: NSTextView) -> Bool {
         guard let textStorage = textView.textStorage, textStorage.length > 0 else { return false }
@@ -253,7 +384,6 @@ enum TableRenderer {
             return false
         }
 
-        // Vérifie que le curseur est bien dans l'en-tête ou une ligne du corps (et non sur la ligne suivante)
         let isHeader: Bool
         let bodyRowIndex: Int?
         let currentRow: MarkdownTableBlock.RowLayout
@@ -279,7 +409,6 @@ enum TableRenderer {
             return false
         }
 
-        // Identifie la colonne active
         let colIdx: Int = {
             for cell in currentRow.cells {
                 let start = cell.leadingPipeRange?.location ?? cell.contentRange.location
@@ -462,7 +591,7 @@ enum TableRenderer {
                     if colIdx < table.columnCount - 1 {
                         let rightEdgeX = colRect.maxX
                         innerGridColor.setFill()
-                        let vLine = NSRect(x: round(rightEdgeX), y: colRect.minY, width: 0.75, height: colRect.height)
+                        let vLine = NSRect(x: round(rightEdgeX), y: colRect.minY, width: 0.5, height: colRect.height)
                         vLine.fill()
                     }
                 }
@@ -487,6 +616,7 @@ enum TableRenderer {
                         columnCount: table.columnCount,
                         font: table.headerFont,
                         textColor: labelColor,
+                        selectedRange: selectedRange,
                         caretLocation: activeCaretLocation,
                         caretColor: caretColor
                     )
@@ -505,6 +635,7 @@ enum TableRenderer {
                         columnCount: table.columnCount,
                         font: table.regularFont,
                         textColor: labelColor,
+                        selectedRange: selectedRange,
                         caretLocation: activeCaretLocation,
                         caretColor: caretColor
                     )
@@ -512,7 +643,7 @@ enum TableRenderer {
 
                 NSGraphicsContext.restoreGraphicsState()
 
-                // 4. Bordure extérieure arrondie rouge Olivetti
+                // 4. Bordure extérieure arrondie légère (0.5 pt)
                 let insetRect = tableRect.insetBy(dx: borderWidth / 2, dy: borderWidth / 2)
                 let innerRadius = max(0, cornerRadius - (borderWidth / 2))
                 let borderPath = NSBezierPath(roundedRect: insetRect, xRadius: innerRadius, yRadius: innerRadius)
@@ -586,6 +717,7 @@ enum TableRenderer {
         columnCount: Int,
         font: NSFont,
         textColor: NSColor,
+        selectedRange: NSRange,
         caretLocation: Int?,
         caretColor: NSColor
     ) {
@@ -596,6 +728,7 @@ enum TableRenderer {
 
         for cell in row.cells where cell.columnIndex < columnCount {
             let colIdx = cell.columnIndex
+            let nsCellText = cell.text as NSString
             let attrString = NSAttributedString(string: cell.text, attributes: attrs)
             let textSize = cell.text.isEmpty
                 ? NSSize(width: 0, height: ceil(font.ascender - font.descender))
@@ -604,6 +737,9 @@ enum TableRenderer {
             let cellInnerLeft = tableStartX + (CGFloat(colIdx) * equalColWidth) + cellHorizontalPadding
             let cellInnerWidth = max(10, equalColWidth - (cellHorizontalPadding * 2))
             let drawY = bandTopY + max(0, (bandHeight - textSize.height) / 2.0)
+
+            let cellSelection = NSIntersectionRange(selectedRange, cell.contentRange)
+            let hasCellSelection = cellSelection.length > 0 && nsCellText.length > 0
 
             let isCaretInCell: Bool
             if let caretLocation = caretLocation {
@@ -616,6 +752,29 @@ enum TableRenderer {
 
             NSGraphicsContext.saveGraphicsState()
             NSRect(x: cellInnerLeft - 2, y: bandTopY, width: cellInnerWidth + 4, height: bandHeight).clip()
+
+            if hasCellSelection {
+                let localStart = max(0, cellSelection.location - cell.contentRange.location)
+                let localLength = min(cellSelection.length, max(0, nsCellText.length - localStart))
+                let prefixWidth = localStart > 0
+                    ? (nsCellText.substring(to: localStart) as NSString).size(withAttributes: attrs).width
+                    : 0
+                let selWidth = localLength > 0
+                    ? (nsCellText.substring(with: NSRange(location: localStart, length: localLength)) as NSString).size(withAttributes: attrs).width
+                    : 0
+
+                if selWidth > 0 {
+                    let highlightRect = NSRect(
+                        x: cellInnerLeft + prefixWidth - 1.5,
+                        y: drawY,
+                        width: selWidth + 3,
+                        height: textSize.height
+                    )
+                    let highlightPath = NSBezierPath(roundedRect: highlightRect, xRadius: 3, yRadius: 3)
+                    NSColor.selectedTextBackgroundColor.setFill()
+                    highlightPath.fill()
+                }
+            }
 
             if !cell.text.isEmpty {
                 attrString.draw(at: NSPoint(x: cellInnerLeft, y: drawY))
@@ -724,7 +883,6 @@ enum TableRenderer {
                 trimmedEnd -= 1
             }
 
-            // Si la cellule est vide avec un padding d'espaces (ex. "|  |"), on place contentRange au milieu pour garder un Markdown propre
             if trimmedStart == trimmedEnd && (raw.cellEndLocal - raw.cellStartLocal) >= 2 {
                 trimmedStart = raw.cellStartLocal + 1
                 trimmedEnd = trimmedStart

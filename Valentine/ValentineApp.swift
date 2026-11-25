@@ -42,6 +42,8 @@ struct ValentineDocumentContainerView: View {
             isModified: $isModified,
             fileURL: fileURL
         )
+        .ignoresSafeArea(.container, edges: .top)
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .inspector(isPresented: $isRightSidebarPresented) {
             ValentineRightSidebarView(text: text)
         }

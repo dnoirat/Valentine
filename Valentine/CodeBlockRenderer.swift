@@ -5,11 +5,11 @@ extension NSAttributedString.Key {
 }
 
 enum CodeBlockRenderer {
-    static let backgroundColor = NSColor.labelColor.withAlphaComponent(0.06)
-    static let borderColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.85)
-    static let borderWidth: CGFloat = 1.5
+    static let backgroundColor = NSColor.labelColor.withAlphaComponent(0.055)
+    static let borderColor = NSColor.labelColor.withAlphaComponent(0.16)
+    static let borderWidth: CGFloat = 0.5
     static let verticalPadding: CGFloat = 5
-    static let cornerRadius: CGFloat = 5
+    static let cornerRadius: CGFloat = 6
 
     private static let codeBlockRegex = try! NSRegularExpression(
         pattern: #"(?m)^```[^\r\n]*\r?\n[\s\S]*?^```[ \t]*(?:\r?\n|\z)"#,
@@ -23,7 +23,7 @@ enum CodeBlockRenderer {
         return codeBlockRegex.matches(in: text, options: [], range: fullRange).map(\.range)
     }
 
-    /// Dessine un fond gris continu avec une bordure rouge Olivetti de 1.5 pt sur la colonne de texte.
+    /// Dessine un fond teinté continu avec un filet discret de 0.5 pt sur la colonne de texte.
     static func drawBackgrounds(in textView: NSTextView, dirtyRect: NSRect) {
         guard let textStorage = textView.textStorage,
               let layoutManager = textView.layoutManager else {
@@ -37,44 +37,46 @@ enum CodeBlockRenderer {
         let insetX = textView.textContainerInset.width
         let blockWidth = max(0, textView.bounds.width - (insetX * 2))
 
-        textStorage.enumerateAttribute(.valentineCodeBlock, in: fullCharRange, options: []) { value, attrRange, _ in
-            guard value as? Bool == true else { return }
+        textView.effectiveAppearance.performAsCurrentDrawingAppearance {
+            textStorage.enumerateAttribute(.valentineCodeBlock, in: fullCharRange, options: []) { value, attrRange, _ in
+                guard value as? Bool == true else { return }
 
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: attrRange, actualCharacterRange: nil)
-            guard glyphRange.length > 0 else { return }
+                let glyphRange = layoutManager.glyphRange(forCharacterRange: attrRange, actualCharacterRange: nil)
+                guard glyphRange.length > 0 else { return }
 
-            var minY = CGFloat.greatestFiniteMagnitude
-            var maxY = -CGFloat.greatestFiniteMagnitude
+                var minY = CGFloat.greatestFiniteMagnitude
+                var maxY = -CGFloat.greatestFiniteMagnitude
 
-            layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, _, _, _, _ in
-                let topY = lineRect.minY + origin.y
-                let bottomY = lineRect.maxY + origin.y
-                if topY < minY { minY = topY }
-                if bottomY > maxY { maxY = bottomY }
+                layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, _, _, _, _ in
+                    let topY = lineRect.minY + origin.y
+                    let bottomY = lineRect.maxY + origin.y
+                    if topY < minY { minY = topY }
+                    if bottomY > maxY { maxY = bottomY }
+                }
+
+                guard minY < maxY else { return }
+
+                let rect = NSRect(
+                    x: insetX,
+                    y: minY - verticalPadding,
+                    width: blockWidth,
+                    height: (maxY - minY) + (verticalPadding * 2)
+                )
+
+                let strokeMargin = ceil(borderWidth) + 2
+                guard rect.insetBy(dx: -strokeMargin, dy: -strokeMargin).intersects(dirtyRect) else { return }
+
+                let fillPath = NSBezierPath(roundedRect: rect, xRadius: cornerRadius, yRadius: cornerRadius)
+                backgroundColor.setFill()
+                fillPath.fill()
+
+                let insetRect = rect.insetBy(dx: borderWidth / 2, dy: borderWidth / 2)
+                let innerRadius = max(0, cornerRadius - (borderWidth / 2))
+                let strokePath = NSBezierPath(roundedRect: insetRect, xRadius: innerRadius, yRadius: innerRadius)
+                strokePath.lineWidth = borderWidth
+                borderColor.setStroke()
+                strokePath.stroke()
             }
-
-            guard minY < maxY else { return }
-
-            let rect = NSRect(
-                x: insetX,
-                y: minY - verticalPadding,
-                width: blockWidth,
-                height: (maxY - minY) + (verticalPadding * 2)
-            )
-
-            let strokeMargin = ceil(borderWidth) + 2
-            guard rect.insetBy(dx: -strokeMargin, dy: -strokeMargin).intersects(dirtyRect) else { return }
-
-            let fillPath = NSBezierPath(roundedRect: rect, xRadius: cornerRadius, yRadius: cornerRadius)
-            backgroundColor.setFill()
-            fillPath.fill()
-
-            let insetRect = rect.insetBy(dx: borderWidth / 2, dy: borderWidth / 2)
-            let innerRadius = max(0, cornerRadius - (borderWidth / 2))
-            let strokePath = NSBezierPath(roundedRect: insetRect, xRadius: innerRadius, yRadius: innerRadius)
-            strokePath.lineWidth = borderWidth
-            borderColor.setStroke()
-            strokePath.stroke()
         }
     }
 }

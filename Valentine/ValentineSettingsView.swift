@@ -19,17 +19,29 @@ final class ValentineSettingsNavigation: ObservableObject {
         }
         NSApp.activate(ignoringOtherApps: true)
 
+        if let existingSettingsWindow = NSApp.windows.first(where: { window in
+            guard window.canBecomeKey else { return false }
+            let identifier = window.identifier?.rawValue.lowercased() ?? ""
+            return identifier.contains("settings") || identifier.contains("preferences")
+        }) {
+            existingSettingsWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        if NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) {
+            return
+        }
+
+        if NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil) {
+            return
+        }
+
         if let appMenu = NSApp.mainMenu?.items.first?.submenu,
            let settingsItem = appMenu.items.first(where: {
                $0.keyEquivalent == "," && $0.keyEquivalentModifierMask.contains(.command)
            }),
            let action = settingsItem.action {
             NSApp.sendAction(action, to: settingsItem.target, from: settingsItem)
-            return
-        }
-
-        if !NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) {
-            NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
         }
     }
 }
@@ -73,9 +85,11 @@ private struct ValentineGeneralSettingsTab: View {
 
 private struct ValentineEditorSettingsTab: View {
     @ObservedObject var typography: ValentineTypographySettings
+    @Namespace private var swatchSelectionNamespace
 
     private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
     private let inactiveLabelColor = Color.secondary.opacity(0.6)
+    private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
     private let sizePresets = ValentineFontSizePreset.allCases
     private let spacingPresets = ValentineLineSpacingPreset.allCases
     private let indentPresets = ValentineFirstLineIndentPreset.allCases
@@ -114,7 +128,9 @@ private struct ValentineEditorSettingsTab: View {
             get: { Double(sizeIndex) },
             set: { newValue in
                 let index = min(max(Int(newValue.rounded()), 0), sizePresets.count - 1)
-                typography.sizePreset = sizePresets[index]
+                withAnimation(tactileSpring) {
+                    typography.sizePreset = sizePresets[index]
+                }
             }
         )
     }
@@ -124,7 +140,9 @@ private struct ValentineEditorSettingsTab: View {
             get: { Double(spacingIndex) },
             set: { newValue in
                 let index = min(max(Int(newValue.rounded()), 0), spacingPresets.count - 1)
-                typography.lineSpacingPreset = spacingPresets[index]
+                withAnimation(tactileSpring) {
+                    typography.lineSpacingPreset = spacingPresets[index]
+                }
             }
         )
     }
@@ -134,7 +152,9 @@ private struct ValentineEditorSettingsTab: View {
             get: { Double(indentIndex) },
             set: { newValue in
                 let index = min(max(Int(newValue.rounded()), 0), indentPresets.count - 1)
-                typography.firstLineIndentPreset = indentPresets[index]
+                withAnimation(tactileSpring) {
+                    typography.firstLineIndentPreset = indentPresets[index]
+                }
             }
         )
     }
@@ -144,7 +164,9 @@ private struct ValentineEditorSettingsTab: View {
             get: { Double(columnWidthIndex) },
             set: { newValue in
                 let index = min(max(Int(newValue.rounded()), 0), columnWidthPresets.count - 1)
-                typography.columnWidthPreset = columnWidthPresets[index]
+                withAnimation(tactileSpring) {
+                    typography.columnWidthPreset = columnWidthPresets[index]
+                }
             }
         )
     }
@@ -153,7 +175,6 @@ private struct ValentineEditorSettingsTab: View {
         let indentCount = typography.firstLineIndentCharacters
 
         VStack(alignment: .leading, spacing: 18) {
-            // Couleur de fond
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Couleur de fond")
@@ -163,6 +184,8 @@ private struct ValentineEditorSettingsTab: View {
                     Text(typography.backgroundPreset.title)
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
+                        .animation(tactileSpring, value: typography.backgroundPreset)
                 }
 
                 HStack(spacing: 12) {
@@ -170,20 +193,28 @@ private struct ValentineEditorSettingsTab: View {
                         let isSelected = typography.backgroundPreset == preset
 
                         Button {
-                            typography.backgroundPreset = preset
+                            withAnimation(tactileSpring) {
+                                typography.backgroundPreset = preset
+                            }
                         } label: {
                             ZStack {
                                 backgroundSwatch(for: preset)
                                     .frame(width: 24, height: 24)
+                                    .scaleEffect(isSelected ? 1.0 : 0.94)
                                     .overlay(
                                         Circle()
                                             .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
+                                            .scaleEffect(isSelected ? 1.0 : 0.94)
                                     )
 
                                 if isSelected {
                                     Circle()
                                         .strokeBorder(olivettiRed, lineWidth: 2)
                                         .frame(width: 30, height: 30)
+                                        .matchedGeometryEffect(
+                                            id: "backgroundSelectionRing",
+                                            in: swatchSelectionNamespace
+                                        )
                                 }
                             }
                             .frame(width: 32, height: 32)
@@ -198,7 +229,6 @@ private struct ValentineEditorSettingsTab: View {
 
             Divider()
 
-            // Réglettes typographiques
             VStack(alignment: .leading, spacing: 14) {
                 settingBlock(
                     title: "Taille de police",
@@ -208,7 +238,11 @@ private struct ValentineEditorSettingsTab: View {
                         value: sizeIndexBinding,
                         labels: sizePresets.map(\.rawValue),
                         selectedIndex: sizeIndex,
-                        onSelect: { typography.sizePreset = sizePresets[$0] }
+                        onSelect: { index in
+                            withAnimation(tactileSpring) {
+                                typography.sizePreset = sizePresets[index]
+                            }
+                        }
                     )
                 }
 
@@ -220,7 +254,11 @@ private struct ValentineEditorSettingsTab: View {
                         value: spacingIndexBinding,
                         labels: spacingPresets.map(\.rawValue),
                         selectedIndex: spacingIndex,
-                        onSelect: { typography.lineSpacingPreset = spacingPresets[$0] }
+                        onSelect: { index in
+                            withAnimation(tactileSpring) {
+                                typography.lineSpacingPreset = spacingPresets[index]
+                            }
+                        }
                     )
                 }
 
@@ -232,7 +270,11 @@ private struct ValentineEditorSettingsTab: View {
                         value: indentIndexBinding,
                         labels: indentPresets.map(\.label),
                         selectedIndex: indentIndex,
-                        onSelect: { typography.firstLineIndentPreset = indentPresets[$0] }
+                        onSelect: { index in
+                            withAnimation(tactileSpring) {
+                                typography.firstLineIndentPreset = indentPresets[index]
+                            }
+                        }
                     )
                 }
 
@@ -244,14 +286,17 @@ private struct ValentineEditorSettingsTab: View {
                         value: columnWidthIndexBinding,
                         labels: columnWidthPresets.map(\.label),
                         selectedIndex: columnWidthIndex,
-                        onSelect: { typography.columnWidthPreset = columnWidthPresets[$0] }
+                        onSelect: { index in
+                            withAnimation(tactileSpring) {
+                                typography.columnWidthPreset = columnWidthPresets[index]
+                            }
+                        }
                     )
                 }
             }
 
             Divider()
 
-            // Options de saisie et défilement
             VStack(alignment: .leading, spacing: 12) {
                 toggleRow(
                     title: "Machine à écrire",
@@ -277,7 +322,7 @@ private struct ValentineEditorSettingsTab: View {
             HStack {
                 Spacer()
                 Button {
-                    withAnimation(.easeInOut(duration: 0.15)) {
+                    withAnimation(tactileSpring) {
                         typography.resetToDefaults()
                     }
                 } label: {
@@ -353,15 +398,18 @@ private struct ValentineEditorSettingsTab: View {
                 let usableWidth = max(0, geometry.size.width - (thumbInset * 2))
                 ZStack(alignment: .top) {
                     ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
+                        let isSelected = selectedIndex == index
                         let ratio = CGFloat(index) / CGFloat(maxIndex)
                         let centerX = thumbInset + usableWidth * ratio
 
                         Text(label)
-                            .font(.system(size: 10, weight: selectedIndex == index ? .semibold : .regular))
+                            .font(.system(size: 10, weight: isSelected ? .semibold : .regular))
                             .monospacedDigit()
-                            .foregroundStyle(selectedIndex == index ? olivettiRed : inactiveLabelColor)
+                            .foregroundStyle(isSelected ? olivettiRed : inactiveLabelColor)
+                            .scaleEffect(isSelected ? 1.06 : 1.0)
                             .fixedSize()
                             .position(x: centerX, y: 7)
+                            .animation(tactileSpring, value: selectedIndex)
                             .onTapGesture {
                                 onSelect(index)
                             }
@@ -388,6 +436,8 @@ private struct ValentineEditorSettingsTab: View {
                     .font(.system(size: 11.5))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+                    .animation(tactileSpring, value: value)
             }
 
             control()

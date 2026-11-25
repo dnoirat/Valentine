@@ -100,6 +100,16 @@ final class MarkdownHighlighter {
         let nsText = text as NSString
         let currentActiveLine = activeLineRange(in: nsText, selectedRange: selectedRange)
 
+        let codeBlockRanges = CodeBlockRenderer.findCodeBlockRanges(in: text)
+        let effectiveColumnWidth = editorColumnWidth ?? typography.maxColumnWidth
+        let tables = TableRenderer.findTables(
+            in: text,
+            excluding: codeBlockRanges,
+            regularFont: baseFont,
+            headerFont: boldFont,
+            editorColumnWidth: effectiveColumnWidth
+        )
+
         let targetRange: NSRange
         if let editedRange = editedRange, fullLength > 2_000 {
             var dirty = editedRange
@@ -109,9 +119,28 @@ final class MarkdownHighlighter {
             if let previous = previousActiveLineRange, NSMaxRange(previous) <= fullLength {
                 dirty = NSUnionRange(dirty, previous)
             }
+
             let contextStart = max(0, dirty.location - 400)
             let contextEnd = min(fullLength, NSMaxRange(dirty) + 400)
-            targetRange = nsText.lineRange(for: NSRange(location: contextStart, length: contextEnd - contextStart))
+            var expanded = nsText.lineRange(for: NSRange(location: contextStart, length: contextEnd - contextStart))
+
+            // Étend la plage cible si elle coupe un bloc multiligne (code, tableau ou commentaire %% ... %%)
+            for blockRange in codeBlockRanges where rangesOverlapOrTouch(blockRange, expanded) {
+                expanded = NSUnionRange(expanded, blockRange)
+            }
+            for table in tables where rangesOverlapOrTouch(table.fullRange, expanded) {
+                expanded = NSUnionRange(expanded, table.fullRange)
+            }
+            Self.commentRegex.enumerateMatches(in: text, options: [], range: fullRange) { match, _, _ in
+                guard let match else { return }
+                if rangesOverlapOrTouch(match.range, expanded) {
+                    expanded = NSUnionRange(expanded, match.range)
+                }
+            }
+
+            let clampedStart = max(0, min(expanded.location, fullLength))
+            let clampedEnd = max(clampedStart, min(NSMaxRange(expanded), fullLength))
+            targetRange = nsText.lineRange(for: NSRange(location: clampedStart, length: clampedEnd - clampedStart))
         } else {
             targetRange = fullRange
         }
@@ -128,14 +157,14 @@ final class MarkdownHighlighter {
             .strikethroughStyle: 0,
             .underlineStyle: 0,
             .valentineCodeBlock: false,
-            .valentineBlockquote: false
+            .valentineBlockquote: false,
+            .valentineHorizontalRule: false
         ], range: targetRange)
         textStorage.removeAttribute(.link, range: targetRange)
         textStorage.removeAttribute(.attachment, range: targetRange)
         textStorage.removeAttribute(.valentineTable, range: targetRange)
 
         // 2. Blocs de code clôturés (``` ... ```)
-        let codeBlockRanges = CodeBlockRenderer.findCodeBlockRanges(in: text)
         for blockRange in codeBlockRanges {
             let intersection = NSIntersectionRange(blockRange, targetRange)
             guard intersection.length > 0 else { continue }
@@ -150,14 +179,6 @@ final class MarkdownHighlighter {
         }
 
         // 2 bis. Tableaux Markdown
-        let effectiveColumnWidth = editorColumnWidth ?? TableRenderer.defaultEditorColumnWidth
-        let tables = TableRenderer.findTables(
-            in: text,
-            excluding: codeBlockRanges,
-            regularFont: baseFont,
-            headerFont: boldFont,
-            editorColumnWidth: effectiveColumnWidth
-        )
         var renderedTableRanges: [NSRange] = []
 
         for table in tables {
@@ -165,14 +186,14 @@ final class MarkdownHighlighter {
             let tableParagraphStyle = TableRenderer.makeParagraphStyle(lineSpacing: typography.lineSpacing)
 
             let fullIntersection = NSIntersectionRange(table.fullRange, targetRange)
-            if fullIntersection.length > 0 {
-                textStorage.addAttributes([
-                    .valentineTable: table,
-                    .paragraphStyle: tableParagraphStyle,
-                    .font: baseFont,
-                    .foregroundColor: NSColor.clear
-                ], range: fullIntersection)
-            }
+            guard fullIntersection.length > 0 else { continue }
+
+            textStorage.addAttributes([
+                .valentineTable: table,
+                .paragraphStyle: tableParagraphStyle,
+                .font: baseFont,
+                .foregroundColor: NSColor.clear
+            ], range: fullIntersection)
 
             let headerIntersection = NSIntersectionRange(table.headerRow.lineRange, targetRange)
             if headerIntersection.length > 0 {
@@ -410,6 +431,13 @@ final class MarkdownHighlighter {
         }
 
         textStorage.endEditing()
+    }
+
+    private func rangesOverlapOrTouch(_ lhs: NSRange, _ rhs: NSRange) -> Bool {
+        if NSIntersectionRange(lhs, rhs).length > 0 {
+            return true
+        }
+        return NSMaxRange(lhs) == rhs.location || NSMaxRange(rhs) == lhs.location
     }
 
     private static func buildHeadingFonts(for typography: ValentineTypographySnapshot) -> [Int: NSFont] {
