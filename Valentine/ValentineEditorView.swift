@@ -76,6 +76,8 @@ final class ValentineSelectionOverlayState: ObservableObject {
     @Published var anchorPoint: CGPoint = .zero
     @Published var placeBelowSelection: Bool = false
     @Published var activeFormats = ValentineSelectionFormats()
+    @Published var titlebarHeight: CGFloat = 0
+    @Published var titlebarGlassOpacity: Double = 0
     weak var textView: NSTextView?
 
     func hide() {
@@ -379,6 +381,14 @@ struct ValentineEditorView: View {
                     selectionOverlay: selectionOverlay
                 )
 
+                if selectionOverlay.titlebarHeight > 0 {
+                    ValentineTitlebarGlassOverlay(
+                        height: selectionOverlay.titlebarHeight,
+                        opacity: selectionOverlay.titlebarGlassOpacity
+                    )
+                    .zIndex(10)
+                }
+
                 if selectionOverlay.isVisible {
                     ValentineSelectionFormattingPill(overlay: selectionOverlay)
                         .position(
@@ -399,6 +409,7 @@ struct ValentineEditorView: View {
                         .zIndex(20)
                 }
             }
+            .animation(.easeInOut(duration: 0.45), value: selectionOverlay.titlebarGlassOpacity)
             .animation(.spring(response: 0.24, dampingFraction: 0.84), value: selectionOverlay.isVisible)
         }
     }
@@ -414,6 +425,29 @@ struct ValentineEditorView: View {
         let offset: CGFloat = 24
         let targetY = placeBelow ? (rawY + offset) : (rawY - offset)
         return min(max(targetY, 56), max(56, containerHeight - 28))
+    }
+}
+
+private struct ValentineTitlebarGlassOverlay: View {
+    let height: CGFloat
+    let opacity: Double
+
+    var body: some View {
+        GlassEffectContainer {
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(.clear)
+                    .glassEffect(.regular, in: .rect)
+
+                Rectangle()
+                    .fill(Color.primary.opacity(0.08))
+                    .frame(height: 0.5)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .opacity(opacity)
+        .allowsHitTesting(false)
     }
 }
 
@@ -677,6 +711,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textView.window?.makeFirstResponder(textView)
             textView.updateCenteredColumnInset()
             textView.centerCurrentLineIfNeeded(animated: false)
+            context.coordinator.updateTitlebarGlass(for: textView)
         }
 
         return scrollView
@@ -702,6 +737,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             }
             applyTypography(currentTypography, to: textView, in: nsView)
             scheduleWindowAppearanceUpdate(currentTypography, for: textView)
+            context.coordinator.updateTitlebarGlass(for: textView)
             context.coordinator.updateSelectionOverlay(for: textView)
         }
 
@@ -719,6 +755,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 )
             }
             textView.centerCurrentLineIfNeeded(animated: false)
+            context.coordinator.updateTitlebarGlass(for: textView)
             context.coordinator.updateSelectionOverlay(for: textView)
             textView.needsDisplay = true
         }
@@ -802,6 +839,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                     textView.scrollRangeToVisible(caretRange)
                 }
 
+                self.updateTitlebarGlass(for: textView)
                 textView.needsDisplay = true
             }
         }
@@ -830,6 +868,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             observeDocumentIfNeeded(for: textView)
             observeWindowCloseIfNeeded(for: textView)
             observeScrollBoundsIfNeeded(for: textView)
+            updateTitlebarGlass(for: textView)
         }
 
         private func observeScrollBoundsIfNeeded(for textView: NSTextView) {
@@ -841,7 +880,26 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 queue: .main
             ) { [weak self, weak textView] _ in
                 guard let self, let textView else { return }
+                self.updateTitlebarGlass(for: textView)
                 self.updateSelectionOverlay(for: textView)
+            }
+        }
+
+        func updateTitlebarGlass(for textView: NSTextView) {
+            guard let clipView = textView.enclosingScrollView?.contentView else { return }
+            let topInset = clipView.contentInsets.top
+            guard topInset > 0 else { return }
+
+            let firstLineTopY = textView.textContainerOrigin.y - clipView.bounds.origin.y
+            let overlap = topInset - firstLineTopY
+            let linear = min(1.0, max(0.0, Double(overlap) / 140.0))
+            let targetOpacity = linear * linear * (3.0 - 2.0 * linear)
+
+            if abs(selectionOverlay.titlebarHeight - topInset) > 0.5 {
+                selectionOverlay.titlebarHeight = topInset
+            }
+            if abs(selectionOverlay.titlebarGlassOpacity - targetOpacity) > 0.002 || (targetOpacity == 0 && selectionOverlay.titlebarGlassOpacity != 0) {
+                selectionOverlay.titlebarGlassOpacity = targetOpacity
             }
         }
 
@@ -1150,6 +1208,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 valentineTextView.updateNativeInsertionIndicatorVisibility()
                 valentineTextView.centerCurrentLineIfNeeded(animated: false)
             }
+            updateTitlebarGlass(for: textView)
             updateSelectionOverlay(for: textView)
             textView.needsDisplay = true
 
@@ -1244,6 +1303,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 valentineTextView.updateNativeInsertionIndicatorVisibility()
                 valentineTextView.centerCurrentLineIfNeeded(animated: false)
             }
+            updateTitlebarGlass(for: textView)
             updateSelectionOverlay(for: textView)
             textView.needsDisplay = true
 
