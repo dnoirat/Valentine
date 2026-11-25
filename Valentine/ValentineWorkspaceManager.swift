@@ -1,0 +1,299 @@
+import SwiftUI
+import AppKit
+import Combine
+
+struct ValentineFileNode: Identifiable, Hashable {
+    let id: URL
+    let url: URL
+    let name: String
+    let isDirectory: Bool
+    var children: [ValentineFileNode]?
+
+    var displayName: String {
+        isDirectory ? name : url.deletingPathExtension().lastPathComponent
+    }
+}
+
+final class ValentineWorkspaceManager: ObservableObject {
+    static let shared = ValentineWorkspaceManager()
+
+    @Published private(set) var rootFolderURL: URL?
+    @Published private(set) var items: [ValentineFileNode] = []
+
+    private let bookmarkKey = "valentine.workspace.rootFolderBookmark"
+    private let allowedExtensions: Set<String> = ["md", "markdown", "txt"]
+    private var isAccessingSecurityScope = false
+
+    private init() {
+        restoreRootFolder()
+    }
+
+    deinit {
+        stopAccessingCurrentRoot()
+    }
+
+    func chooseRootFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "Choisir un dossier racine"
+        panel.prompt = "Choisir"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+
+        if panel.runModal() == .OK, let selectedURL = panel.url {
+            setRootFolder(selectedURL)
+        }
+    }
+
+    func refresh() {
+        guard let rootFolderURL else {
+            items = []
+            return
+        }
+        items = scanDirectory(at: rootFolderURL)
+    }
+
+    @discardableResult
+    func createNewFile(named rawName: String, in directoryURL: URL? = nil) -> URL? {
+        guard let targetDirectory = directoryURL ?? rootFolderURL else { return nil }
+
+        let sanitized = rawName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+
+        let baseInput = sanitized.isEmpty ? "Sans titre" : sanitized
+        let nsName = baseInput as NSString
+        let existingExt = nsName.pathExtension.lowercased()
+
+        let baseTitle: String
+        let fileExtension: String
+        if allowedExtensions.contains(existingExt) {
+            baseTitle = nsName.deletingPathExtension
+            fileExtension = existingExt
+        } else {
+            baseTitle = baseInput
+            fileExtension = "md"
+        }
+
+        var candidateURL = targetDirectory.appendingPathComponent("\(baseTitle).\(fileExtension)")
+        var counter = 2
+        while FileManager.default.fileExists(atPath: candidateURL.path) {
+            candidateURL = targetDirectory.appendingPathComponent("\(baseTitle) \(counter).\(fileExtension)")
+            counter += 1
+        }
+
+        let initialContent = "# \(baseTitle)\n\n"
+        do {
+            try initialContent.write(to: candidateURL, atomically: true, encoding: .utf8)
+            refresh()
+            return candidateURL
+        } catch {
+            return nil
+        }
+    }
+
+    @discardableResult
+    func createNewFolder(named rawName: String, in directoryURL: URL? = nil) -> URL? {
+        guard let targetDirectory = directoryURL ?? rootFolderURL else { return nil }
+
+        let sanitized = rawName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+
+        let baseName = sanitized.isEmpty ? "Nouveau dossier" : sanitized
+        var candidateURL = targetDirectory.appendingPathComponent(baseName, isDirectory: true)
+        var counter = 2
+        while FileManager.default.fileExists(atPath: candidateURL.path) {
+            candidateURL = targetDirectory.appendingPathComponent("\(baseName) \(counter)", isDirectory: true)
+            counter += 1
+        }
+
+        do {
+            try FileManager.default.createDirectory(at: candidateURL, withIntermediateDirectories: false)
+            refresh()
+            return candidateURL
+        } catch {
+            return nil
+        }
+    }
+    
+    @discardableResult
+    func renameItem(at url: URL, to rawName: String) -> URL? {
+        let sanitized = rawName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+
+        guard !sanitized.isEmpty else { return nil }
+
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+            return nil
+        }
+
+        let finalName: String
+        if isDirectory.boolValue {
+            finalName = sanitized
+        } else {
+            let nsNewName = sanitized as NSString
+            let newExt = nsNewName.pathExtension.lowercased()
+            if allowedExtensions.contains(newExt) {
+                finalName = sanitized
+            } else {
+                let originalExt = url.pathExtension.isEmpty ? "md" : url.pathExtension
+                finalName = "\(sanitized).\(originalExt)"
+            }
+        }
+
+        guard finalName != url.lastPathComponent else { return url }
+
+        let destinationURL = url.deletingLastPathComponent().appendingPathComponent(finalName)
+        let isCaseOnlyRename = destinationURL.path.lowercased() == url.path.lowercased()
+
+        if !isCaseOnlyRename && FileManager.default.fileExists(atPath: destinationURL.path) {
+            return nil
+        }
+
+        do {
+            try FileManager.default.moveItem(at: url, to: destinationURL)
+            refresh()
+            return destinationURL
+        } catch {
+            return nil
+        }
+    }
+
+    @discardableResult
+    func deleteItem(at url: URL) -> Bool {
+        do {
+            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+            refresh()
+            return true
+        } catch {
+            return false
+        }
+    }
+    
+    private func setRootFolder(_ url: URL) {
+        stopAccessingCurrentRoot()
+        isAccessingSecurityScope = url.startAccessingSecurityScopedResource()
+        rootFolderURL = url
+        saveBookmark(for: url)
+        refresh()
+    }
+
+    private func saveBookmark(for url: URL) {
+        do {
+            let data = try url.bookmarkData(
+                options: .withSecurityScope,
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+            UserDefaults.standard.set(data, forKey: bookmarkKey)
+        } catch {
+            // Repli si l'application n'est pas sandboxée
+            if let fallback = try? url.bookmarkData(
+                options: [],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            ) {
+                UserDefaults.standard.set(fallback, forKey: bookmarkKey)
+            }
+        }
+    }
+
+    private func restoreRootFolder() {
+        guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return }
+
+        var isStale = false
+        let resolvedURL = (try? URL(
+            resolvingBookmarkData: data,
+            options: .withSecurityScope,
+            relativeTo: nil,
+            bookmarkDataIsStale: &isStale
+        )) ?? (try? URL(
+            resolvingBookmarkData: data,
+            options: [],
+            relativeTo: nil,
+            bookmarkDataIsStale: &isStale
+        ))
+
+        guard let url = resolvedURL else { return }
+        isAccessingSecurityScope = url.startAccessingSecurityScopedResource()
+
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else {
+            stopAccessingCurrentRoot()
+            return
+        }
+
+        if isStale {
+            saveBookmark(for: url)
+        }
+
+        rootFolderURL = url
+        refresh()
+    }
+
+    private func stopAccessingCurrentRoot() {
+        if isAccessingSecurityScope, let rootFolderURL {
+            rootFolderURL.stopAccessingSecurityScopedResource()
+            isAccessingSecurityScope = false
+        }
+    }
+
+    private func scanDirectory(at directoryURL: URL) -> [ValentineFileNode] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isHiddenKey]
+        guard let contents = try? FileManager.default.contentsOfDirectory(
+            at: directoryURL,
+            includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        ) else {
+            return []
+        }
+
+        var folders: [ValentineFileNode] = []
+        var files: [ValentineFileNode] = []
+
+        for url in contents {
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            let isDir = values?.isDirectory ?? false
+
+            if isDir {
+                let subItems = scanDirectory(at: url)
+                folders.append(
+                    ValentineFileNode(
+                        id: url,
+                        url: url,
+                        name: url.lastPathComponent,
+                        isDirectory: true,
+                        children: subItems
+                    )
+                )
+            }
+             else {
+                let ext = url.pathExtension.lowercased()
+                if allowedExtensions.contains(ext) {
+                    files.append(
+                        ValentineFileNode(
+                            id: url,
+                            url: url,
+                            name: url.lastPathComponent,
+                            isDirectory: false,
+                            children: nil
+                        )
+                    )
+                }
+            }
+        }
+
+        folders.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        files.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+
+        return folders + files
+    }
+}

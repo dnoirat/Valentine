@@ -26,7 +26,11 @@ struct ValentineDocumentContainerView: View {
     @Binding var text: String
     let fileURL: URL?
     @State private var isModified: Bool
+    @State private var columnVisibility: NavigationSplitViewVisibility = .detailOnly
     @State private var isRightSidebarPresented: Bool = false
+    @State private var selectedSidebarFileURL: URL?
+    @State private var sidebarText: String = ""
+    @State private var sidebarSaveWorkItem: DispatchWorkItem?
     @ObservedObject private var typography = ValentineTypographySettings.shared
     @Environment(\.openSettings) private var openSettings
 
@@ -36,16 +40,46 @@ struct ValentineDocumentContainerView: View {
         self._isModified = State(initialValue: fileURL == nil)
     }
 
-    var body: some View {
-        ValentineEditorView(
-            text: $text,
-            isModified: $isModified,
-            fileURL: fileURL
+    private var activeFileURL: URL? {
+        selectedSidebarFileURL ?? fileURL
+    }
+
+    private var activeTextBinding: Binding<String> {
+        Binding(
+            get: {
+                selectedSidebarFileURL != nil ? sidebarText : text
+            },
+            set: { newValue in
+                if selectedSidebarFileURL != nil {
+                    sidebarText = newValue
+                    scheduleSidebarFileSave()
+                } else {
+                    text = newValue
+                }
+            }
         )
-        .ignoresSafeArea(.container, edges: .top)
-        .scrollEdgeEffectStyle(.soft, for: .top)
+    }
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            ValentineLeftSidebarView(
+                activeFileURL: activeFileURL,
+                onSelectFile: loadFileFromSidebar(_:),
+                onItemRenamed: handleSidebarItemRenamed(from:to:),
+                onItemDeleted: handleSidebarItemDeleted(at:)
+            )
+        } detail: {
+            ValentineEditorView(
+                text: activeTextBinding,
+                isModified: $isModified,
+                fileURL: activeFileURL
+            )
+            .ignoresSafeArea(.container, edges: .top)
+            .scrollEdgeEffectStyle(.soft, for: .top)
+        }
+        .navigationTitle(selectedSidebarFileURL?.lastPathComponent ?? fileURL?.lastPathComponent ?? "Sans titre")
         .inspector(isPresented: $isRightSidebarPresented) {
-            ValentineRightSidebarView(text: text)
+            ValentineRightSidebarView(text: activeTextBinding.wrappedValue)
         }
         .toolbar {
             ToolbarItemGroup(placement: .automatic) {
@@ -71,7 +105,71 @@ struct ValentineDocumentContainerView: View {
                 isRightSidebarPresented.toggle()
             }
         }
+        .onDisappear {
+            flushSidebarFileSave()
+        }
         .preferredColorScheme(typography.backgroundPreset.colorScheme)
+    }
+
+    private func loadFileFromSidebar(_ url: URL) {
+        if selectedSidebarFileURL?.standardizedFileURL == url.standardizedFileURL {
+            return
+        }
+
+        flushSidebarFileSave()
+
+        guard let content = try? String(contentsOf: url, encoding: .utf8) else {
+            return
+        }
+
+        selectedSidebarFileURL = url
+        sidebarText = content
+        isModified = false
+    }
+
+    private func scheduleSidebarFileSave() {
+        guard selectedSidebarFileURL != nil else { return }
+        sidebarSaveWorkItem?.cancel()
+        let workItem = DispatchWorkItem {
+            flushSidebarFileSave()
+        }
+        sidebarSaveWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: workItem)
+    }
+
+    private func flushSidebarFileSave() {
+        sidebarSaveWorkItem?.cancel()
+        sidebarSaveWorkItem = nil
+        guard let url = selectedSidebarFileURL else { return }
+        try? sidebarText.write(to: url, atomically: true, encoding: .utf8)
+        isModified = false
+    }
+
+    private func handleSidebarItemRenamed(from oldURL: URL, to newURL: URL) {
+        guard let currentURL = selectedSidebarFileURL else { return }
+        let currentPath = currentURL.standardizedFileURL.path
+        let oldPath = oldURL.standardizedFileURL.path
+
+        if currentPath == oldPath {
+            selectedSidebarFileURL = newURL
+        } else if currentPath.hasPrefix(oldPath + "/") {
+            let relativePath = String(currentPath.dropFirst(oldPath.count + 1))
+            selectedSidebarFileURL = newURL.appendingPathComponent(relativePath)
+        }
+    }
+
+    private func handleSidebarItemDeleted(at deletedURL: URL) {
+        guard let currentURL = selectedSidebarFileURL else { return }
+        let currentPath = currentURL.standardizedFileURL.path
+        let deletedPath = deletedURL.standardizedFileURL.path
+
+        if currentPath == deletedPath || currentPath.hasPrefix(deletedPath + "/") {
+            sidebarSaveWorkItem?.cancel()
+            sidebarSaveWorkItem = nil
+            selectedSidebarFileURL = nil
+            sidebarText = ""
+            isModified = (fileURL == nil)
+        }
     }
 }
 
@@ -88,6 +186,8 @@ struct ValentineApp: App {
             )
         }
         .commands {
+            CommandGroup(replacing: .newItem) {}
+
             CommandGroup(after: .sidebar) {
                 Button("Afficher / Masquer le volet latéral") {
                     NotificationCenter.default.post(name: .valentineToggleRightSidebar, object: nil)

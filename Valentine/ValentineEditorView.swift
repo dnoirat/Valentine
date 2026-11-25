@@ -731,6 +731,13 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
 
         let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
+        let textChanged = textView.string != text
+
+        guard typographyChanged || textChanged else { return }
+
+        context.coordinator.isUpdatingFromSwiftUI = true
+        defer { context.coordinator.isUpdatingFromSwiftUI = false }
+
         if typographyChanged {
             if let storage = textView.textStorage {
                 context.coordinator.highlighter.highlight(
@@ -741,11 +748,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             }
             applyTypography(currentTypography, to: textView, in: nsView)
             scheduleWindowAppearanceUpdate(currentTypography, for: textView)
-            context.coordinator.updateTitlebarGlass(for: textView)
-            context.coordinator.updateSelectionOverlay(for: textView)
         }
 
-        if textView.string != text {
+        if textChanged {
             let currentSelection = textView.selectedRange()
             textView.string = text
             let safeLocation = min(currentSelection.location, (textView.string as NSString).length)
@@ -759,9 +764,13 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 )
             }
             textView.centerCurrentLineIfNeeded(animated: false)
+            textView.needsDisplay = true
+        }
+
+        DispatchQueue.main.async { [weak textView] in
+            guard let textView else { return }
             context.coordinator.updateTitlebarGlass(for: textView)
             context.coordinator.updateSelectionOverlay(for: textView)
-            textView.needsDisplay = true
         }
     }
 
@@ -775,6 +784,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         var isTypographicApostropheEnabled: Bool
         var isSmartEllipsisEnabled: Bool
         var isSmartEmDashEnabled: Bool
+        var isUpdatingFromSwiftUI = false
 
         private var autosaveTimer: Timer?
         private var isAutosaving = false
@@ -1024,8 +1034,10 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         private func setModified(_ value: Bool) {
-            if parent.isModified != value {
-                parent.isModified = value
+            guard parent.isModified != value else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.parent.isModified != value else { return }
+                self.parent.isModified = value
             }
         }
 
@@ -1296,7 +1308,8 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
-            guard let textView = notification.object as? NSTextView,
+            guard !isUpdatingFromSwiftUI,
+                  let textView = notification.object as? NSTextView,
                   let storage = textView.textStorage else { return }
 
             let selection = textView.selectedRange()
@@ -1331,3 +1344,4 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
     }
 }
+
