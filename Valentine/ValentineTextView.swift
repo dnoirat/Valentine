@@ -47,7 +47,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     private var activeResizeSession: ActiveImageResizeSession?
 
     private struct ActiveImageResizeSession {
-        let rendered: ValentineRenderedImage
+        let baseRendered: ValentineRenderedImage
         let startWindowPoint: NSPoint
         let startSize: CGSize
         let aspectRatio: CGFloat
@@ -61,9 +61,9 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     required init?(coder: NSCoder) {
-            super.init(coder: coder)
-            configureImageDragAndDrop()
-        }
+        super.init(coder: coder)
+        configureImageDragAndDrop()
+    }
 
     private func configureImageDragAndDrop() {
         registerForDraggedTypes([
@@ -80,7 +80,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     override func resetCursorRects() {
         super.resetCursorRects()
         for handleView in imageResizeHandles.values where !handleView.isHidden {
-            addCursorRect(handleView.frame, cursor: ValentineImageResizeHandleView.diagonalResizeCursor)
+            addCursorRect(handleView.frame, cursor: ValentineImageResizeHandleView.grabHoverCursor)
         }
     }
 
@@ -109,7 +109,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
 
         if imageResizeHandles.values.contains(where: { !$0.isHidden && $0.frame.contains(point) }) {
-            ValentineImageResizeHandleView.diagonalResizeCursor.set()
+            ValentineImageResizeHandleView.grabHoverCursor.set()
             return
         }
 
@@ -208,7 +208,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
 
             let effectiveHandleRect: NSRect
-            if let session = activeResizeSession, session.rendered.rawPath == key {
+            if let session = activeResizeSession, session.baseRendered.rawPath == key {
                 let cornerX = layout.imageRect.minX + session.currentSize.width
                 let cornerY = layout.imageRect.minY + session.currentSize.height
                 effectiveHandleRect = NSRect(
@@ -228,7 +228,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
 
             let isSelected = selection.length > 0 && NSIntersectionRange(selection, layout.rendered.lineRange).length > 0
             let isHovered = hoveredImagePath == key || handleView.isPointerInside
-            let isResizing = activeResizeSession?.rendered.rawPath == key
+            let isResizing = activeResizeSession?.baseRendered.rawPath == key
             let shouldShow = isSelected || isHovered || isResizing
 
             let wasHidden = handleView.isHidden
@@ -260,7 +260,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             : (rendered.imageSize.height / max(1, rendered.imageSize.width))
 
         activeResizeSession = ActiveImageResizeSession(
-            rendered: rendered,
+            baseRendered: rendered,
             startWindowPoint: windowPoint,
             startSize: rendered.imageSize,
             aspectRatio: ratio,
@@ -279,20 +279,46 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         let projectedDelta = max(deltaX, deltaY / max(0.25, session.aspectRatio))
 
         let rawTargetWidth = session.startSize.width + projectedDelta
-        let clampedWidth = floor(min(max(rawTargetWidth, ImageRenderer.minDisplayWidth), session.maxAllowedWidth))
-        let clampedHeight = max(24, floor(clampedWidth * session.aspectRatio))
-
-        let newSize = CGSize(width: clampedWidth, height: clampedHeight)
+        let updatedRendered = session.baseRendered.withUpdatedDisplayWidth(
+            rawTargetWidth,
+            maxAllowedWidth: session.maxAllowedWidth
+        )
+        let newSize = updatedRendered.imageSize
         guard newSize != session.currentSize else { return }
 
         session.currentSize = newSize
         activeResizeSession = session
 
-        ValentineImageStore.shared.setCustomDisplayWidth(clampedWidth, for: session.rendered.rawPath)
-        onRequestImageLayoutRefresh?(session.rendered.lineRange)
-        layoutSubtreeIfNeeded()
+        applyLiveImageResizeLayout(updatedRendered)
         updateImageResizeHandles()
         needsDisplay = true
+    }
+
+    /// Met à jour directement l'espacement du paragraphe et invalide la mise en page du `NSLayoutManager`
+    /// pour que le texte sous l'image monte ou descende de façon instantanée et fluide pendant le glisser.
+    private func applyLiveImageResizeLayout(_ updatedRendered: ValentineRenderedImage) {
+        guard let storage = textStorage,
+              let layoutManager = layoutManager else {
+            return
+        }
+
+        let range = NSIntersectionRange(updatedRendered.lineRange, NSRange(location: 0, length: storage.length))
+        guard range.length > 0 else { return }
+
+        let lineSpacing = ValentineTypographySettings.shared.snapshot.lineSpacing
+        let paragraphStyle = ImageRenderer.makeParagraphStyle(for: updatedRendered, lineSpacing: lineSpacing)
+
+        storage.beginEditing()
+        storage.addAttributes([
+            .valentineImage: updatedRendered,
+            .paragraphStyle: paragraphStyle
+        ], range: range)
+        storage.endEditing()
+
+        let invalidationRange = NSRange(location: range.location, length: storage.length - range.location)
+        layoutManager.invalidateLayout(forCharacterRange: invalidationRange, actualCharacterRange: nil)
+        layoutManager.ensureLayout(forCharacterRange: range)
+        layoutManager.invalidateDisplay(forCharacterRange: invalidationRange)
     }
 
     private func endImageResize() {
@@ -301,11 +327,15 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
 
         ValentineImageStore.shared.setCustomDisplayWidth(
             session.currentSize.width,
-            for: session.rendered.rawPath
+            for: session.baseRendered.rawPath
         )
 
-        onRequestImageLayoutRefresh?(session.rendered.lineRange)
-        layoutSubtreeIfNeeded()
+        let updatedRendered = session.baseRendered.withUpdatedDisplayWidth(
+            session.currentSize.width,
+            maxAllowedWidth: session.maxAllowedWidth
+        )
+        applyLiveImageResizeLayout(updatedRendered)
+        onRequestImageLayoutRefresh?(updatedRendered.lineRange)
         updateImageResizeHandles()
         window?.invalidateCursorRects(for: self)
         needsDisplay = true
@@ -314,7 +344,14 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     private func resetImageSize(for rendered: ValentineRenderedImage) {
         ValentineImageStore.shared.setCustomDisplayWidth(nil, for: rendered.rawPath)
         onRequestImageLayoutRefresh?(rendered.lineRange)
-        layoutSubtreeIfNeeded()
+        if let storage = textStorage, let layoutManager {
+            let range = NSIntersectionRange(rendered.lineRange, NSRange(location: 0, length: storage.length))
+            if range.length > 0 {
+                let invalidationRange = NSRange(location: range.location, length: storage.length - range.location)
+                layoutManager.invalidateLayout(forCharacterRange: invalidationRange, actualCharacterRange: nil)
+                layoutManager.ensureLayout(forCharacterRange: range)
+            }
+        }
         updateImageResizeHandles()
         window?.invalidateCursorRects(for: self)
         needsDisplay = true
@@ -534,6 +571,10 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             let caretLocation = targetRange.location + (insertion as NSString).length
             setSelectedRange(NSRange(location: caretLocation, length: 0))
             scrollRangeToVisible(NSRange(location: caretLocation, length: 0))
+            DispatchQueue.main.async { [weak self] in
+                self?.updateImageResizeHandles()
+                self?.needsDisplay = true
+            }
         }
     }
 
@@ -552,7 +593,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
 
         let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
-            (rawPath: $0.rendered.rawPath, size: $0.currentSize)
+            (rawPath: $0.baseRendered.rawPath, size: $0.currentSize)
         }
         ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
 
@@ -867,22 +908,9 @@ private final class ValentineImageResizeHandleView: NSView {
     private let iconView = NSImageView()
     private let olivettiRed = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
 
-    /// Curseur diagonal standard de redimensionnement en coin (↖↘) de macOS.
-    static let diagonalResizeCursor: NSCursor = {
-        let selectors = [
-            "_windowResizeNorthWestSouthEastCursor",
-            "_windowResizeTopLeftBottomRightCursor"
-        ]
-        for name in selectors {
-            let selector = NSSelectorFromString(name)
-            if NSCursor.responds(to: selector),
-               let unmanaged = NSCursor.perform(selector),
-               let cursor = unmanaged.takeUnretainedValue() as? NSCursor {
-                return cursor
-            }
-        }
-        return NSCursor.crosshair
-    }()
+    /// Curseur poignée ouverte au survol, fermée pendant le redimensionnement.
+    static var grabHoverCursor: NSCursor { .openHand }
+    static var grabbingDragCursor: NSCursor { .closedHand }
 
     convenience init() {
         self.init(frame: .zero)
@@ -894,9 +922,9 @@ private final class ValentineImageResizeHandleView: NSView {
     }
 
     required init?(coder: NSCoder) {
-            super.init(coder: coder)
-            setupView()
-        }
+        super.init(coder: coder)
+        setupView()
+    }
 
     private func setupView() {
         wantsLayer = true
@@ -980,17 +1008,17 @@ private final class ValentineImageResizeHandleView: NSView {
 
     override func resetCursorRects() {
         super.resetCursorRects()
-        addCursorRect(bounds, cursor: Self.diagonalResizeCursor)
+        addCursorRect(bounds, cursor: Self.grabHoverCursor)
     }
 
     override func cursorUpdate(with event: NSEvent) {
-        Self.diagonalResizeCursor.set()
+        Self.grabHoverCursor.set()
     }
 
     override func mouseEntered(with event: NSEvent) {
         isPointerInside = true
         iconView.contentTintColor = olivettiRed
-        Self.diagonalResizeCursor.set()
+        Self.grabHoverCursor.set()
         (superview as? ValentineTextView)?.updateImageResizeHandles()
     }
 
@@ -1009,7 +1037,7 @@ private final class ValentineImageResizeHandleView: NSView {
         }
 
         iconView.contentTintColor = olivettiRed
-        Self.diagonalResizeCursor.push()
+        Self.grabbingDragCursor.push()
         defer { NSCursor.pop() }
 
         onDragBegan?(renderedImage, event.locationInWindow)
@@ -1020,7 +1048,7 @@ private final class ValentineImageResizeHandleView: NSView {
             guard let nextEvent = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) else { break }
             switch nextEvent.type {
             case .leftMouseDragged:
-                Self.diagonalResizeCursor.set()
+                Self.grabbingDragCursor.set()
                 onDragChanged?(nextEvent.locationInWindow)
             case .leftMouseUp:
                 keepTracking = false

@@ -46,6 +46,26 @@ enum CodeBlockRenderer {
 
                 var minY = CGFloat.greatestFiniteMagnitude
                 var maxY = -CGFloat.greatestFiniteMagnitude
+                var fallbackMinY = CGFloat.greatestFiniteMagnitude
+                var fallbackMaxY = -CGFloat.greatestFiniteMagnitude
+
+                layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, _, _, _, _ in
+                    let topY = lineRect.minY + origin.y
+                    let bottomY = lineRect.maxY + origin.y
+                    if topY < fallbackMinY { fallbackMinY = topY }
+                    if bottomY > fallbackMaxY { fallbackMaxY = bottomY }
+
+                    if lineRect.height > 1.0 {
+                        if topY < minY { minY = topY }
+                        if bottomY > maxY { maxY = bottomY }
+                                    }
+                                }
+
+                                if minY >= maxY {
+                                    minY = fallbackMinY
+                                    maxY = fallbackMaxY
+                                }
+                                guard minY < maxY else { return }
 
                 layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, _, _, _, _ in
                     let topY = lineRect.minY + origin.y

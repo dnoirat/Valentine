@@ -11,6 +11,7 @@ final class MarkdownHighlighter {
     private static let linkRegex = try! NSRegularExpression(pattern: #"(?<!!)(\[)([^\]]+)(\]\()([^)\s]+)(\))"#, options: [.anchorsMatchLines])
     private static let highlightRegex = try! NSRegularExpression(pattern: #"(==)([^=\n]+)(==)"#, options: [.anchorsMatchLines])
     private static let strikethroughRegex = try! NSRegularExpression(pattern: #"(~~)([^~\n]+)(~~)"#, options: [.anchorsMatchLines])
+    private static let boldItalicRegex = try! NSRegularExpression(pattern: #"(?<!\*|_)(\*\*\*|___)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s)(\1)(?!\*|_)"#, options: [.anchorsMatchLines])
     private static let boldRegex = try! NSRegularExpression(pattern: #"(\*\*)([^\*\n]+?)(\*\*)"#, options: [.anchorsMatchLines])
     private static let italicRegex = try! NSRegularExpression(pattern: #"(?<!\*|_)(\*|_)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s)(\1)(?!\*|_)"#, options: [.anchorsMatchLines])
     private static let inlineCodeRegex = try! NSRegularExpression(pattern: #"(?<!`)`([^`\n]+)`(?!`)"#, options: [.anchorsMatchLines])
@@ -161,18 +162,59 @@ final class MarkdownHighlighter {
         textStorage.removeAttribute(.valentineImage, range: targetRange)
 
         // 2. Blocs de code clôturés (``` ... ```)
-        for blockRange in codeBlockRanges {
-            let intersection = NSIntersectionRange(blockRange, targetRange)
-            guard intersection.length > 0 else { continue }
-            textStorage.addAttributes([
-                .font: baseFont,
-                .foregroundColor: secondaryColor,
-                .paragraphStyle: codeBlockParagraphStyle,
-                .strikethroughStyle: 0,
-                .underlineStyle: 0,
-                .valentineCodeBlock: true
-            ], range: intersection)
-        }
+                for blockRange in codeBlockRanges {
+                    let intersection = NSIntersectionRange(blockRange, targetRange)
+                    guard intersection.length > 0 else { continue }
+                    textStorage.addAttributes([
+                        .font: baseFont,
+                        .foregroundColor: secondaryColor,
+                        .paragraphStyle: codeBlockParagraphStyle,
+                        .strikethroughStyle: 0,
+                        .underlineStyle: 0,
+                        .valentineCodeBlock: true
+                    ], range: intersection)
+
+                    let openLineRange = nsText.lineRange(for: NSRange(location: blockRange.location, length: 0))
+                    let closeAnchor = max(blockRange.location, NSMaxRange(blockRange) - 1)
+                    let closeLineRange = nsText.lineRange(for: NSRange(location: closeAnchor, length: 0))
+
+                    if revealMarkers {
+                        let openVisible = NSIntersectionRange(openLineRange, targetRange)
+                        if openVisible.length > 0 {
+                            textStorage.addAttribute(.foregroundColor, value: accentColor, range: openVisible)
+                        }
+                        if closeLineRange.location > openLineRange.location {
+                            let closeVisible = NSIntersectionRange(closeLineRange, targetRange)
+                            if closeVisible.length > 0 {
+                                textStorage.addAttribute(.foregroundColor, value: accentColor, range: closeVisible)
+                            }
+                        }
+                    } else {
+                        // Masque la ligne d'ouverture (```langage\n)
+                        let openHide = NSIntersectionRange(openLineRange, targetRange)
+                        if openHide.length > 0 {
+                            hideRange(openHide, in: textStorage)
+                        }
+
+                        // Masque la ligne de fermeture (``` + éventuel \n)
+                        if closeLineRange.location > openLineRange.location {
+                            let closeHide = NSIntersectionRange(closeLineRange, targetRange)
+                            if closeHide.length > 0 {
+                                hideRange(closeHide, in: textStorage)
+                                let endsWithNewline = NSMaxRange(closeLineRange) <= nsText.length
+                                    && (nsText.character(at: NSMaxRange(closeLineRange) - 1) == 10
+                                        || nsText.character(at: NSMaxRange(closeLineRange) - 1) == 13)
+                                if !endsWithNewline {
+                                    let collapsedEnd = NSMutableParagraphStyle()
+                                    collapsedEnd.minimumLineHeight = 0.01
+                                    collapsedEnd.maximumLineHeight = 0.01
+                                    collapsedEnd.lineSpacing = 0
+                                    textStorage.addAttribute(.paragraphStyle, value: collapsedEnd, range: closeHide)
+                                }
+                            }
+                        }
+                    }
+                }
 
         // 2 bis. Tableaux Markdown
         var renderedTableRanges: [NSRange] = []
@@ -197,9 +239,21 @@ final class MarkdownHighlighter {
             }
 
             let sepBodyLength = max(0, table.separatorLineRange.length - 1)
-            if sepBodyLength > 0 {
-                hideRange(NSRange(location: table.separatorLineRange.location, length: sepBodyLength), in: textStorage)
-            }
+                        if sepBodyLength > 0 {
+                            let sepBodyRange = NSRange(location: table.separatorLineRange.location, length: sepBodyLength)
+                            let collapsedStyle = NSMutableParagraphStyle()
+                            collapsedStyle.minimumLineHeight = 0.01
+                            collapsedStyle.maximumLineHeight = 0.01
+                            collapsedStyle.lineSpacing = 0
+                            collapsedStyle.paragraphSpacing = 0
+                            collapsedStyle.paragraphSpacingBefore = 0
+
+                            textStorage.addAttributes([
+                                .font: hiddenMarkerFont,
+                                .foregroundColor: NSColor.clear,
+                                .paragraphStyle: collapsedStyle
+                            ], range: sepBodyRange)
+                        }
 
             TableRenderer.applyRowLayout(table.headerRow, table: table, to: textStorage, hiddenMarkerFont: hiddenMarkerFont)
             for bodyRow in table.bodyRows {
@@ -385,6 +439,23 @@ final class MarkdownHighlighter {
                 hideRange(closeMarker, in: textStorage)
             }
         }
+        
+        // 12 bis. Gras italique (***texte*** ou ___texte___)
+        applyRegex(Self.boldItalicRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let openMarker = match.range(at: 1)
+            let contentRange = match.range(at: 2)
+            let closeMarker = match.range(at: 3)
+
+            textStorage.addAttribute(.font, value: self.boldItalicFont, range: contentRange)
+
+            if revealMarkers {
+                textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
+                textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
+            } else {
+                hideRange(openMarker, in: textStorage)
+                hideRange(closeMarker, in: textStorage)
+            }
+        }
 
         // 13. Gras (**texte**)
         applyRegex(Self.boldRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
@@ -392,7 +463,14 @@ final class MarkdownHighlighter {
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
 
-            textStorage.addAttribute(.font, value: self.boldFont, range: contentRange)
+            // Ignore les *** déjà traités par boldItalicRegex
+            let hasLeadingStar = openMarker.location > 0 && nsText.character(at: openMarker.location - 1) == 42
+            let hasTrailingStar = NSMaxRange(closeMarker) < nsText.length && nsText.character(at: NSMaxRange(closeMarker)) == 42
+            guard !(hasLeadingStar && hasTrailingStar) else { return }
+
+            let existingFont = textStorage.attribute(.font, at: contentRange.location, effectiveRange: nil) as? NSFont
+            let isAlreadyItalic = existingFont?.fontDescriptor.symbolicTraits.contains(.italic) ?? false
+            textStorage.addAttribute(.font, value: isAlreadyItalic ? self.boldItalicFont : self.boldFont, range: contentRange)
 
             if revealMarkers {
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)

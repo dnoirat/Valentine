@@ -131,10 +131,23 @@ enum MarkdownFormatter {
     ) {
         let openLen = (open as NSString).length
         let closeLen = (close as NSString).length
-
+        
         // 1. Cas avec texte sélectionné
         if selectedRange.length > 0 {
             let selectedText = nsString.substring(with: selectedRange)
+            
+            // Cas spécifique : sélection incluant "***mot***" lors d'un toggle Italique -> repasser à "**mot**"
+            if open == "*",
+               selectedRange.length > 6,
+               selectedText.hasPrefix("***"),
+               selectedText.hasSuffix("***"),
+               !selectedText.hasPrefix("****"),
+               !selectedText.hasSuffix("****") {
+                let innerRange = NSRange(location: selectedRange.location + 1, length: selectedRange.length - 2)
+                let innerText = nsString.substring(with: innerRange)
+                replace(range: selectedRange, with: innerText, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location, length: innerRange.length))
+                return
+            }
 
             // 1a. La sélection inclut déjà les balises ouvrante et fermante : "**mot**" -> "mot"
             if selectedRange.length >= openLen + closeLen,
@@ -305,23 +318,39 @@ enum MarkdownFormatter {
     }
 
     private static func hasForbiddenNeighbor(
-        in nsString: NSString,
-        openLocation: Int,
-        closeEnd: Int,
-        asterisk: Bool,
-        backtick: Bool
-    ) -> Bool {
-        if asterisk {
-            if openLocation > 0 && nsString.character(at: openLocation - 1) == 42 { return true }
-            if closeEnd < nsString.length && nsString.character(at: closeEnd) == 42 { return true }
-        }
-        if backtick {
-            if openLocation > 0 && nsString.character(at: openLocation - 1) == 96 { return true }
-            if closeEnd < nsString.length && nsString.character(at: closeEnd) == 96 { return true }
-        }
-        return false
-    }
+            in nsString: NSString,
+            openLocation: Int,
+            closeEnd: Int,
+            asterisk: Bool,
+            backtick: Bool
+        ) -> Bool {
+            if asterisk {
+                let prevIsStar = openLocation > 0 && nsString.character(at: openLocation - 1) == 42
+                let nextIsStar = closeEnd < nsString.length && nsString.character(at: closeEnd) == 42
 
+                if prevIsStar || nextIsStar {
+                    // Autorise uniquement ***mot*** (le * matched est entouré de ** supplémentaires de chaque côté)
+                    // Refuse **mot** (un seul * supplémentaire de chaque côté = gras seul, pas italique)
+                    let prevHasDoubleExtraStar = openLocation >= 2
+                        && nsString.character(at: openLocation - 1) == 42
+                        && nsString.character(at: openLocation - 2) == 42
+                        && (openLocation < 3 || nsString.character(at: openLocation - 3) != 42)
+                    let nextHasDoubleExtraStar = closeEnd + 1 < nsString.length
+                        && nsString.character(at: closeEnd) == 42
+                        && nsString.character(at: closeEnd + 1) == 42
+                        && (closeEnd + 2 >= nsString.length || nsString.character(at: closeEnd + 2) != 42)
+
+                    if !(prevHasDoubleExtraStar && nextHasDoubleExtraStar) {
+                        return true
+                    }
+                }
+            }
+            if backtick {
+                if openLocation > 0 && nsString.character(at: openLocation - 1) == 96 { return true }
+                if closeEnd < nsString.length && nsString.character(at: closeEnd) == 96 { return true }
+            }
+            return false
+        }
     // MARK: - Bloc de code (ON/OFF)
 
     private static func toggleCodeBlock(

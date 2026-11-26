@@ -286,6 +286,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                     documentURL: fileURL,
                     onAsyncImageReady: { [weak textView] in
                         textView?.needsDisplay = true
+                        textView?.updateImageResizeHandles()
                     }
                 )
             }

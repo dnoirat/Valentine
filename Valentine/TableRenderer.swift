@@ -216,7 +216,7 @@ enum TableRenderer {
                 var matchedRow: MarkdownTableBlock.RowLayout?
                 for (rowIdx, rect) in visibleBodyRects.enumerated() {
                     guard rowIdx < table.bodyRows.count else { break }
-                    let rowTop = rowIdx == 0 ? headerBottomY : (rect.minY + origin.y)
+                    let rowTop = rect.minY + origin.y
                     let rowBottom = rowIdx == visibleBodyRects.count - 1 ? tableRect.maxY : (rect.maxY + origin.y)
                     if point.y >= rowTop && point.y <= rowBottom {
                         matchedRow = table.bodyRows[rowIdx]
@@ -257,7 +257,7 @@ enum TableRenderer {
                 var matchedRow: MarkdownTableBlock.RowLayout?
                 for (rowIdx, rect) in visibleBodyRects.enumerated() {
                     guard rowIdx < table.bodyRows.count else { break }
-                    let rowTop = rowIdx == 0 ? headerBottomY : (rect.minY + origin.y)
+                    let rowTop = rect.minY + origin.y
                     let rowBottom = rowIdx == visibleBodyRects.count - 1 ? tableRect.maxY : (rect.maxY + origin.y)
                     if point.y >= rowTop && point.y <= rowBottom {
                         matchedRow = table.bodyRows[rowIdx]

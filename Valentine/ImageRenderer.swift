@@ -16,6 +16,30 @@ struct ValentineRenderedImage: Equatable {
     let imageSize: CGSize
     let captionHeight: CGFloat
     let totalBlockHeight: CGFloat
+
+    /// Recalcule immédiatement les dimensions d'affichage lors d'un redimensionnement interactif.
+    func withUpdatedDisplayWidth(_ newWidth: CGFloat, maxAllowedWidth: CGFloat) -> ValentineRenderedImage {
+        let clampedWidth = floor(min(max(newWidth, ImageRenderer.minDisplayWidth), maxAllowedWidth))
+        let aspectRatio = naturalPixelSize.width > 0
+            ? (naturalPixelSize.height / naturalPixelSize.width)
+            : (imageSize.height / max(1, imageSize.width))
+        let clampedHeight = max(24, floor(clampedWidth * aspectRatio))
+        let newImageSize = CGSize(width: clampedWidth, height: clampedHeight)
+        let newTotalHeight = newImageSize.height + captionHeight + (ImageRenderer.verticalPadding * 2)
+
+        return ValentineRenderedImage(
+            lineRange: lineRange,
+            altTextRange: altTextRange,
+            pathRange: pathRange,
+            altText: altText,
+            rawPath: rawPath,
+            resolvedURL: resolvedURL,
+            naturalPixelSize: naturalPixelSize,
+            imageSize: newImageSize,
+            captionHeight: captionHeight,
+            totalBlockHeight: newTotalHeight
+        )
+    }
 }
 
 enum ImageRenderer {
@@ -30,7 +54,7 @@ enum ImageRenderer {
     static let selectionBorderColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.90)
 
     private static let standaloneImageRegex = try! NSRegularExpression(
-        pattern: #"^[ \t]*!\[([^\]]*)\]\(([^)\s]+)\)[ \t]*$"#,
+        pattern: #"^[ \t]*!\[([^\]]*)\]\(([^)\r\n]+)\)[ \t]*\r?$"#,
         options: [.anchorsMatchLines]
     )
 
@@ -52,14 +76,19 @@ enum ImageRenderer {
 
         standaloneImageRegex.enumerateMatches(in: text, options: [], range: fullRange) { match, _, _ in
             guard let match else { return }
-            let lineRange = match.range(at: 0)
+            let rawLineRange = match.range(at: 0)
+            // Exclure un éventuel \r final tout en couvrant le texte visible de la ligne
+            let trimmedLineStr = nsText.substring(with: rawLineRange).trimmingCharacters(in: .newlines)
+            let lineRange = NSRange(location: rawLineRange.location, length: (trimmedLineStr as NSString).length)
+            guard lineRange.length > 0 else { return }
+
             let intersectsExcluded = excludedRanges.contains { NSIntersectionRange($0, lineRange).length > 0 }
             guard !intersectsExcluded else { return }
 
             let altRange = match.range(at: 1)
             let pathRange = match.range(at: 2)
             let altText = nsText.substring(with: altRange).trimmingCharacters(in: .whitespacesAndNewlines)
-            let rawPath = nsText.substring(with: pathRange)
+            let rawPath = nsText.substring(with: pathRange).trimmingCharacters(in: .whitespacesAndNewlines)
 
             guard let resolvedURL = ValentineImageStore.shared.resolveImageURL(from: rawPath, relativeTo: documentURL),
                   FileManager.default.fileExists(atPath: resolvedURL.path) else {

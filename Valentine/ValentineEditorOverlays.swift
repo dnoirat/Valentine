@@ -42,17 +42,15 @@ struct ValentineSelectionFormats: Equatable {
             return before == delimiter && after == delimiter
         }
 
-        let isBold = hasDelimiter("**") || hasDelimiter("__")
+        let hasTripleStar = hasDelimiter("***") || hasDelimiter("___")
+        let hasDoubleStar = hasDelimiter("**") || hasDelimiter("__")
+        let hasSingleStar = (hasDelimiter("*") && !hasDoubleStar) || (hasDelimiter("_") && !hasDoubleStar)
+
+        let isBold = hasTripleStar || hasDoubleStar
+        let isItalic = hasTripleStar || hasSingleStar
         let isHighlight = hasDelimiter("==")
         let isStrikethrough = hasDelimiter("~~")
         let isInlineCode = hasDelimiter("`")
-
-        let isItalic: Bool = {
-            if isBold {
-                return hasDelimiter("***") || hasDelimiter("___")
-            }
-            return hasDelimiter("*") || hasDelimiter("_")
-        }()
 
         let isLink = (trimmed.hasPrefix("[") && trimmed.contains("](") && trimmed.hasSuffix(")"))
             || (range.location > 0
