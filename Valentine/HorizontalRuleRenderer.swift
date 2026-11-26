@@ -19,8 +19,8 @@ enum HorizontalRuleRenderer {
         guard fullCharRange.length > 0 else { return }
 
         let origin = textView.textContainerOrigin
-        let insetX = textView.textContainerInset.width
-        let ruleWidth = max(0, textView.bounds.width - (insetX * 2))
+        let insetX = origin.x
+        let ruleWidth = textView.textContainer?.size.width ?? max(0, textView.bounds.width - (insetX * 2))
         guard ruleWidth > 0 else { return }
 
         let selectedLocation = textView.selectedRange().location

@@ -12,7 +12,7 @@ struct ValentineLeftSidebarView: View {
     let onItemRenamed: (URL, URL) -> Void
     let onItemDeleted: (URL) -> Void
 
-    @State private var collapsedFolderIDs: Set<URL> = []
+    @State private var expandedFolderIDs: Set<URL> = []
     @State private var selectedFolderURL: URL?
     @State private var lastItemSelectDate: Date = .distantPast
     @State private var renamingNodeURL: URL?
@@ -55,6 +55,12 @@ struct ValentineLeftSidebarView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
+        .onChange(of: workspace.rootFolderURL) { _, _ in
+            expandedFolderIDs.removeAll()
+            selectedFolderURL = nil
+            renamingNodeURL = nil
+            pendingCreation = nil
+        }
         .alert(
             itemPendingDeletion?.isDirectory == true ? "Supprimer le dossier ?" : "Supprimer le fichier ?",
             isPresented: Binding(
@@ -196,7 +202,7 @@ struct ValentineLeftSidebarView: View {
                                 pendingCreationParentURL: pendingCreation?.parentDirectory,
                                 pendingCreationIsDirectory: pendingCreation?.isDirectory ?? false,
                                 creationDraft: $creationDraft,
-                                collapsedFolderIDs: $collapsedFolderIDs,
+                                expandedFolderIDs: $expandedFolderIDs,
                                 onTapItem: handleItemTap(_:),
                                 onRequestRename: startRenaming(_:),
                                 onCommitRename: commitRename(for:),
@@ -226,7 +232,7 @@ struct ValentineLeftSidebarView: View {
     private func startInlineCreation(isDirectory: Bool) {
         guard let targetDir = activeCreationDirectory else { return }
         renamingNodeURL = nil
-        collapsedFolderIDs.remove(targetDir)
+        expandFolderHierarchy(for: targetDir)
         creationDraft = ""
         pendingCreation = PendingCreation(parentDirectory: targetDir, isDirectory: isDirectory)
     }
@@ -241,17 +247,28 @@ struct ValentineLeftSidebarView: View {
 
         if creation.isDirectory {
             if let createdURL = workspace.createNewFolder(named: trimmed, in: creation.parentDirectory) {
-                collapsedFolderIDs.remove(creation.parentDirectory)
+                expandFolderHierarchy(for: creation.parentDirectory)
                 selectedFolderURL = createdURL
                 lastItemSelectDate = Date()
             }
         } else {
             if let createdURL = workspace.createNewFile(named: trimmed, in: creation.parentDirectory) {
-                collapsedFolderIDs.remove(creation.parentDirectory)
+                expandFolderHierarchy(for: creation.parentDirectory)
                 selectedFolderURL = nil
                 lastItemSelectDate = Date()
                 onSelectFile(createdURL)
             }
+        }
+    }
+
+    private func expandFolderHierarchy(for directoryURL: URL) {
+        guard let rootURL = workspace.rootFolderURL else { return }
+        let rootPath = rootURL.standardizedFileURL.path
+        var current = directoryURL.standardizedFileURL
+
+        while current.path.hasPrefix(rootPath) && current.path != rootPath {
+            expandedFolderIDs.insert(current)
+            current = current.deletingLastPathComponent().standardizedFileURL
         }
     }
 
@@ -312,10 +329,12 @@ struct ValentineLeftSidebarView: View {
         guard let newURL = workspace.renameItem(at: node.url, to: draft) else { return }
 
         if node.isDirectory {
-            if collapsedFolderIDs.remove(node.url) != nil {
-                collapsedFolderIDs.insert(newURL)
+            let oldStandardized = node.url.standardizedFileURL
+            let newStandardized = newURL.standardizedFileURL
+            if expandedFolderIDs.remove(oldStandardized) != nil || expandedFolderIDs.remove(node.url) != nil {
+                expandedFolderIDs.insert(newStandardized)
             }
-            if selectedFolderURL?.standardizedFileURL == node.url.standardizedFileURL {
+            if selectedFolderURL?.standardizedFileURL == oldStandardized {
                 selectedFolderURL = newURL
             }
         }
@@ -337,7 +356,8 @@ struct ValentineLeftSidebarView: View {
         if selectedFolderURL?.standardizedFileURL == node.url.standardizedFileURL {
             selectedFolderURL = nil
         }
-        collapsedFolderIDs.remove(node.url)
+        expandedFolderIDs.remove(node.url)
+        expandedFolderIDs.remove(node.url.standardizedFileURL)
 
         if workspace.deleteItem(at: node.url) {
             onItemDeleted(node.url)
@@ -412,7 +432,7 @@ private struct ValentineFileBranchView: View {
     let pendingCreationParentURL: URL?
     let pendingCreationIsDirectory: Bool
     @Binding var creationDraft: String
-    @Binding var collapsedFolderIDs: Set<URL>
+    @Binding var expandedFolderIDs: Set<URL>
     let onTapItem: (ValentineFileNode) -> Void
     let onRequestRename: (ValentineFileNode) -> Void
     let onCommitRename: (ValentineFileNode) -> Void
@@ -421,8 +441,12 @@ private struct ValentineFileBranchView: View {
     let onCancelCreation: () -> Void
     let onRequestDelete: (ValentineFileNode) -> Void
 
+    private var folderKey: URL {
+        node.id.standardizedFileURL
+    }
+
     private var isExpanded: Bool {
-        !collapsedFolderIDs.contains(node.id)
+        expandedFolderIDs.contains(folderKey) || expandedFolderIDs.contains(node.id)
     }
 
     private var isActive: Bool {
@@ -480,7 +504,7 @@ private struct ValentineFileBranchView: View {
                             pendingCreationParentURL: pendingCreationParentURL,
                             pendingCreationIsDirectory: pendingCreationIsDirectory,
                             creationDraft: $creationDraft,
-                            collapsedFolderIDs: $collapsedFolderIDs,
+                            expandedFolderIDs: $expandedFolderIDs,
                             onTapItem: onTapItem,
                             onRequestRename: onRequestRename,
                             onCommitRename: onCommitRename,
@@ -497,10 +521,11 @@ private struct ValentineFileBranchView: View {
 
     private func toggleFolderExpand() {
         withAnimation(.easeInOut(duration: 0.14)) {
-            if collapsedFolderIDs.contains(node.id) {
-                collapsedFolderIDs.remove(node.id)
+            if isExpanded {
+                expandedFolderIDs.remove(folderKey)
+                expandedFolderIDs.remove(node.id)
             } else {
-                collapsedFolderIDs.insert(node.id)
+                expandedFolderIDs.insert(folderKey)
             }
         }
     }

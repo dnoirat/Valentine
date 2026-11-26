@@ -245,7 +245,7 @@ struct ValentineMainView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .valentineToggleRightSidebar)) { _ in
-            withAnimation(.easeInOut(duration: 0.18)) {
+            withAnimation(.snappy(duration: 0.16)) {
                 isRightSidebarPresented.toggle()
             }
         }
@@ -269,7 +269,19 @@ struct ValentineApp: App {
             ValentineMainView()
         }
         .commands {
-            CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .newItem) {
+                Button("Choisir un dossier racine…") {
+                    ValentineWorkspaceManager.shared.chooseRootFolder()
+                }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+
+                Divider()
+
+                Button("Fermer la fenêtre") {
+                    NSApp.keyWindow?.performClose(nil)
+                }
+                .keyboardShortcut("w", modifiers: [.command])
+            }
 
             CommandGroup(after: .sidebar) {
                 Button("Afficher / Masquer le volet latéral") {

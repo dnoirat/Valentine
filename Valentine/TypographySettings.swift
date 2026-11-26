@@ -59,8 +59,7 @@ enum ValentineFirstLineIndentPreset: Int, CaseIterable, Identifiable {
 enum ValentineColumnWidthPreset: Int, CaseIterable, Identifiable {
     case forty = 40
     case fifty = 50
-    case sixty = 60
-    case seventy = 70
+    case sixtyFive = 65
     case eighty = 80
 
     var id: Int { rawValue }
@@ -333,7 +332,7 @@ struct ValentineTypographySnapshot: Equatable {
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
         let spacing = max(0, round(lineHeight * (ValentineLineSpacingPreset.oneHalf.multiplier - 1.0)))
         let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
-        let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixty.rawValue)) + 10
+        let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFive.rawValue)) + 10
         return ValentineTypographySnapshot(
             fontFamily: .courierPrime,
             fontSize: size,
@@ -454,7 +453,7 @@ final class ValentineTypographySettings: ObservableObject {
            let savedWidth = ValentineColumnWidthPreset(rawValue: defaults.integer(forKey: Keys.columnWidthPreset)) {
             self.columnWidthPreset = savedWidth
         } else {
-            self.columnWidthPreset = .sixty
+            self.columnWidthPreset = .sixtyFive
         }
 
         if let rawBg = defaults.string(forKey: Keys.backgroundPreset),
@@ -533,7 +532,7 @@ final class ValentineTypographySettings: ObservableObject {
         sizePreset = .m
         lineSpacingPreset = .oneHalf
         firstLineIndentPreset = .none
-        columnWidthPreset = .sixty
+        columnWidthPreset = .sixtyFive
         backgroundPreset = .system
     }
 

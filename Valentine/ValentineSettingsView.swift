@@ -82,15 +82,15 @@ private struct ValentineAppearanceSettingsTab: View {
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
     private let sizePresets = ValentineFontSizePreset.allCases
     private let spacingPresets = ValentineLineSpacingPreset.allCases
-    private let indentPresets = ValentineFirstLineIndentPreset.allCases
     private let columnWidthPresets = ValentineColumnWidthPreset.allCases
+    private let indentPresets = ValentineFirstLineIndentPreset.allCases
     private let backgroundPresets = ValentineBackgroundPreset.allCases
 
     private var isDefaultAppearance: Bool {
         typography.sizePreset == .m
             && typography.lineSpacingPreset == .oneHalf
+            && typography.columnWidthPreset == .sixtyFive
             && typography.firstLineIndentPreset == .none
-            && typography.columnWidthPreset == .sixty
             && typography.backgroundPreset == .system
     }
 
@@ -102,12 +102,12 @@ private struct ValentineAppearanceSettingsTab: View {
         spacingPresets.firstIndex(of: typography.lineSpacingPreset) ?? 2
     }
 
-    private var indentIndex: Int {
-        indentPresets.firstIndex(of: typography.firstLineIndentPreset) ?? 0
-    }
-
     private var columnWidthIndex: Int {
         columnWidthPresets.firstIndex(of: typography.columnWidthPreset) ?? 2
+    }
+
+    private var indentIndex: Int {
+        indentPresets.firstIndex(of: typography.firstLineIndentPreset) ?? 0
     }
 
     private var sizeIndexBinding: Binding<Double> {
@@ -134,18 +134,6 @@ private struct ValentineAppearanceSettingsTab: View {
         )
     }
 
-    private var indentIndexBinding: Binding<Double> {
-        Binding(
-            get: { Double(indentIndex) },
-            set: { newValue in
-                let index = min(max(Int(newValue.rounded()), 0), indentPresets.count - 1)
-                withAnimation(tactileSpring) {
-                    typography.firstLineIndentPreset = indentPresets[index]
-                }
-            }
-        )
-    }
-
     private var columnWidthIndexBinding: Binding<Double> {
         Binding(
             get: { Double(columnWidthIndex) },
@@ -153,6 +141,18 @@ private struct ValentineAppearanceSettingsTab: View {
                 let index = min(max(Int(newValue.rounded()), 0), columnWidthPresets.count - 1)
                 withAnimation(tactileSpring) {
                     typography.columnWidthPreset = columnWidthPresets[index]
+                }
+            }
+        )
+    }
+
+    private var indentIndexBinding: Binding<Double> {
+        Binding(
+            get: { Double(indentIndex) },
+            set: { newValue in
+                let index = min(max(Int(newValue.rounded()), 0), indentPresets.count - 1)
+                withAnimation(tactileSpring) {
+                    typography.firstLineIndentPreset = indentPresets[index]
                 }
             }
         )
@@ -250,22 +250,6 @@ private struct ValentineAppearanceSettingsTab: View {
                 }
 
                 settingBlock(
-                    title: "Alinéa",
-                    value: indentCount == 0 ? "Aucun" : "\(indentCount) car."
-                ) {
-                    tickSlider(
-                        value: indentIndexBinding,
-                        labels: indentPresets.map(\.label),
-                        selectedIndex: indentIndex,
-                        onSelect: { index in
-                            withAnimation(tactileSpring) {
-                                typography.firstLineIndentPreset = indentPresets[index]
-                            }
-                        }
-                    )
-                }
-
-                settingBlock(
                     title: "Largeur de colonne",
                     value: "\(typography.columnWidthCharacters) car."
                 ) {
@@ -276,6 +260,22 @@ private struct ValentineAppearanceSettingsTab: View {
                         onSelect: { index in
                             withAnimation(tactileSpring) {
                                 typography.columnWidthPreset = columnWidthPresets[index]
+                            }
+                        }
+                    )
+                }
+
+                settingBlock(
+                    title: "Alinéa",
+                    value: indentCount == 0 ? "Aucun" : "\(indentCount) car."
+                ) {
+                    tickSlider(
+                        value: indentIndexBinding,
+                        labels: indentPresets.map(\.label),
+                        selectedIndex: indentIndex,
+                        onSelect: { index in
+                            withAnimation(tactileSpring) {
+                                typography.firstLineIndentPreset = indentPresets[index]
                             }
                         }
                     )

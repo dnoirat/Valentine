@@ -34,8 +34,8 @@ enum CodeBlockRenderer {
         guard fullCharRange.length > 0 else { return }
 
         let origin = textView.textContainerOrigin
-        let insetX = textView.textContainerInset.width
-        let blockWidth = max(0, textView.bounds.width - (insetX * 2))
+        let insetX = origin.x
+        let blockWidth = textView.textContainer?.size.width ?? max(0, textView.bounds.width - (insetX * 2))
 
         textView.effectiveAppearance.performAsCurrentDrawingAppearance {
             textStorage.enumerateAttribute(.valentineCodeBlock, in: fullCharRange, options: []) { value, attrRange, _ in

@@ -2,443 +2,6 @@ import SwiftUI
 import AppKit
 import Combine
 
-struct FocusedTextViewKey: FocusedValueKey {
-    typealias Value = NSTextView
-}
-
-extension FocusedValues {
-    var textView: NSTextView? {
-        get { self[FocusedTextViewKey.self] }
-        set { self[FocusedTextViewKey.self] = newValue }
-    }
-}
-
-struct ValentineSelectionFormats: Equatable {
-    var isBold = false
-    var isItalic = false
-    var isHighlight = false
-    var isStrikethrough = false
-    var isInlineCode = false
-    var isLink = false
-
-    static func detect(in text: NSString, range: NSRange) -> ValentineSelectionFormats {
-        guard range.length > 0, range.location >= 0, NSMaxRange(range) <= text.length else {
-            return ValentineSelectionFormats()
-        }
-
-        let selected = text.substring(with: range)
-        let trimmed = selected.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        func hasDelimiter(_ delimiter: String) -> Bool {
-            let dLen = (delimiter as NSString).length
-            if trimmed.hasPrefix(delimiter) && trimmed.hasSuffix(delimiter) && (trimmed as NSString).length > dLen * 2 {
-                return true
-            }
-            let beforeLoc = range.location - dLen
-            let afterLoc = NSMaxRange(range)
-            guard beforeLoc >= 0, afterLoc + dLen <= text.length else { return false }
-            let before = text.substring(with: NSRange(location: beforeLoc, length: dLen))
-            let after = text.substring(with: NSRange(location: afterLoc, length: dLen))
-            return before == delimiter && after == delimiter
-        }
-
-        let isBold = hasDelimiter("**") || hasDelimiter("__")
-        let isHighlight = hasDelimiter("==")
-        let isStrikethrough = hasDelimiter("~~")
-        let isInlineCode = hasDelimiter("`")
-
-        let isItalic: Bool = {
-            if isBold {
-                return hasDelimiter("***") || hasDelimiter("___")
-            }
-            return hasDelimiter("*") || hasDelimiter("_")
-        }()
-
-        let isLink = (trimmed.hasPrefix("[") && trimmed.contains("](") && trimmed.hasSuffix(")"))
-            || (range.location > 0
-                && NSMaxRange(range) + 2 < text.length
-                && text.substring(with: NSRange(location: range.location - 1, length: 1)) == "["
-                && text.substring(with: NSRange(location: NSMaxRange(range), length: 2)) == "](")
-
-        return ValentineSelectionFormats(
-            isBold: isBold,
-            isItalic: isItalic,
-            isHighlight: isHighlight,
-            isStrikethrough: isStrikethrough,
-            isInlineCode: isInlineCode,
-            isLink: isLink
-        )
-    }
-}
-
-final class ValentineSelectionOverlayState: ObservableObject {
-    @Published var isVisible: Bool = false
-    @Published var anchorPoint: CGPoint = .zero
-    @Published var placeBelowSelection: Bool = false
-    @Published var activeFormats = ValentineSelectionFormats()
-    @Published var titlebarHeight: CGFloat = 0
-    @Published var titlebarGlassOpacity: Double = 0
-    weak var textView: NSTextView?
-
-    func hide() {
-        if isVisible {
-            isVisible = false
-        }
-    }
-
-    func apply(_ action: MarkdownFormattingAction) {
-        guard let textView else { return }
-        textView.window?.makeFirstResponder(textView)
-        MarkdownFormatter.apply(action, to: textView)
-    }
-}
-
-final class ValentineTextView: NSTextView {
-    var maxColumnWidth: CGFloat = ValentineTypographySnapshot.default.maxColumnWidth {
-        didSet {
-            if abs(oldValue - maxColumnWidth) > 0.5 {
-                needsLayout = true
-                needsDisplay = true
-            }
-        }
-    }
-
-    var editorBackgroundColor: NSColor = ValentineTypographySnapshot.default.backgroundColor {
-        didSet {
-            needsDisplay = true
-        }
-    }
-
-    var isTypewriterScrollingEnabled: Bool = false {
-        didSet {
-            guard oldValue != isTypewriterScrollingEnabled else { return }
-            updateCenteredColumnInset()
-            if isTypewriterScrollingEnabled {
-                DispatchQueue.main.async { [weak self] in
-                    self?.centerCurrentLineIfNeeded(animated: true)
-                }
-            }
-        }
-    }
-
-    private let minimumHorizontalInset: CGFloat = 32
-    private let defaultVerticalInset: CGFloat = 28
-    private var cachedDefaultSelectedTextAttributes: [NSAttributedString.Key: Any]?
-
-    override func layout() {
-        updateCenteredColumnInset()
-        super.layout()
-        updateNativeInsertionIndicatorVisibility()
-    }
-
-    func updateCenteredColumnInset() {
-        let availableWidth = bounds.width
-        guard availableWidth > 0 else { return }
-
-        let targetInsetX: CGFloat
-        if availableWidth > maxColumnWidth + (minimumHorizontalInset * 2) {
-            targetInsetX = floor((availableWidth - maxColumnWidth) / 2)
-        } else {
-            targetInsetX = minimumHorizontalInset
-        }
-
-        let targetInsetY: CGFloat
-        if isTypewriterScrollingEnabled, let clipView = enclosingScrollView?.contentView {
-            let unobscuredHeight = max(0, clipView.bounds.height - clipView.contentInsets.top - clipView.contentInsets.bottom)
-            let fontLineHeight = (typingAttributes[.font] as? NSFont).map { ceil($0.ascender - $0.descender) } ?? 24
-            targetInsetY = max(defaultVerticalInset, floor((unobscuredHeight - fontLineHeight) / 2))
-        } else {
-            targetInsetY = defaultVerticalInset
-        }
-
-        if abs(textContainerInset.width - targetInsetX) > 0.5 || abs(textContainerInset.height - targetInsetY) > 1.0 {
-            textContainerInset = NSSize(width: targetInsetX, height: targetInsetY)
-            needsDisplay = true
-        }
-    }
-
-    func centerCurrentLineIfNeeded(animated: Bool = false) {
-        guard isTypewriterScrollingEnabled,
-              let scrollView = enclosingScrollView,
-              let layoutManager = layoutManager,
-              textContainer != nil else {
-            return
-        }
-
-        let clipView = scrollView.contentView
-        let visibleHeight = clipView.bounds.height
-        guard visibleHeight > 0 else { return }
-
-        let storageLength = textStorage?.length ?? 0
-        let selectedLocation = selectedRange().location
-        if storageLength > 0 {
-            let targetChar = min(selectedLocation, storageLength - 1)
-            layoutManager.ensureLayout(forCharacterRange: NSRange(location: targetChar, length: 0))
-        }
-
-        let originY = textContainerOrigin.y
-        let lineMidY: CGFloat
-
-        if storageLength == 0 {
-            let extraRect = layoutManager.extraLineFragmentRect
-            lineMidY = (extraRect.height > 0 ? extraRect.midY : 12) + originY
-        } else if selectedLocation >= storageLength {
-            let nsString = (textStorage?.string ?? "") as NSString
-            let endsWithNewline = nsString.length > 0 && (nsString.character(at: nsString.length - 1) == 10 || nsString.character(at: nsString.length - 1) == 13)
-            if endsWithNewline && layoutManager.extraLineFragmentRect.height > 0 {
-                lineMidY = layoutManager.extraLineFragmentRect.midY + originY
-            } else {
-                let lastGlyph = max(0, layoutManager.numberOfGlyphs - 1)
-                let lineRect = layoutManager.lineFragmentRect(forGlyphAt: lastGlyph, effectiveRange: nil, withoutAdditionalLayout: true)
-                lineMidY = lineRect.midY + originY
-            }
-        } else {
-            let glyphIndex = layoutManager.glyphIndexForCharacter(at: selectedLocation)
-            let safeGlyph = min(glyphIndex, max(0, layoutManager.numberOfGlyphs - 1))
-            let lineRect = layoutManager.lineFragmentRect(forGlyphAt: safeGlyph, effectiveRange: nil, withoutAdditionalLayout: true)
-            lineMidY = lineRect.midY + originY
-        }
-
-        let topInset = clipView.contentInsets.top
-        let bottomInset = clipView.contentInsets.bottom
-        let minScrollY = -topInset
-        let maxScrollY = max(minScrollY, bounds.height - visibleHeight + bottomInset)
-        let visualCenterHeight = visibleHeight + topInset - bottomInset
-        let targetY = min(max(lineMidY - (visualCenterHeight / 2), minScrollY), maxScrollY)
-
-        guard abs(clipView.bounds.origin.y - targetY) > 0.5 else { return }
-
-        let targetOrigin = NSPoint(x: clipView.bounds.origin.x, y: round(targetY))
-        if animated {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.14
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                clipView.animator().setBoundsOrigin(targetOrigin)
-            }
-            scrollView.reflectScrolledClipView(clipView)
-        } else {
-            clipView.setBoundsOrigin(targetOrigin)
-            scrollView.reflectScrolledClipView(clipView)
-        }
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        editorBackgroundColor.setFill()
-        dirtyRect.fill()
-
-        CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
-        BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
-        HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
-        TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
-
-        super.draw(dirtyRect)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        if event.clickCount == 1,
-           let targetLocation = TableRenderer.insertionLocation(forClickAt: point, in: self) {
-            window?.makeFirstResponder(self)
-            setSelectedRange(NSRange(location: targetLocation, length: 0))
-            updateNativeInsertionIndicatorVisibility()
-            centerCurrentLineIfNeeded(animated: true)
-            needsDisplay = true
-            return
-        }
-        if event.clickCount == 2,
-           let wordRange = TableRenderer.selectionRange(forDoubleClickAt: point, in: self) {
-            window?.makeFirstResponder(self)
-            setSelectedRange(wordRange)
-            updateNativeInsertionIndicatorVisibility()
-            needsDisplay = true
-            return
-        }
-        super.mouseDown(with: event)
-    }
-
-    override func insertTab(_ sender: Any?) {
-        if TableRenderer.handleNavigation(.nextCell, in: self) {
-            updateNativeInsertionIndicatorVisibility()
-            centerCurrentLineIfNeeded(animated: false)
-            return
-        }
-        super.insertTab(sender)
-    }
-
-    override func insertBacktab(_ sender: Any?) {
-        if TableRenderer.handleNavigation(.previousCell, in: self) {
-            updateNativeInsertionIndicatorVisibility()
-            centerCurrentLineIfNeeded(animated: false)
-            return
-        }
-        super.insertBacktab(sender)
-    }
-
-    override func insertNewline(_ sender: Any?) {
-        if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
-            updateNativeInsertionIndicatorVisibility()
-            centerCurrentLineIfNeeded(animated: false)
-            return
-        }
-        super.insertNewline(sender)
-    }
-
-    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
-        if TableRenderer.isLocationInsideTable(selectedRange().location, in: self) {
-            return
-        }
-        super.drawInsertionPoint(in: rect, color: color, turnedOn: flag)
-    }
-
-    func updateNativeInsertionIndicatorVisibility() {
-        let isInTable = TableRenderer.isLocationInsideTable(selectedRange().location, in: self)
-        for subview in subviews where String(describing: type(of: subview)).contains("InsertionIndicator") {
-            subview.isHidden = isInTable
-        }
-
-        if isInTable {
-            if cachedDefaultSelectedTextAttributes == nil {
-                cachedDefaultSelectedTextAttributes = selectedTextAttributes
-            }
-            if (selectedTextAttributes[.backgroundColor] as? NSColor) != .clear {
-                selectedTextAttributes = [.backgroundColor: NSColor.clear]
-            }
-        } else if let defaults = cachedDefaultSelectedTextAttributes {
-            selectedTextAttributes = defaults
-            cachedDefaultSelectedTextAttributes = nil
-        }
-    }
-
-    override func menu(for event: NSEvent) -> NSMenu? {
-        guard let menu = super.menu(for: event) else { return nil }
-
-        menu.allowsContextMenuPlugIns = false
-
-        let blockedActions: Set<Selector> = [
-            #selector(NSFontManager.orderFrontFontPanel(_:)),
-            #selector(NSFontManager.addFontTrait(_:)),
-            #selector(NSFontManager.modifyFont(_:)),
-            #selector(NSTextView.orderFrontSubstitutionsPanel(_:)),
-            #selector(NSTextView.toggleSmartInsertDelete(_:)),
-            #selector(NSTextView.toggleAutomaticQuoteSubstitution(_:)),
-            #selector(NSTextView.toggleAutomaticDashSubstitution(_:)),
-            #selector(NSTextView.toggleAutomaticLinkDetection(_:)),
-            #selector(NSTextView.toggleAutomaticDataDetection(_:)),
-            #selector(NSTextView.toggleAutomaticTextReplacement(_:)),
-            #selector(NSResponder.uppercaseWord(_:)),
-            #selector(NSResponder.lowercaseWord(_:)),
-            #selector(NSResponder.capitalizeWord(_:)),
-            #selector(NSMenu.submenuAction(_:))
-        ]
-
-        menu.items.removeAll { item in
-            if let action = item.action, blockedActions.contains(action) {
-                return true
-            }
-            if let submenu = item.submenu {
-                return submenu.items.contains { subItem in
-                    guard let subAction = subItem.action else { return false }
-                    return blockedActions.contains(subAction)
-                }
-            }
-            return false
-        }
-
-        var index = 0
-        while index < menu.items.count {
-            let isCurrentSeparator = menu.items[index].isSeparatorItem
-            let isPrevSeparator = index > 0 && menu.items[index - 1].isSeparatorItem
-            if isCurrentSeparator && (index == 0 || isPrevSeparator) {
-                menu.removeItem(at: index)
-            } else {
-                index += 1
-            }
-        }
-        while menu.items.last?.isSeparatorItem == true {
-            menu.removeItem(at: menu.items.count - 1)
-        }
-
-        return menu
-    }
-}
-
-struct ValentineEmptyEditorView: View {
-    @ObservedObject private var typography = ValentineTypographySettings.shared
-
-    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
-
-    var body: some View {
-        let snapshot = typography.snapshot
-
-        ZStack {
-            Color(nsColor: snapshot.backgroundColor)
-                .ignoresSafeArea()
-
-            Text("VALENTINE")
-                .font(Font(snapshot.fontFamily.makeFont(size: 28, weight: .bold)))
-                .tracking(6)
-                .foregroundStyle(olivettiRed)
-                .accessibilityLabel("Valentine")
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(ValentineWindowChromeConfigurator(snapshot: snapshot))
-    }
-}
-
-private struct ValentineWindowChromeConfigurator: NSViewRepresentable {
-    let snapshot: ValentineTypographySnapshot
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        applyWindowAppearance(from: view)
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        applyWindowAppearance(from: nsView)
-    }
-
-    private func applyWindowAppearance(from view: NSView) {
-        DispatchQueue.main.async { [weak view] in
-            guard let window = view?.window else { return }
-            if !window.styleMask.contains(.fullSizeContentView) {
-                window.styleMask.insert(.fullSizeContentView)
-            }
-            if window.appearance?.name != snapshot.appearance?.name {
-                window.appearance = snapshot.appearance
-            }
-            if window.backgroundColor != snapshot.backgroundColor {
-                window.backgroundColor = snapshot.backgroundColor
-            }
-            if !window.titlebarAppearsTransparent {
-                window.titlebarAppearsTransparent = true
-            }
-            if window.titlebarSeparatorStyle != .none {
-                window.titlebarSeparatorStyle = .none
-            }
-            if let rootVC = window.contentViewController {
-                enableFullHeightSidebars(in: rootVC)
-            }
-        }
-    }
-
-    private func enableFullHeightSidebars(in viewController: NSViewController) {
-        if let splitVC = viewController as? NSSplitViewController {
-            for item in splitVC.splitViewItems where !item.allowsFullHeightLayout {
-                item.allowsFullHeightLayout = true
-            }
-        }
-        for child in viewController.children {
-            enableFullHeightSidebars(in: child)
-        }
-    }
-}
-
 struct ValentineEditorView: View {
     @Binding var text: String
     @Binding var isModified: Bool
@@ -447,24 +10,25 @@ struct ValentineEditorView: View {
     @StateObject private var selectionOverlay = ValentineSelectionOverlayState()
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .topLeading) {
-                ValentineEditorRepresentable(
-                    text: $text,
-                    isModified: $isModified,
-                    fileURL: fileURL,
-                    selectionOverlay: selectionOverlay
+        ZStack(alignment: .topLeading) {
+            ValentineEditorRepresentable(
+                text: $text,
+                isModified: $isModified,
+                fileURL: fileURL,
+                selectionOverlay: selectionOverlay
+            )
+
+            if selectionOverlay.titlebarHeight > 0 && selectionOverlay.titlebarGlassOpacity > 0.001 {
+                ValentineTitlebarGlassOverlay(
+                    height: selectionOverlay.titlebarHeight,
+                    opacity: selectionOverlay.titlebarGlassOpacity
                 )
+                .animation(.easeInOut(duration: 0.35), value: selectionOverlay.titlebarGlassOpacity)
+                .zIndex(10)
+            }
 
-                if selectionOverlay.titlebarHeight > 0 {
-                    ValentineTitlebarGlassOverlay(
-                        height: selectionOverlay.titlebarHeight,
-                        opacity: selectionOverlay.titlebarGlassOpacity
-                    )
-                    .zIndex(10)
-                }
-
-                if selectionOverlay.isVisible {
+            if selectionOverlay.isVisible {
+                GeometryReader { geometry in
                     ValentineSelectionFormattingPill(overlay: selectionOverlay)
                         .position(
                             x: clampedPillX(
@@ -477,15 +41,15 @@ struct ValentineEditorView: View {
                                 containerHeight: geometry.size.height
                             )
                         )
-                        .transition(
-                            .scale(scale: 0.92, anchor: selectionOverlay.placeBelowSelection ? .top : .bottom)
-                                .combined(with: .opacity)
-                        )
-                        .zIndex(20)
                 }
+                .allowsHitTesting(true)
+                .transition(
+                    .scale(scale: 0.92, anchor: selectionOverlay.placeBelowSelection ? .top : .bottom)
+                        .combined(with: .opacity)
+                )
+                .animation(.spring(response: 0.22, dampingFraction: 0.86), value: selectionOverlay.isVisible)
+                .zIndex(20)
             }
-            .animation(.easeInOut(duration: 0.45), value: selectionOverlay.titlebarGlassOpacity)
-            .animation(.spring(response: 0.24, dampingFraction: 0.84), value: selectionOverlay.isVisible)
         }
     }
 
@@ -500,126 +64,6 @@ struct ValentineEditorView: View {
         let offset: CGFloat = 24
         let targetY = placeBelow ? (rawY + offset) : (rawY - offset)
         return min(max(targetY, 56), max(56, containerHeight - 28))
-    }
-}
-
-private struct ValentineTitlebarGlassOverlay: View {
-    let height: CGFloat
-    let opacity: Double
-
-    var body: some View {
-        GlassEffectContainer {
-            VStack(spacing: 0) {
-                Rectangle()
-                    .fill(.clear)
-                    .glassEffect(.regular, in: .rect)
-
-                Rectangle()
-                    .fill(Color.primary.opacity(0.08))
-                    .frame(height: 0.5)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .opacity(opacity)
-        .allowsHitTesting(false)
-    }
-}
-
-private struct ValentineSelectionFormattingPill: View {
-    @ObservedObject var overlay: ValentineSelectionOverlayState
-
-    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
-
-    private struct PillItem: Identifiable {
-        let id: String
-        let systemImage: String
-        let help: String
-        let isActive: Bool
-        let action: MarkdownFormattingAction
-    }
-
-    private var items: [PillItem] {
-        let formats = overlay.activeFormats
-        return [
-            PillItem(id: "bold", systemImage: "bold", help: "Gras (⌘B)", isActive: formats.isBold, action: .bold),
-            PillItem(id: "italic", systemImage: "italic", help: "Italique (⌘I)", isActive: formats.isItalic, action: .italic),
-            PillItem(id: "highlight", systemImage: "highlighter", help: "Surlignage (⌘⇧H)", isActive: formats.isHighlight, action: .highlight),
-            PillItem(id: "strike", systemImage: "strikethrough", help: "Biffé (⌘⇧X)", isActive: formats.isStrikethrough, action: .strikethrough),
-            PillItem(id: "code", systemImage: "chevron.left.forwardslash.chevron.right", help: "Code inline (⌘E)", isActive: formats.isInlineCode, action: .inlineCode),
-            PillItem(id: "link", systemImage: "link", help: "Lien (⌘K)", isActive: formats.isLink, action: .link)
-        ]
-    }
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(items) { item in
-                ValentinePillButton(
-                    systemImage: item.systemImage,
-                    help: item.help,
-                    isActive: item.isActive,
-                    accentColor: olivettiRed
-                ) {
-                    overlay.apply(item.action)
-                }
-            }
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background {
-            GlassEffectContainer(spacing: 4) {
-                Capsule()
-                    .fill(.clear)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-            }
-            .allowsHitTesting(false)
-        }
-        .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
-    }
-}
-
-private struct ValentinePillButton: View {
-    let systemImage: String
-    let help: String
-    let isActive: Bool
-    let accentColor: Color
-    let action: () -> Void
-
-    @State private var isHovered = false
-
-    private var iconColor: Color {
-        if isActive || isHovered {
-            return accentColor
-        }
-        return .primary
-    }
-
-    private var badgeOpacity: Double {
-        if isActive {
-            return isHovered ? 0.20 : 0.14
-        }
-        return isHovered ? 0.09 : 0.0
-    }
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 12, weight: isActive ? .semibold : .regular))
-                .foregroundStyle(iconColor)
-                .frame(width: 30, height: 28)
-                .background {
-                    Circle()
-                        .fill(accentColor.opacity(badgeOpacity))
-                }
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.14)) {
-                isHovered = hovering
-            }
-        }
-        .help(help)
     }
 }
 
@@ -739,7 +183,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         textView.delegate = context.coordinator
         if let layoutManager = textView.layoutManager {
-            layoutManager.allowsNonContiguousLayout = true
+            layoutManager.allowsNonContiguousLayout = false
             layoutManager.limitsLayoutForSuspiciousContents = true
         }
         textView.isRichText = false
@@ -759,12 +203,16 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         )
 
         if let container = textView.textContainer {
-            container.widthTracksTextView = true
+            container.widthTracksTextView = false
             container.heightTracksTextView = false
             container.lineBreakMode = .byWordWrapping
+            container.size = NSSize(
+                width: currentTypography.maxColumnWidth,
+                height: CGFloat.greatestFiniteMagnitude
+            )
         }
 
-        textView.textContainerInset = NSSize(width: 48, height: 28)
+        textView.textContainerInset = NSSize(width: 0, height: 28)
         textView.insertionPointColor = olivettiRed
         textView.drawsBackground = false
         textView.backgroundColor = .clear
@@ -881,6 +329,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         private var resignObserver: NSObjectProtocol?
         private var navigationObserver: NSObjectProtocol?
         private var boundsObserver: NSObjectProtocol?
+        private var frameObserver: NSObjectProtocol?
         private var isApplyingTypographicSubstitution = false
 
         init(
@@ -968,13 +417,32 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             if let boundsObserver {
                 NotificationCenter.default.removeObserver(boundsObserver)
             }
+            if let frameObserver {
+                NotificationCenter.default.removeObserver(frameObserver)
+            }
         }
 
         func attach(textView: NSTextView) {
             activeTextView = textView
             selectionOverlay.textView = textView
             observeScrollBoundsIfNeeded(for: textView)
+            observeFrameChangesIfNeeded(for: textView)
             updateTitlebarGlass(for: textView)
+        }
+
+        private func observeFrameChangesIfNeeded(for textView: NSTextView) {
+            guard frameObserver == nil, let scrollView = textView.enclosingScrollView else { return }
+            scrollView.postsFrameChangedNotifications = true
+            frameObserver = NotificationCenter.default.addObserver(
+                forName: NSView.frameDidChangeNotification,
+                object: scrollView,
+                queue: .main
+            ) { [weak self, weak textView] _ in
+                guard let self, let textView else { return }
+                if self.selectionOverlay.isVisible {
+                    self.updateSelectionOverlay(for: textView)
+                }
+            }
         }
 
         private func observeScrollBoundsIfNeeded(for textView: NSTextView) {
@@ -987,8 +455,12 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             ) { [weak self, weak textView] _ in
                 guard let self, let textView else { return }
                 self.updateTitlebarGlass(for: textView)
-                self.updateSelectionOverlay(for: textView)
-                self.highlightVisibleRange(in: textView)
+                if self.selectionOverlay.isVisible {
+                    self.updateSelectionOverlay(for: textView)
+                }
+                if !textView.inLiveResize {
+                    self.highlightVisibleRange(in: textView)
+                }
             }
         }
 
@@ -1294,18 +766,15 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             setModified(true)
 
             let selection = textView.selectedRange()
-            if let storage = textView.textStorage {
-                let edited = storage.editedRange.location != NSNotFound ? storage.editedRange : selection
-                highlighter.highlight(
-                    storage,
-                    selectedRange: selection,
-                    editedRange: edited,
-                    editorColumnWidth: currentColumnWidth(for: textView)
-                )
-            }
+            highlightPreservingScroll(in: textView, selection: selection)
+
             if let valentineTextView = textView as? ValentineTextView {
                 valentineTextView.updateNativeInsertionIndicatorVisibility()
-                valentineTextView.centerCurrentLineIfNeeded(animated: false)
+                if valentineTextView.isTypewriterScrollingEnabled {
+                    valentineTextView.centerCurrentLineIfNeeded(animated: false)
+                } else {
+                    valentineTextView.scrollRangeToVisible(selection)
+                }
             }
             updateTitlebarGlass(for: textView)
             updateSelectionOverlay(for: textView)
@@ -1328,16 +797,10 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard !isUpdatingFromSwiftUI,
-                  let textView = notification.object as? NSTextView,
-                  let storage = textView.textStorage else { return }
+                  let textView = notification.object as? NSTextView else { return }
 
             let selection = textView.selectedRange()
-            highlighter.highlight(
-                storage,
-                selectedRange: selection,
-                editedRange: selection,
-                editorColumnWidth: currentColumnWidth(for: textView)
-            )
+            highlightPreservingScroll(in: textView, selection: selection)
 
             if let valentineTextView = textView as? ValentineTextView {
                 valentineTextView.updateNativeInsertionIndicatorVisibility()
@@ -1348,6 +811,35 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textView.needsDisplay = true
 
             postSelectionChangeThrottled(location: selection.location)
+        }
+
+        private func highlightPreservingScroll(in textView: NSTextView, selection: NSRange) {
+            guard let storage = textView.textStorage else { return }
+            let scrollView = textView.enclosingScrollView
+            let clipView = scrollView?.contentView
+            let savedOrigin = clipView?.bounds.origin
+
+            let edited = storage.editedRange.location != NSNotFound ? storage.editedRange : selection
+            highlighter.highlight(
+                storage,
+                selectedRange: selection,
+                editedRange: edited,
+                editorColumnWidth: currentColumnWidth(for: textView)
+            )
+
+            if let layoutManager = textView.layoutManager, let textContainer = textView.textContainer {
+                let origin = textView.textContainerOrigin
+                let containerVisibleRect = textView.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)
+                layoutManager.ensureLayout(forBoundingRect: containerVisibleRect, in: textContainer)
+            }
+
+            if let scrollView, let clipView, let savedOrigin,
+               abs(clipView.bounds.origin.y - savedOrigin.y) > 0.5 {
+                let maxScrollY = max(-clipView.contentInsets.top, textView.bounds.height - clipView.bounds.height + clipView.contentInsets.bottom)
+                let clampedY = min(max(savedOrigin.y, -clipView.contentInsets.top), maxScrollY)
+                clipView.setBoundsOrigin(NSPoint(x: savedOrigin.x, y: clampedY))
+                scrollView.reflectScrolledClipView(clipView)
+            }
         }
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {

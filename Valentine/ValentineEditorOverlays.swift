@@ -1,0 +1,286 @@
+import SwiftUI
+import AppKit
+import Combine
+
+struct FocusedTextViewKey: FocusedValueKey {
+    typealias Value = NSTextView
+}
+
+extension FocusedValues {
+    var textView: NSTextView? {
+        get { self[FocusedTextViewKey.self] }
+        set { self[FocusedTextViewKey.self] = newValue }
+    }
+}
+
+struct ValentineSelectionFormats: Equatable {
+    var isBold = false
+    var isItalic = false
+    var isHighlight = false
+    var isStrikethrough = false
+    var isInlineCode = false
+    var isLink = false
+
+    static func detect(in text: NSString, range: NSRange) -> ValentineSelectionFormats {
+        guard range.length > 0, range.location >= 0, NSMaxRange(range) <= text.length else {
+            return ValentineSelectionFormats()
+        }
+
+        let selected = text.substring(with: range)
+        let trimmed = selected.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        func hasDelimiter(_ delimiter: String) -> Bool {
+            let dLen = (delimiter as NSString).length
+            if trimmed.hasPrefix(delimiter) && trimmed.hasSuffix(delimiter) && (trimmed as NSString).length > dLen * 2 {
+                return true
+            }
+            let beforeLoc = range.location - dLen
+            let afterLoc = NSMaxRange(range)
+            guard beforeLoc >= 0, afterLoc + dLen <= text.length else { return false }
+            let before = text.substring(with: NSRange(location: beforeLoc, length: dLen))
+            let after = text.substring(with: NSRange(location: afterLoc, length: dLen))
+            return before == delimiter && after == delimiter
+        }
+
+        let isBold = hasDelimiter("**") || hasDelimiter("__")
+        let isHighlight = hasDelimiter("==")
+        let isStrikethrough = hasDelimiter("~~")
+        let isInlineCode = hasDelimiter("`")
+
+        let isItalic: Bool = {
+            if isBold {
+                return hasDelimiter("***") || hasDelimiter("___")
+            }
+            return hasDelimiter("*") || hasDelimiter("_")
+        }()
+
+        let isLink = (trimmed.hasPrefix("[") && trimmed.contains("](") && trimmed.hasSuffix(")"))
+            || (range.location > 0
+                && NSMaxRange(range) + 2 < text.length
+                && text.substring(with: NSRange(location: range.location - 1, length: 1)) == "["
+                && text.substring(with: NSRange(location: NSMaxRange(range), length: 2)) == "](")
+
+        return ValentineSelectionFormats(
+            isBold: isBold,
+            isItalic: isItalic,
+            isHighlight: isHighlight,
+            isStrikethrough: isStrikethrough,
+            isInlineCode: isInlineCode,
+            isLink: isLink
+        )
+    }
+}
+
+final class ValentineSelectionOverlayState: ObservableObject {
+    @Published var isVisible: Bool = false
+    @Published var anchorPoint: CGPoint = .zero
+    @Published var placeBelowSelection: Bool = false
+    @Published var activeFormats = ValentineSelectionFormats()
+    @Published var titlebarHeight: CGFloat = 0
+    @Published var titlebarGlassOpacity: Double = 0
+    weak var textView: NSTextView?
+
+    func hide() {
+        if isVisible {
+            isVisible = false
+        }
+    }
+
+    func apply(_ action: MarkdownFormattingAction) {
+        guard let textView else { return }
+        textView.window?.makeFirstResponder(textView)
+        MarkdownFormatter.apply(action, to: textView)
+    }
+}
+
+struct ValentineEmptyEditorView: View {
+    @ObservedObject private var typography = ValentineTypographySettings.shared
+
+    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
+
+    var body: some View {
+        let snapshot = typography.snapshot
+
+        ZStack {
+            Color(nsColor: snapshot.backgroundColor)
+                .ignoresSafeArea()
+
+            Text("VALENTINE")
+                .font(Font(snapshot.fontFamily.makeFont(size: 28, weight: .bold)))
+                .tracking(6)
+                .foregroundStyle(olivettiRed)
+                .accessibilityLabel("Valentine")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(ValentineWindowChromeConfigurator(snapshot: snapshot))
+    }
+}
+
+struct ValentineWindowChromeConfigurator: NSViewRepresentable {
+    let snapshot: ValentineTypographySnapshot
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        applyWindowAppearance(from: view)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        applyWindowAppearance(from: nsView)
+    }
+
+    private func applyWindowAppearance(from view: NSView) {
+        DispatchQueue.main.async { [weak view] in
+            guard let window = view?.window else { return }
+            if !window.styleMask.contains(.fullSizeContentView) {
+                window.styleMask.insert(.fullSizeContentView)
+            }
+            if window.appearance?.name != snapshot.appearance?.name {
+                window.appearance = snapshot.appearance
+            }
+            if window.backgroundColor != snapshot.backgroundColor {
+                window.backgroundColor = snapshot.backgroundColor
+            }
+            if !window.titlebarAppearsTransparent {
+                window.titlebarAppearsTransparent = true
+            }
+            if window.titlebarSeparatorStyle != .none {
+                window.titlebarSeparatorStyle = .none
+            }
+            if let rootVC = window.contentViewController {
+                enableFullHeightSidebars(in: rootVC)
+            }
+        }
+    }
+
+    private func enableFullHeightSidebars(in viewController: NSViewController) {
+        if let splitVC = viewController as? NSSplitViewController {
+            for item in splitVC.splitViewItems where !item.allowsFullHeightLayout {
+                item.allowsFullHeightLayout = true
+            }
+        }
+        for child in viewController.children {
+            enableFullHeightSidebars(in: child)
+        }
+    }
+}
+
+struct ValentineTitlebarGlassOverlay: View {
+    let height: CGFloat
+    let opacity: Double
+
+    var body: some View {
+        GlassEffectContainer {
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(.clear)
+                    .glassEffect(.regular, in: .rect)
+
+                Rectangle()
+                    .fill(Color.primary.opacity(0.08))
+                    .frame(height: 0.5)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .opacity(opacity)
+        .allowsHitTesting(false)
+    }
+}
+
+struct ValentineSelectionFormattingPill: View {
+    @ObservedObject var overlay: ValentineSelectionOverlayState
+
+    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
+
+    private struct PillItem: Identifiable {
+        let id: String
+        let systemImage: String
+        let help: String
+        let isActive: Bool
+        let action: MarkdownFormattingAction
+    }
+
+    private var items: [PillItem] {
+        let formats = overlay.activeFormats
+        return [
+            PillItem(id: "bold", systemImage: "bold", help: "Gras (⌘B)", isActive: formats.isBold, action: .bold),
+            PillItem(id: "italic", systemImage: "italic", help: "Italique (⌘I)", isActive: formats.isItalic, action: .italic),
+            PillItem(id: "highlight", systemImage: "highlighter", help: "Surlignage (⌘⇧H)", isActive: formats.isHighlight, action: .highlight),
+            PillItem(id: "strike", systemImage: "strikethrough", help: "Biffé (⌘⇧X)", isActive: formats.isStrikethrough, action: .strikethrough),
+            PillItem(id: "code", systemImage: "chevron.left.forwardslash.chevron.right", help: "Code inline (⌘E)", isActive: formats.isInlineCode, action: .inlineCode),
+            PillItem(id: "link", systemImage: "link", help: "Lien (⌘K)", isActive: formats.isLink, action: .link)
+        ]
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(items) { item in
+                ValentinePillButton(
+                    systemImage: item.systemImage,
+                    help: item.help,
+                    isActive: item.isActive,
+                    accentColor: olivettiRed
+                ) {
+                    overlay.apply(item.action)
+                }
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background {
+            GlassEffectContainer(spacing: 4) {
+                Capsule()
+                    .fill(.clear)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+            }
+            .allowsHitTesting(false)
+        }
+        .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
+    }
+}
+
+private struct ValentinePillButton: View {
+    let systemImage: String
+    let help: String
+    let isActive: Bool
+    let accentColor: Color
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    private var iconColor: Color {
+        if isActive || isHovered {
+            return accentColor
+        }
+        return .primary
+    }
+
+    private var badgeOpacity: Double {
+        if isActive {
+            return isHovered ? 0.20 : 0.14
+        }
+        return isHovered ? 0.09 : 0.0
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: isActive ? .semibold : .regular))
+                .foregroundStyle(iconColor)
+                .frame(width: 30, height: 28)
+                .background {
+                    Circle()
+                        .fill(accentColor.opacity(badgeOpacity))
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(.easeOut(duration: 0.14)) {
+                isHovered = hovering
+            }
+        }
+        .help(help)
+    }
+}
