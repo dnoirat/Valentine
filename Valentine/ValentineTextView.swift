@@ -1,10 +1,16 @@
 import AppKit
+import Quartz
+import UniformTypeIdentifiers
 
-final class ValentineTextView: NSTextView {
+final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+    var activeDocumentURL: URL?
+    var onRequestImageLayoutRefresh: ((NSRange) -> Void)?
+
     var maxColumnWidth: CGFloat = ValentineTypographySnapshot.default.maxColumnWidth {
         didSet {
             if abs(oldValue - maxColumnWidth) > 0.5 {
                 updateCenteredColumnInset()
+                updateImageResizeHandles()
                 needsDisplay = true
             }
         }
@@ -32,15 +38,97 @@ final class ValentineTextView: NSTextView {
     private let defaultVerticalInset: CGFloat = 28
     private var columnOriginX: CGFloat = 48
     private var cachedDefaultSelectedTextAttributes: [NSAttributedString.Key: Any]?
+    private var quickLookImageURL: URL?
+
+    // Gestion des poignées Liquid Glass de redimensionnement d'image
+    private var imageResizeHandles: [String: ValentineImageResizeHandleView] = [:]
+    private var hoveredImagePath: String?
+    private var hoverTrackingArea: NSTrackingArea?
+    private var activeResizeSession: ActiveImageResizeSession?
+
+    private struct ActiveImageResizeSession {
+        let rendered: ValentineRenderedImage
+        let startWindowPoint: NSPoint
+        let startSize: CGSize
+        let aspectRatio: CGFloat
+        let maxAllowedWidth: CGFloat
+        var currentSize: CGSize
+    }
+
+    override init(frame frameRect: NSRect, textContainer container: NSTextContainer?) {
+        super.init(frame: frameRect, textContainer: container)
+        configureImageDragAndDrop()
+    }
+
+    required init?(coder: NSCoder) {
+            super.init(coder: coder)
+            configureImageDragAndDrop()
+        }
+
+    private func configureImageDragAndDrop() {
+        registerForDraggedTypes([
+            .fileURL,
+            .png,
+            .tiff
+        ])
+    }
 
     override var textContainerOrigin: NSPoint {
         NSPoint(x: columnOriginX, y: textContainerInset.height)
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        for handleView in imageResizeHandles.values where !handleView.isHidden {
+            addCursorRect(handleView.frame, cursor: ValentineImageResizeHandleView.diagonalResizeCursor)
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverTrackingArea {
+            removeTrackingArea(hoverTrackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        hoverTrackingArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let hit = ImageRenderer.renderedImage(at: point, in: self)
+        let newHoveredPath = hit?.rawPath
+        if newHoveredPath != hoveredImagePath {
+            hoveredImagePath = newHoveredPath
+            updateImageResizeHandles()
+        }
+
+        if imageResizeHandles.values.contains(where: { !$0.isHidden && $0.frame.contains(point) }) {
+            ValentineImageResizeHandleView.diagonalResizeCursor.set()
+            return
+        }
+
+        super.mouseMoved(with: event)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if hoveredImagePath != nil && activeResizeSession == nil {
+            hoveredImagePath = nil
+            updateImageResizeHandles()
+        }
+        super.mouseExited(with: event)
     }
 
     override func layout() {
         updateCenteredColumnInset()
         super.layout()
         updateNativeInsertionIndicatorVisibility()
+        updateImageResizeHandles()
     }
 
     func updateCenteredColumnInset() {
@@ -67,12 +155,10 @@ final class ValentineTextView: NSTextView {
             targetInsetY = defaultVerticalInset
         }
 
-        // Ne modifie le NSTextContainer que si la largeur utile de la colonne change réellement
         if let container = textContainer, abs(container.size.width - targetColumnWidth) > 0.5 {
             container.size = NSSize(width: targetColumnWidth, height: CGFloat.greatestFiniteMagnitude)
         }
 
-        // Simple translation horizontale sans invalider le NSLayoutManager
         if abs(columnOriginX - targetOriginX) > 0.5 {
             columnOriginX = targetOriginX
             needsDisplay = true
@@ -81,6 +167,157 @@ final class ValentineTextView: NSTextView {
         if abs(textContainerInset.height - targetInsetY) > 1.0 {
             textContainerInset = NSSize(width: 0, height: targetInsetY)
         }
+    }
+
+    // MARK: - Poignées Liquid Glass de redimensionnement
+
+    func updateImageResizeHandles() {
+        let layouts = ImageRenderer.visibleImageLayouts(in: self)
+        let selection = selectedRange()
+        var activeKeys = Set<String>()
+        var cursorRectsNeedUpdate = false
+        let halfHandle = ImageRenderer.handleSize / 2
+
+        for layout in layouts {
+            let key = layout.rendered.rawPath
+            activeKeys.insert(key)
+
+            let handleView: ValentineImageResizeHandleView
+            if let existing = imageResizeHandles[key] {
+                handleView = existing
+            } else {
+                let created = ValentineImageResizeHandleView()
+                addSubview(created)
+                imageResizeHandles[key] = created
+                handleView = created
+                cursorRectsNeedUpdate = true
+            }
+
+            handleView.renderedImage = layout.rendered
+            handleView.onDragBegan = { [weak self] rendered, windowPoint in
+                self?.beginImageResize(for: rendered, at: windowPoint)
+            }
+            handleView.onDragChanged = { [weak self] windowPoint in
+                self?.updateImageResize(at: windowPoint)
+            }
+            handleView.onDragEnded = { [weak self] in
+                self?.endImageResize()
+            }
+            handleView.onDoubleClickReset = { [weak self] rendered in
+                self?.resetImageSize(for: rendered)
+            }
+
+            let effectiveHandleRect: NSRect
+            if let session = activeResizeSession, session.rendered.rawPath == key {
+                let cornerX = layout.imageRect.minX + session.currentSize.width
+                let cornerY = layout.imageRect.minY + session.currentSize.height
+                effectiveHandleRect = NSRect(
+                    x: cornerX - halfHandle,
+                    y: cornerY - halfHandle,
+                    width: ImageRenderer.handleSize,
+                    height: ImageRenderer.handleSize
+                )
+            } else {
+                effectiveHandleRect = layout.handleRect
+            }
+
+            if handleView.frame != effectiveHandleRect {
+                handleView.frame = effectiveHandleRect
+                cursorRectsNeedUpdate = true
+            }
+
+            let isSelected = selection.length > 0 && NSIntersectionRange(selection, layout.rendered.lineRange).length > 0
+            let isHovered = hoveredImagePath == key || handleView.isPointerInside
+            let isResizing = activeResizeSession?.rendered.rawPath == key
+            let shouldShow = isSelected || isHovered || isResizing
+
+            let wasHidden = handleView.isHidden
+            handleView.setHandleVisible(shouldShow, animated: !isResizing)
+            if wasHidden != handleView.isHidden {
+                cursorRectsNeedUpdate = true
+            }
+        }
+
+        for (key, handleView) in imageResizeHandles where !activeKeys.contains(key) {
+            handleView.removeFromSuperview()
+            imageResizeHandles.removeValue(forKey: key)
+            cursorRectsNeedUpdate = true
+        }
+
+        if cursorRectsNeedUpdate {
+            window?.invalidateCursorRects(for: self)
+        }
+    }
+
+    private func beginImageResize(for rendered: ValentineRenderedImage, at windowPoint: NSPoint) {
+        window?.makeFirstResponder(self)
+        setSelectedRange(rendered.lineRange)
+
+        let columnWidth = textContainer?.size.width ?? maxColumnWidth
+        let maxAllowedWidth = max(ImageRenderer.minDisplayWidth, columnWidth)
+        let ratio = rendered.naturalPixelSize.width > 0
+            ? (rendered.naturalPixelSize.height / rendered.naturalPixelSize.width)
+            : (rendered.imageSize.height / max(1, rendered.imageSize.width))
+
+        activeResizeSession = ActiveImageResizeSession(
+            rendered: rendered,
+            startWindowPoint: windowPoint,
+            startSize: rendered.imageSize,
+            aspectRatio: ratio,
+            maxAllowedWidth: maxAllowedWidth,
+            currentSize: rendered.imageSize
+        )
+        updateImageResizeHandles()
+        needsDisplay = true
+    }
+
+    private func updateImageResize(at windowPoint: NSPoint) {
+        guard var session = activeResizeSession else { return }
+
+        let deltaX = windowPoint.x - session.startWindowPoint.x
+        let deltaY = session.startWindowPoint.y - windowPoint.y
+        let projectedDelta = max(deltaX, deltaY / max(0.25, session.aspectRatio))
+
+        let rawTargetWidth = session.startSize.width + projectedDelta
+        let clampedWidth = floor(min(max(rawTargetWidth, ImageRenderer.minDisplayWidth), session.maxAllowedWidth))
+        let clampedHeight = max(24, floor(clampedWidth * session.aspectRatio))
+
+        let newSize = CGSize(width: clampedWidth, height: clampedHeight)
+        guard newSize != session.currentSize else { return }
+
+        session.currentSize = newSize
+        activeResizeSession = session
+
+        ValentineImageStore.shared.setCustomDisplayWidth(clampedWidth, for: session.rendered.rawPath)
+        onRequestImageLayoutRefresh?(session.rendered.lineRange)
+        layoutSubtreeIfNeeded()
+        updateImageResizeHandles()
+        needsDisplay = true
+    }
+
+    private func endImageResize() {
+        guard let session = activeResizeSession else { return }
+        activeResizeSession = nil
+
+        ValentineImageStore.shared.setCustomDisplayWidth(
+            session.currentSize.width,
+            for: session.rendered.rawPath
+        )
+
+        onRequestImageLayoutRefresh?(session.rendered.lineRange)
+        layoutSubtreeIfNeeded()
+        updateImageResizeHandles()
+        window?.invalidateCursorRects(for: self)
+        needsDisplay = true
+    }
+
+    private func resetImageSize(for rendered: ValentineRenderedImage) {
+        ValentineImageStore.shared.setCustomDisplayWidth(nil, for: rendered.rawPath)
+        onRequestImageLayoutRefresh?(rendered.lineRange)
+        layoutSubtreeIfNeeded()
+        updateImageResizeHandles()
+        window?.invalidateCursorRects(for: self)
+        needsDisplay = true
     }
 
     func centerCurrentLineIfNeeded(animated: Bool = false) {
@@ -148,6 +385,158 @@ final class ValentineTextView: NSTextView {
         }
     }
 
+    // MARK: - Collage et glisser-déposer d'images (JPG / PNG)
+
+    override func paste(_ sender: Any?) {
+        if handleImagesFromPasteboard(NSPasteboard.general, at: selectedRange()) {
+            return
+        }
+        super.paste(sender)
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if canReadImageFromPasteboard(sender.draggingPasteboard) {
+            return .copy
+        }
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if canReadImageFromPasteboard(sender.draggingPasteboard) {
+            let point = convert(sender.draggingLocation, from: nil)
+            let dropCharIndex = characterIndexForInsertion(at: point)
+            setSelectedRange(NSRange(location: dropCharIndex, length: 0))
+            return .copy
+        }
+        return super.draggingUpdated(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let point = convert(sender.draggingLocation, from: nil)
+        let dropCharIndex = characterIndexForInsertion(at: point)
+        let targetRange = NSRange(location: dropCharIndex, length: 0)
+
+        if handleImagesFromPasteboard(sender.draggingPasteboard, at: targetRange) {
+            window?.makeFirstResponder(self)
+            return true
+        }
+        return super.performDragOperation(sender)
+    }
+
+    func presentImagePickerPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Insérer une image"
+        panel.prompt = "Insérer"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.png, .jpeg]
+
+        let handleSelection: ([URL]) -> Void = { [weak self] urls in
+            guard let self, !urls.isEmpty else { return }
+            self.window?.makeFirstResponder(self)
+            self.importAndInsertImageFiles(urls, at: self.selectedRange())
+        }
+
+        if let window {
+            panel.beginSheetModal(for: window) { response in
+                if response == .OK {
+                    handleSelection(panel.urls)
+                }
+            }
+        } else if panel.runModal() == .OK {
+            handleSelection(panel.urls)
+        }
+    }
+
+    private func canReadImageFromPasteboard(_ pasteboard: NSPasteboard) -> Bool {
+        if let urls = supportedImageURLs(from: pasteboard), !urls.isEmpty {
+            return true
+        }
+        return pasteboard.canReadObject(forClasses: [NSImage.self], options: nil)
+    }
+
+    private func supportedImageURLs(from pasteboard: NSPasteboard) -> [URL]? {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [
+            .urlReadingFileURLsOnly: true
+        ]
+        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] else {
+            return nil
+        }
+        let supported = urls.filter { ValentineImageStore.isSupportedImageURL($0) }
+        return supported.isEmpty ? nil : supported
+    }
+
+    private func handleImagesFromPasteboard(_ pasteboard: NSPasteboard, at range: NSRange) -> Bool {
+        if let fileURLs = supportedImageURLs(from: pasteboard) {
+            importAndInsertImageFiles(fileURLs, at: range)
+            return true
+        }
+
+        guard let images = pasteboard.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage],
+              let firstImage = images.first else {
+            return false
+        }
+
+        let preferredExt: String = {
+            if let types = pasteboard.types,
+               types.contains(NSPasteboard.PasteboardType("public.jpeg")),
+               !types.contains(.png) {
+                return "jpg"
+            }
+            return "png"
+        }()
+
+        guard let saved = try? ValentineImageStore.shared.saveImage(
+            firstImage,
+            preferredExtension: preferredExt,
+            for: activeDocumentURL
+        ) else {
+            return false
+        }
+
+        insertMarkdownImageLinks([saved.relativeMarkdownPath], at: range)
+        ValentineWorkspaceManager.shared.refresh()
+        return true
+    }
+
+    private func importAndInsertImageFiles(_ urls: [URL], at range: NSRange) {
+        var markdownPaths: [String] = []
+        for url in urls where ValentineImageStore.isSupportedImageURL(url) {
+            if let saved = try? ValentineImageStore.shared.importImageFile(from: url, for: activeDocumentURL) {
+                markdownPaths.append(saved.relativeMarkdownPath)
+            }
+        }
+        guard !markdownPaths.isEmpty else { return }
+        insertMarkdownImageLinks(markdownPaths, at: range)
+        ValentineWorkspaceManager.shared.refresh()
+    }
+
+    private func insertMarkdownImageLinks(_ relativePaths: [String], at range: NSRange) {
+        guard let storage = textStorage else { return }
+        let nsText = storage.string as NSString
+        let safeLoc = min(max(0, range.location), nsText.length)
+        let safeLength = min(range.length, nsText.length - safeLoc)
+        let targetRange = NSRange(location: safeLoc, length: safeLength)
+
+        let needsLeadingNewline = safeLoc > 0 && nsText.character(at: safeLoc - 1) != 10
+        let afterLoc = safeLoc + safeLength
+        let needsTrailingNewline = afterLoc < nsText.length && nsText.character(at: afterLoc) != 10
+
+        let prefix = needsLeadingNewline ? "\n" : ""
+        let suffix = needsTrailingNewline ? "\n" : ""
+        let linksBlock = relativePaths.map { "![](\($0))" }.joined(separator: "\n")
+        let insertion = "\(prefix)\(linksBlock)\(suffix)"
+
+        if shouldChangeText(in: targetRange, replacementString: insertion) {
+            storage.replaceCharacters(in: targetRange, with: insertion)
+            didChangeText()
+            let caretLocation = targetRange.location + (insertion as NSString).length
+            setSelectedRange(NSRange(location: caretLocation, length: 0))
+            scrollRangeToVisible(NSRange(location: caretLocation, length: 0))
+        }
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
@@ -162,11 +551,29 @@ final class ValentineTextView: NSTextView {
         HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
         TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
 
+        let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
+            (rawPath: $0.rendered.rawPath, size: $0.currentSize)
+        }
+        ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
+
         super.draw(dirtyRect)
     }
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+
+        if let hitImage = ImageRenderer.renderedImage(at: point, in: self) {
+            window?.makeFirstResponder(self)
+            setSelectedRange(hitImage.lineRange)
+            updateNativeInsertionIndicatorVisibility()
+            updateImageResizeHandles()
+            needsDisplay = true
+            if event.clickCount == 2 {
+                openQuickLook(for: hitImage.resolvedURL)
+            }
+            return
+        }
+
         if event.clickCount == 1,
            let targetLocation = TableRenderer.insertionLocation(forClickAt: point, in: self) {
             window?.makeFirstResponder(self)
@@ -185,6 +592,17 @@ final class ValentineTextView: NSTextView {
             return
         }
         super.mouseDown(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 49,
+           selectedRange().length > 0,
+           let selectedImage = ImageRenderer.selectedRenderedImage(in: self),
+           selectedRange() == selectedImage.lineRange {
+            openQuickLook(for: selectedImage.resolvedURL)
+            return
+        }
+        super.keyDown(with: event)
     }
 
     override func insertTab(_ sender: Any?) {
@@ -240,7 +658,110 @@ final class ValentineTextView: NSTextView {
         }
     }
 
+    // MARK: - Quick Look & actions contextuelles d'image
+
+    private func openQuickLook(for url: URL) {
+        quickLookImageURL = url
+        guard let panel = QLPreviewPanel.shared() else { return }
+        if panel.isVisible {
+            panel.reloadData()
+        } else {
+            panel.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        true
+    }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = self
+        panel.delegate = self
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = nil
+        panel.delegate = nil
+    }
+
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
+        quickLookImageURL != nil ? 1 : 0
+    }
+
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        quickLookImageURL as NSURL?
+    }
+
+    private func promptEditCaption(for rendered: ValentineRenderedImage) {
+        let alert = NSAlert()
+        alert.messageText = "Légende de l'image"
+        alert.informativeText = "Ce texte s'affiche sous l'image et sert d'attribut alt en Markdown."
+        alert.addButton(withTitle: "Enregistrer")
+        alert.addButton(withTitle: "Annuler")
+
+        let textField = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        textField.stringValue = rendered.altText
+        textField.placeholderString = "Description ou légende…"
+        alert.accessoryView = textField
+
+        let applyCaption: () -> Void = { [weak self] in
+            guard let self, let storage = self.textStorage else { return }
+            let cleanCaption = textField.stringValue
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "]", with: "")
+                .replacingOccurrences(of: "\n", with: " ")
+
+            let replacement = "![\(cleanCaption)](\(rendered.rawPath))"
+            if self.shouldChangeText(in: rendered.lineRange, replacementString: replacement) {
+                storage.replaceCharacters(in: rendered.lineRange, with: replacement)
+                self.didChangeText()
+            }
+        }
+
+        if let window {
+            alert.beginSheetModal(for: window) { response in
+                if response == .alertFirstButtonReturn {
+                    applyCaption()
+                }
+            }
+        } else if alert.runModal() == .alertFirstButtonReturn {
+            applyCaption()
+        }
+    }
+
+    @objc private func revealContextImageInFinder(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    @objc private func copyContextImage(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL,
+              let image = NSImage(contentsOf: url) else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.writeObjects([image])
+    }
+
+    @objc private func editContextImageCaption(_ sender: NSMenuItem) {
+        guard let selected = ImageRenderer.selectedRenderedImage(in: self) else { return }
+        promptEditCaption(for: selected)
+    }
+
+    @objc private func resetContextImageSize(_ sender: NSMenuItem) {
+        guard let selected = ImageRenderer.selectedRenderedImage(in: self) else { return }
+        resetImageSize(for: selected)
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
+        let point = convert(event.locationInWindow, from: nil)
+        let clickedImage = ImageRenderer.renderedImage(at: point, in: self)
+        if let clickedImage {
+            window?.makeFirstResponder(self)
+            setSelectedRange(clickedImage.lineRange)
+            updateImageResizeHandles()
+            needsDisplay = true
+        }
+
         guard let menu = super.menu(for: event) else { return nil }
 
         menu.allowsContextMenuPlugIns = false
@@ -275,6 +796,45 @@ final class ValentineTextView: NSTextView {
             return false
         }
 
+        if let clickedImage {
+            let captionItem = NSMenuItem(
+                title: "Modifier la légende…",
+                action: #selector(editContextImageCaption(_:)),
+                keyEquivalent: ""
+            )
+            captionItem.target = self
+
+            let resetSizeItem = NSMenuItem(
+                title: "Taille par défaut",
+                action: #selector(resetContextImageSize(_:)),
+                keyEquivalent: ""
+            )
+            resetSizeItem.target = self
+            resetSizeItem.isEnabled = ValentineImageStore.shared.customDisplayWidth(for: clickedImage.rawPath) != nil
+
+            let copyImageItem = NSMenuItem(
+                title: "Copier l'image",
+                action: #selector(copyContextImage(_:)),
+                keyEquivalent: ""
+            )
+            copyImageItem.target = self
+            copyImageItem.representedObject = clickedImage.resolvedURL
+
+            let revealItem = NSMenuItem(
+                title: "Révéler dans le Finder",
+                action: #selector(revealContextImageInFinder(_:)),
+                keyEquivalent: ""
+            )
+            revealItem.target = self
+            revealItem.representedObject = clickedImage.resolvedURL
+
+            menu.insertItem(NSMenuItem.separator(), at: 0)
+            menu.insertItem(revealItem, at: 0)
+            menu.insertItem(copyImageItem, at: 0)
+            menu.insertItem(resetSizeItem, at: 0)
+            menu.insertItem(captionItem, at: 0)
+        }
+
         var index = 0
         while index < menu.items.count {
             let isCurrentSeparator = menu.items[index].isSeparatorItem
@@ -290,5 +850,186 @@ final class ValentineTextView: NSTextView {
         }
 
         return menu
+    }
+}
+
+// MARK: - Bouton poignée Liquid Glass
+
+private final class ValentineImageResizeHandleView: NSView {
+    var renderedImage: ValentineRenderedImage?
+    var onDragBegan: ((ValentineRenderedImage, NSPoint) -> Void)?
+    var onDragChanged: ((NSPoint) -> Void)?
+    var onDragEnded: (() -> Void)?
+    var onDoubleClickReset: ((ValentineRenderedImage) -> Void)?
+
+    private(set) var isPointerInside = false
+    private var trackingArea: NSTrackingArea?
+    private let iconView = NSImageView()
+    private let olivettiRed = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
+
+    /// Curseur diagonal standard de redimensionnement en coin (↖↘) de macOS.
+    static let diagonalResizeCursor: NSCursor = {
+        let selectors = [
+            "_windowResizeNorthWestSouthEastCursor",
+            "_windowResizeTopLeftBottomRightCursor"
+        ]
+        for name in selectors {
+            let selector = NSSelectorFromString(name)
+            if NSCursor.responds(to: selector),
+               let unmanaged = NSCursor.perform(selector),
+               let cursor = unmanaged.takeUnretainedValue() as? NSCursor {
+                return cursor
+            }
+        }
+        return NSCursor.crosshair
+    }()
+
+    convenience init() {
+        self.init(frame: .zero)
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setupView()
+    }
+
+    required init?(coder: NSCoder) {
+            super.init(coder: coder)
+            setupView()
+        }
+
+    private func setupView() {
+        wantsLayer = true
+        alphaValue = 0
+        isHidden = true
+        toolTip = "Glisser pour redimensionner (double-clic pour réinitialiser)"
+
+        let cornerRadius = ImageRenderer.handleSize / 2
+
+        if #available(macOS 26.0, *) {
+            let glassView = NSGlassEffectView(frame: bounds)
+            glassView.autoresizingMask = [.width, .height]
+            glassView.cornerRadius = cornerRadius
+            glassView.style = .regular
+            addSubview(glassView)
+        } else {
+            let visualEffect = NSVisualEffectView(frame: bounds)
+            visualEffect.autoresizingMask = [.width, .height]
+            visualEffect.material = .hudWindow
+            visualEffect.blendingMode = .withinWindow
+            visualEffect.state = .active
+            visualEffect.wantsLayer = true
+            visualEffect.layer?.cornerRadius = cornerRadius
+            visualEffect.layer?.masksToBounds = true
+            addSubview(visualEffect)
+        }
+
+        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .semibold)
+        iconView.image = NSImage(
+            systemSymbolName: "arrow.up.left.and.arrow.down.right",
+            accessibilityDescription: "Redimensionner l'image"
+        )?.withSymbolConfiguration(symbolConfig)
+        iconView.contentTintColor = .labelColor
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(iconView)
+
+        NSLayoutConstraint.activate([
+            iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+    }
+
+    func setHandleVisible(_ visible: Bool, animated: Bool) {
+        let targetAlpha: CGFloat = visible ? 1.0 : 0.0
+        guard abs(alphaValue - targetAlpha) > 0.01 || isHidden == visible else { return }
+
+        if visible {
+            isHidden = false
+        }
+
+        if animated {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.16
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                self.animator().alphaValue = targetAlpha
+            } completionHandler: { [weak self] in
+                if targetAlpha == 0 {
+                    self?.isHidden = true
+                }
+            }
+        } else {
+            alphaValue = targetAlpha
+            isHidden = !visible
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea {
+            removeTrackingArea(trackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: Self.diagonalResizeCursor)
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        Self.diagonalResizeCursor.set()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isPointerInside = true
+        iconView.contentTintColor = olivettiRed
+        Self.diagonalResizeCursor.set()
+        (superview as? ValentineTextView)?.updateImageResizeHandles()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isPointerInside = false
+        iconView.contentTintColor = .labelColor
+        NSCursor.iBeam.set()
+        (superview as? ValentineTextView)?.updateImageResizeHandles()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let renderedImage else { return }
+        if event.clickCount == 2 {
+            onDoubleClickReset?(renderedImage)
+            return
+        }
+
+        iconView.contentTintColor = olivettiRed
+        Self.diagonalResizeCursor.push()
+        defer { NSCursor.pop() }
+
+        onDragBegan?(renderedImage, event.locationInWindow)
+
+        guard let window else { return }
+        var keepTracking = true
+        while keepTracking {
+            guard let nextEvent = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) else { break }
+            switch nextEvent.type {
+            case .leftMouseDragged:
+                Self.diagonalResizeCursor.set()
+                onDragChanged?(nextEvent.locationInWindow)
+            case .leftMouseUp:
+                keepTracking = false
+            default:
+                break
+            }
+        }
+
+        iconView.contentTintColor = isPointerInside ? olivettiRed : .labelColor
+        onDragEnded?()
     }
 }

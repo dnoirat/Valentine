@@ -167,7 +167,7 @@ struct ValentineLeftSidebarView: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
 
-                        Text("Formats pris en charge : .md, .markdown et .txt")
+                        Text("Formats pris en charge : .md, .markdown, .txt, .jpg et .png")
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
                             .multilineTextAlignment(.center)
@@ -548,6 +548,10 @@ private struct ValentineFileRowView: View {
     @State private var isHovering = false
     @FocusState private var isRenameFieldFocused: Bool
 
+    private var fileIconName: String {
+        ValentineImageStore.isSupportedImageURL(node.url) ? "photo" : "doc.text"
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             if node.isDirectory {
@@ -561,7 +565,7 @@ private struct ValentineFileRowView: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                Image(systemName: "doc.text")
+                Image(systemName: fileIconName)
                     .font(.system(size: 11))
                     .foregroundStyle(isActive ? ValentineLeftSidebarView.olivettiRed : .secondary)
                     .frame(width: 14)

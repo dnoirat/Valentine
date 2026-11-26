@@ -83,6 +83,14 @@ final class ValentineSelectionOverlayState: ObservableObject {
         target.window?.makeFirstResponder(target)
         MarkdownFormatter.apply(action, to: target)
     }
+
+    func insertImage() {
+        let target = (textView as? ValentineTextView)
+            ?? (NSApp.keyWindow?.firstResponder as? ValentineTextView)
+        guard let target else { return }
+        target.window?.makeFirstResponder(target)
+        target.presentImagePickerPanel()
+    }
 }
 
 struct ValentineEmptyEditorView: View {
@@ -240,6 +248,15 @@ struct ValentineBottomFormattingPalette: View {
                 ) {
                     overlay.apply(item.action)
                 }
+            }
+
+            ValentinePaletteButton(
+                systemImage: "photo",
+                help: "Insérer une image (⇧⌘I)",
+                isActive: false,
+                accentColor: olivettiRed
+            ) {
+                overlay.insertImage()
             }
         }
         .padding(.horizontal, 8)

@@ -159,6 +159,24 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             frame: defaultTextView?.frame ?? NSRect(x: 0, y: 0, width: 600, height: 450),
             textContainer: existingContainer
         )
+        textView.activeDocumentURL = fileURL
+        textView.activeDocumentURL = fileURL
+                textView.onRequestImageLayoutRefresh = { [weak textView, weak coordinator = context.coordinator] editedLineRange in
+                    guard let textView, let coordinator, let storage = textView.textStorage else { return }
+                    coordinator.highlighter.highlight(
+                        storage,
+                        editedRange: editedLineRange,
+                        editorColumnWidth: textView.maxColumnWidth,
+                        documentURL: coordinator.fileURL,
+                        onAsyncImageReady: { [weak textView] in
+                            textView?.needsDisplay = true
+                            textView?.updateImageResizeHandles()
+                        }
+                    )
+                    textView.needsLayout = true
+                    textView.needsDisplay = true
+                    textView.updateImageResizeHandles()
+                }
         scrollView.documentView = textView
 
         let olivettiRed = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
@@ -217,7 +235,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             context.coordinator.highlighter.highlight(
                 storage,
                 editedRange: visibleCap,
-                editorColumnWidth: currentTypography.maxColumnWidth
+                editorColumnWidth: currentTypography.maxColumnWidth,
+                documentURL: fileURL,
+                onAsyncImageReady: { [weak textView] in
+                    textView?.needsDisplay = true
+                }
             )
         }
         textView.needsDisplay = true
@@ -239,6 +261,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.parent = self
         context.coordinator.updateFileURL(fileURL)
         guard let textView = nsView.documentView as? ValentineTextView else { return }
+        textView.activeDocumentURL = fileURL
 
         let currentTypography = typography.snapshot
         context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
@@ -259,7 +282,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             if let storage = textView.textStorage {
                 context.coordinator.highlighter.highlight(
                     storage,
-                    editorColumnWidth: currentTypography.maxColumnWidth
+                    editorColumnWidth: currentTypography.maxColumnWidth,
+                    documentURL: fileURL,
+                    onAsyncImageReady: { [weak textView] in
+                        textView?.needsDisplay = true
+                    }
                 )
             }
             scheduleWindowAppearanceUpdate(currentTypography, for: textView)
@@ -279,7 +306,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 context.coordinator.highlighter.highlight(
                     storage,
                     editedRange: visibleCap,
-                    editorColumnWidth: currentTypography.maxColumnWidth
+                    editorColumnWidth: currentTypography.maxColumnWidth,
+                    documentURL: fileURL,
+                    onAsyncImageReady: { [weak textView] in
+                        textView?.needsDisplay = true
+                    }
                 )
             }
 
@@ -311,6 +342,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         private var selectionNotificationWorkItem: DispatchWorkItem?
         private var navigationObserver: NSObjectProtocol?
+        private var insertImageObserver: NSObjectProtocol?
         private var boundsObserver: NSObjectProtocol?
         private var isApplyingTypographicSubstitution = false
 
@@ -329,6 +361,20 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             self.isSmartEllipsisEnabled = typography.isSmartEllipsisEnabled
             self.isSmartEmDashEnabled = typography.isSmartEmDashEnabled
             super.init()
+
+            insertImageObserver = NotificationCenter.default.addObserver(
+                forName: .valentineInsertImage,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                guard let self,
+                      let textView = self.activeTextView as? ValentineTextView,
+                      let window = textView.window,
+                      window.isKeyWindow || window.isMainWindow else {
+                    return
+                }
+                textView.presentImagePickerPanel()
+            }
 
             navigationObserver = NotificationCenter.default.addObserver(
                 forName: .valentineNavigateToRange,
@@ -357,7 +403,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                     self.highlighter.highlight(
                         storage,
                         editedRange: NSRange(location: highlightStart, length: highlightEnd - highlightStart),
-                        editorColumnWidth: self.currentColumnWidth(for: textView)
+                        editorColumnWidth: self.currentColumnWidth(for: textView),
+                        documentURL: self.fileURL,
+                        onAsyncImageReady: { [weak textView] in
+                            textView?.needsDisplay = true
+                        }
                     )
                 }
 
@@ -381,6 +431,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         deinit {
             selectionNotificationWorkItem?.cancel()
+            if let insertImageObserver {
+                NotificationCenter.default.removeObserver(insertImageObserver)
+            }
             if let navigationObserver {
                 NotificationCenter.default.removeObserver(navigationObserver)
             }
@@ -431,7 +484,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             highlighter.highlight(
                 storage,
                 editedRange: paddedRange,
-                editorColumnWidth: currentColumnWidth(for: textView)
+                editorColumnWidth: currentColumnWidth(for: textView),
+                documentURL: fileURL,
+                onAsyncImageReady: { [weak textView] in
+                    textView?.needsDisplay = true
+                }
             )
         }
 
@@ -716,7 +773,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             highlighter.highlight(
                 storage,
                 editedRange: edited,
-                editorColumnWidth: currentColumnWidth(for: textView)
+                editorColumnWidth: currentColumnWidth(for: textView),
+                documentURL: fileURL,
+                onAsyncImageReady: { [weak textView] in
+                    textView?.needsDisplay = true
+                }
             )
 
             if let layoutManager = textView.layoutManager, let textContainer = textView.textContainer {

@@ -21,8 +21,12 @@ final class ValentineWorkspaceManager: ObservableObject {
     @Published private(set) var items: [ValentineFileNode] = []
 
     private let bookmarkKey = "valentine.workspace.rootFolderBookmark"
-    private let allowedExtensions: Set<String> = ["md", "markdown", "txt"]
+    private let textExtensions: Set<String> = ["md", "markdown", "txt"]
     private var isAccessingSecurityScope = false
+
+    private var allSupportedExtensions: Set<String> {
+        textExtensions.union(ValentineImageStore.supportedExtensions)
+    }
 
     private init() {
         restoreRootFolder()
@@ -69,7 +73,7 @@ final class ValentineWorkspaceManager: ObservableObject {
 
         let baseTitle: String
         let fileExtension: String
-        if allowedExtensions.contains(existingExt) {
+        if textExtensions.contains(existingExt) {
             baseTitle = nsName.deletingPathExtension
             fileExtension = existingExt
         } else {
@@ -140,7 +144,7 @@ final class ValentineWorkspaceManager: ObservableObject {
         } else {
             let nsNewName = sanitized as NSString
             let newExt = nsNewName.pathExtension.lowercased()
-            if allowedExtensions.contains(newExt) {
+            if allSupportedExtensions.contains(newExt) {
                 finalName = sanitized
             } else {
                 let originalExt = url.pathExtension.isEmpty ? "md" : url.pathExtension
@@ -274,10 +278,9 @@ final class ValentineWorkspaceManager: ObservableObject {
                         children: subItems
                     )
                 )
-            }
-             else {
+            } else {
                 let ext = url.pathExtension.lowercased()
-                if allowedExtensions.contains(ext) {
+                if textExtensions.contains(ext) || ValentineImageStore.isSupportedImageURL(url) {
                     files.append(
                         ValentineFileNode(
                             id: url,

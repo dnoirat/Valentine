@@ -458,7 +458,7 @@ private struct ValentineWritingSettingsTab: View {
 
                 toggleRow(
                     title: "Guillemets français",
-                    subtitle: "Convertir \" en «\u{00A0}…\u{00A0}»",
+                    subtitle: "Convertir \"\" en «\u{00A0}…\u{00A0}»",
                     isOn: $typography.isFrenchQuotesEnabled
                 )
 

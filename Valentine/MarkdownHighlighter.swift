@@ -8,7 +8,7 @@ final class MarkdownHighlighter {
     private static let blockquoteRegex = try! NSRegularExpression(pattern: #"^(>)([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
     private static let footnoteDefRegex = try! NSRegularExpression(pattern: #"^(\[\^[^\]]+\]:)(.*)$"#, options: [.anchorsMatchLines])
     private static let footnoteRefRegex = try! NSRegularExpression(pattern: #"(\[\^[^\]]+\])(?!:)"#, options: [.anchorsMatchLines])
-    private static let linkRegex = try! NSRegularExpression(pattern: #"(\[)([^\]]+)(\]\()([^)\s]+)(\))"#, options: [.anchorsMatchLines])
+    private static let linkRegex = try! NSRegularExpression(pattern: #"(?<!!)(\[)([^\]]+)(\]\()([^)\s]+)(\))"#, options: [.anchorsMatchLines])
     private static let highlightRegex = try! NSRegularExpression(pattern: #"(==)([^=\n]+)(==)"#, options: [.anchorsMatchLines])
     private static let strikethroughRegex = try! NSRegularExpression(pattern: #"(~~)([^~\n]+)(~~)"#, options: [.anchorsMatchLines])
     private static let boldRegex = try! NSRegularExpression(pattern: #"(\*\*)([^\*\n]+?)(\*\*)"#, options: [.anchorsMatchLines])
@@ -84,7 +84,9 @@ final class MarkdownHighlighter {
     func highlight(
         _ textStorage: NSTextStorage,
         editedRange: NSRange? = nil,
-        editorColumnWidth: CGFloat? = nil
+        editorColumnWidth: CGFloat? = nil,
+        documentURL: URL? = nil,
+        onAsyncImageReady: (() -> Void)? = nil
     ) {
         let fullLength = textStorage.length
         let fullRange = NSRange(location: 0, length: fullLength)
@@ -103,6 +105,13 @@ final class MarkdownHighlighter {
             headerFont: boldFont,
             editorColumnWidth: effectiveColumnWidth
         )
+        let images = ImageRenderer.findImages(
+            in: text,
+            excluding: codeBlockRanges + tables.map(\.fullRange),
+            documentURL: documentURL,
+            editorColumnWidth: effectiveColumnWidth,
+            onAsyncImageReady: onAsyncImageReady
+        )
 
         let targetRange: NSRange
         if let editedRange, fullLength > 2_000 {
@@ -110,12 +119,14 @@ final class MarkdownHighlighter {
             let contextEnd = min(fullLength, NSMaxRange(editedRange) + 400)
             var expanded = nsText.lineRange(for: NSRange(location: contextStart, length: contextEnd - contextStart))
 
-            // Étend la plage cible si elle coupe un bloc multiligne (code, tableau ou commentaire %% ... %%)
             for blockRange in codeBlockRanges where rangesOverlapOrTouch(blockRange, expanded) {
                 expanded = NSUnionRange(expanded, blockRange)
             }
             for table in tables where rangesOverlapOrTouch(table.fullRange, expanded) {
                 expanded = NSUnionRange(expanded, table.fullRange)
+            }
+            for image in images where rangesOverlapOrTouch(image.lineRange, expanded) {
+                expanded = NSUnionRange(expanded, image.lineRange)
             }
             Self.commentRegex.enumerateMatches(in: text, options: [], range: fullRange) { match, _, _ in
                 guard let match else { return }
@@ -147,6 +158,7 @@ final class MarkdownHighlighter {
         textStorage.removeAttribute(.link, range: targetRange)
         textStorage.removeAttribute(.attachment, range: targetRange)
         textStorage.removeAttribute(.valentineTable, range: targetRange)
+        textStorage.removeAttribute(.valentineImage, range: targetRange)
 
         // 2. Blocs de code clôturés (``` ... ```)
         for blockRange in codeBlockRanges {
@@ -195,7 +207,38 @@ final class MarkdownHighlighter {
             }
         }
 
-        let excludedRanges = codeBlockRanges + renderedTableRanges
+        // 2 ter. Images Markdown autonomes `![alt](ressources/...)`
+        var renderedImageRanges: [NSRange] = []
+
+        for renderedImage in images {
+            renderedImageRanges.append(renderedImage.lineRange)
+            let intersection = NSIntersectionRange(renderedImage.lineRange, targetRange)
+            guard intersection.length > 0 else { continue }
+
+            let imageParagraphStyle = ImageRenderer.makeParagraphStyle(
+                for: renderedImage,
+                lineSpacing: typography.lineSpacing
+            )
+
+            textStorage.addAttributes([
+                .valentineImage: renderedImage,
+                .paragraphStyle: imageParagraphStyle
+            ], range: intersection)
+
+            if revealMarkers {
+                textStorage.addAttribute(.foregroundColor, value: syntaxColor, range: intersection)
+                if renderedImage.altTextRange.length > 0 {
+                    textStorage.addAttribute(.foregroundColor, value: accentColor, range: renderedImage.altTextRange)
+                }
+                if renderedImage.pathRange.length > 0 {
+                    textStorage.addAttribute(.foregroundColor, value: secondaryColor, range: renderedImage.pathRange)
+                }
+            } else {
+                hideRange(intersection, in: textStorage)
+            }
+        }
+
+        let excludedRanges = codeBlockRanges + renderedTableRanges + renderedImageRanges
 
         // 3. Titres (# Titre) — sans alinéa
         applyRegex(Self.headingRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in

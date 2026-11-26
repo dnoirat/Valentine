@@ -18,6 +18,7 @@ extension Notification.Name {
     static let valentineFormatTable = Notification.Name("valentineFormatTable")
     static let valentineFormatFootnote = Notification.Name("valentineFormatFootnote")
     static let valentineFormatComment = Notification.Name("valentineFormatComment")
+    static let valentineInsertImage = Notification.Name("valentineInsertImage")
     static let valentineToggleRightSidebar = Notification.Name("valentineToggleRightSidebar")
     static let valentineNavigateToRange = Notification.Name("valentineNavigateToRange")
     static let valentineEditorSelectionDidChange = Notification.Name("valentineEditorSelectionDidChange")
@@ -33,7 +34,13 @@ final class ValentineWorkspaceDocumentState: ObservableObject {
     private var saveWorkItem: DispatchWorkItem?
     private var inspectorWorkItem: DispatchWorkItem?
 
+    var isActiveFileImage: Bool {
+        guard let url = activeFileURL else { return false }
+        return ValentineImageStore.isSupportedImageURL(url)
+    }
+
     func updateTextFromEditor(_ newValue: String) {
+        guard !isActiveFileImage else { return }
         editorText = newValue
         scheduleInspectorUpdate(with: newValue)
         if let url = activeFileURL {
@@ -51,6 +58,14 @@ final class ValentineWorkspaceDocumentState: ObservableObject {
         flushFileSave(synchronous: false)
         activeFileURL = url
         isModified = false
+
+        if ValentineImageStore.isSupportedImageURL(url) {
+            inspectorWorkItem?.cancel()
+            inspectorWorkItem = nil
+            editorText = ""
+            inspectorText = ""
+            return
+        }
 
         if let cached = contentCache[standardizedURL] {
             editorText = cached
@@ -80,7 +95,7 @@ final class ValentineWorkspaceDocumentState: ObservableObject {
     }
 
     func scheduleFileSave() {
-        guard activeFileURL != nil else { return }
+        guard activeFileURL != nil, !isActiveFileImage else { return }
         saveWorkItem?.cancel()
         let workItem = DispatchWorkItem { [weak self] in
             self?.flushFileSave(synchronous: false)
@@ -94,8 +109,12 @@ final class ValentineWorkspaceDocumentState: ObservableObject {
         saveWorkItem?.cancel()
         saveWorkItem = nil
 
-        guard hadPendingSave, let url = activeFileURL else { return }
-        let contentToSave = editorText
+        guard hadPendingSave, let url = activeFileURL, !isActiveFileImage else { return }
+        var contentToSave = editorText
+        ValentineImageStore.shared.migrateDraftImagesIfNeeded(in: &contentToSave, savedDocumentURL: url)
+        if contentToSave != editorText {
+            editorText = contentToSave
+        }
         contentCache[url.standardizedFileURL] = contentToSave
         isModified = false
 
@@ -175,19 +194,26 @@ private struct ValentineEditorPaneContainer: View {
         )
     }
 
+    private var isTextDocumentActive: Bool {
+        documentState.activeFileURL != nil && !documentState.isActiveFileImage
+    }
+
     var body: some View {
         ZStack {
             ValentineEditorView(
                 text: activeTextBinding,
                 isModified: $documentState.isModified,
-                fileURL: documentState.activeFileURL
+                fileURL: isTextDocumentActive ? documentState.activeFileURL : nil
             )
             .ignoresSafeArea(.container, edges: .top)
             .scrollEdgeEffectStyle(.soft, for: .top)
-            .opacity(documentState.activeFileURL != nil ? 1 : 0)
-            .allowsHitTesting(documentState.activeFileURL != nil)
+            .opacity(isTextDocumentActive ? 1 : 0)
+            .allowsHitTesting(isTextDocumentActive)
 
-            if documentState.activeFileURL == nil {
+            if let imageURL = documentState.activeFileURL, documentState.isActiveFileImage {
+                ValentineImagePreviewView(imageURL: imageURL)
+                    .ignoresSafeArea(.container, edges: .top)
+            } else if documentState.activeFileURL == nil {
                 ValentineEmptyEditorView()
                     .ignoresSafeArea(.container, edges: .top)
             }
@@ -394,6 +420,15 @@ struct ValentineApp: App {
                     postOrApply(.link, notification: .valentineFormatLink)
                 }
                 .keyboardShortcut("k", modifiers: [.command])
+
+                Button("Image…") {
+                    if let textView = targetTextView() as? ValentineTextView {
+                        textView.presentImagePickerPanel()
+                    } else {
+                        NotificationCenter.default.post(name: .valentineInsertImage, object: nil)
+                    }
+                }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
 
                 Button("Règle horizontale") {
                     postOrApply(.horizontalRule, notification: .valentineFormatHorizontalRule)
