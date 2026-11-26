@@ -23,20 +23,8 @@ enum HorizontalRuleRenderer {
         let ruleWidth = textView.textContainer?.size.width ?? max(0, textView.bounds.width - (insetX * 2))
         guard ruleWidth > 0 else { return }
 
-        let selectedLocation = textView.selectedRange().location
-        let activeLineRange: NSRange? = {
-            guard textStorage.length > 0 else { return nil }
-            let safeLoc = min(max(0, selectedLocation), textStorage.length)
-            return (textStorage.string as NSString).lineRange(for: NSRange(location: safeLoc, length: 0))
-        }()
-
         textStorage.enumerateAttribute(.valentineHorizontalRule, in: fullCharRange, options: []) { value, attrRange, _ in
             guard value as? Bool == true else { return }
-
-            // Quand le curseur est sur la ligne, on laisse les caractères "---" visibles pour l'édition
-            if let activeLineRange, NSIntersectionRange(attrRange, activeLineRange).length > 0 {
-                return
-            }
 
             let glyphRange = layoutManager.glyphRange(forCharacterRange: attrRange, actualCharacterRange: nil)
             guard glyphRange.length > 0 else { return }

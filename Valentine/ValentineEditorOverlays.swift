@@ -72,24 +72,16 @@ struct ValentineSelectionFormats: Equatable {
 }
 
 final class ValentineSelectionOverlayState: ObservableObject {
-    @Published var isVisible: Bool = false
-    @Published var anchorPoint: CGPoint = .zero
-    @Published var placeBelowSelection: Bool = false
     @Published var activeFormats = ValentineSelectionFormats()
     @Published var titlebarHeight: CGFloat = 0
     @Published var titlebarGlassOpacity: Double = 0
     weak var textView: NSTextView?
 
-    func hide() {
-        if isVisible {
-            isVisible = false
-        }
-    }
-
     func apply(_ action: MarkdownFormattingAction) {
-        guard let textView else { return }
-        textView.window?.makeFirstResponder(textView)
-        MarkdownFormatter.apply(action, to: textView)
+        let target = textView ?? (NSApp.keyWindow?.firstResponder as? NSTextView)
+        guard let target else { return }
+        target.window?.makeFirstResponder(target)
+        MarkdownFormatter.apply(action, to: target)
     }
 }
 
@@ -188,12 +180,12 @@ struct ValentineTitlebarGlassOverlay: View {
     }
 }
 
-struct ValentineSelectionFormattingPill: View {
+struct ValentineBottomFormattingPalette: View {
     @ObservedObject var overlay: ValentineSelectionOverlayState
 
     private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
 
-    private struct PillItem: Identifiable {
+    private struct PaletteItem: Identifiable {
         let id: String
         let systemImage: String
         let help: String
@@ -201,22 +193,46 @@ struct ValentineSelectionFormattingPill: View {
         let action: MarkdownFormattingAction
     }
 
-    private var items: [PillItem] {
+    private var inlineItems: [PaletteItem] {
         let formats = overlay.activeFormats
         return [
-            PillItem(id: "bold", systemImage: "bold", help: "Gras (⌘B)", isActive: formats.isBold, action: .bold),
-            PillItem(id: "italic", systemImage: "italic", help: "Italique (⌘I)", isActive: formats.isItalic, action: .italic),
-            PillItem(id: "highlight", systemImage: "highlighter", help: "Surlignage (⌘⇧H)", isActive: formats.isHighlight, action: .highlight),
-            PillItem(id: "strike", systemImage: "strikethrough", help: "Biffé (⌘⇧X)", isActive: formats.isStrikethrough, action: .strikethrough),
-            PillItem(id: "code", systemImage: "chevron.left.forwardslash.chevron.right", help: "Code inline (⌘E)", isActive: formats.isInlineCode, action: .inlineCode),
-            PillItem(id: "link", systemImage: "link", help: "Lien (⌘K)", isActive: formats.isLink, action: .link)
+            PaletteItem(id: "bold", systemImage: "bold", help: "Gras (⌘B)", isActive: formats.isBold, action: .bold),
+            PaletteItem(id: "italic", systemImage: "italic", help: "Italique (⌘I)", isActive: formats.isItalic, action: .italic),
+            PaletteItem(id: "highlight", systemImage: "highlighter", help: "Surlignage (⌘⇧H)", isActive: formats.isHighlight, action: .highlight),
+            PaletteItem(id: "strike", systemImage: "strikethrough", help: "Biffé (⌘⇧X)", isActive: formats.isStrikethrough, action: .strikethrough),
+            PaletteItem(id: "code", systemImage: "chevron.left.forwardslash.chevron.right", help: "Code inline (⌘E)", isActive: formats.isInlineCode, action: .inlineCode),
+            PaletteItem(id: "link", systemImage: "link", help: "Lien (⌘K)", isActive: formats.isLink, action: .link)
+        ]
+    }
+
+    private var blockItems: [PaletteItem] {
+        [
+            PaletteItem(id: "quote", systemImage: "text.quote", help: "Citation (⌘')", isActive: false, action: .blockquote),
+            PaletteItem(id: "bullet", systemImage: "list.bullet", help: "Liste à puces", isActive: false, action: .bulletList),
+            PaletteItem(id: "table", systemImage: "tablecells", help: "Tableau (⌥⌘T)", isActive: false, action: .table)
         ]
     }
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(items) { item in
-                ValentinePillButton(
+            ForEach(inlineItems) { item in
+                ValentinePaletteButton(
+                    systemImage: item.systemImage,
+                    help: item.help,
+                    isActive: item.isActive,
+                    accentColor: olivettiRed
+                ) {
+                    overlay.apply(item.action)
+                }
+            }
+
+            Divider()
+                .frame(height: 16)
+                .opacity(0.35)
+                .padding(.horizontal, 4)
+
+            ForEach(blockItems) { item in
+                ValentinePaletteButton(
                     systemImage: item.systemImage,
                     help: item.help,
                     isActive: item.isActive,
@@ -226,8 +242,8 @@ struct ValentineSelectionFormattingPill: View {
                 }
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
         .background {
             GlassEffectContainer(spacing: 4) {
                 Capsule()
@@ -236,11 +252,11 @@ struct ValentineSelectionFormattingPill: View {
             }
             .allowsHitTesting(false)
         }
-        .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
+        .shadow(color: Color.black.opacity(0.10), radius: 12, x: 0, y: 4)
     }
 }
 
-private struct ValentinePillButton: View {
+private struct ValentinePaletteButton: View {
     let systemImage: String
     let help: String
     let isActive: Bool

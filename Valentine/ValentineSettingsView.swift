@@ -92,6 +92,7 @@ private struct ValentineAppearanceSettingsTab: View {
             && typography.columnWidthPreset == .sixtyFive
             && typography.firstLineIndentPreset == .none
             && typography.backgroundPreset == .system
+            && !typography.isFormattingBarVisible
     }
 
     private var sizeIndex: Int {
@@ -284,6 +285,27 @@ private struct ValentineAppearanceSettingsTab: View {
 
             Divider()
 
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Palette de balisage flottante")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
+                    Text("Afficher la barre de mise en forme en bas de l'éditeur")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Toggle("", isOn: $typography.isFormattingBarVisible)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .tint(olivettiRed)
+            }
+
+            Divider()
+
             HStack {
                 Spacer()
                 Button {
@@ -398,6 +420,7 @@ private struct ValentineWritingSettingsTab: View {
 
     private var isDefaultWriting: Bool {
         !typography.isTypewriterScrollingEnabled
+            && typography.isMarkdownMarkupHidden
             && !typography.isFrenchQuotesEnabled
             && !typography.isTypographicApostropheEnabled
             && typography.isSmartEllipsisEnabled
@@ -413,6 +436,18 @@ private struct ValentineWritingSettingsTab: View {
                     title: "Machine à écrire",
                     subtitle: "Maintenir la ligne active centrée (⌘⇧T)",
                     isOn: $typography.isTypewriterScrollingEnabled
+                )
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader("BALISAGE MARKDOWN")
+
+                toggleRow(
+                    title: "Masquer le balisage Markdown",
+                    subtitle: "Masquer les symboles de syntaxe (#, **, ==, …) dans tout le document",
+                    isOn: $typography.isMarkdownMarkupHidden
                 )
             }
 

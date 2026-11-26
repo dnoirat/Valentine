@@ -36,8 +36,6 @@ final class MarkdownHighlighter {
     private let accentColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
     private let highlightFillColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.16)
 
-    private var previousActiveLineRange: NSRange?
-
     init(typography: ValentineTypographySnapshot = .default) {
         self.typography = typography
         self.baseFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .regular)
@@ -85,20 +83,16 @@ final class MarkdownHighlighter {
 
     func highlight(
         _ textStorage: NSTextStorage,
-        selectedRange: NSRange? = nil,
         editedRange: NSRange? = nil,
         editorColumnWidth: CGFloat? = nil
     ) {
         let fullLength = textStorage.length
         let fullRange = NSRange(location: 0, length: fullLength)
-        guard fullLength > 0 else {
-            previousActiveLineRange = nil
-            return
-        }
+        guard fullLength > 0 else { return }
 
         let text = textStorage.string
         let nsText = text as NSString
-        let currentActiveLine = activeLineRange(in: nsText, selectedRange: selectedRange)
+        let revealMarkers = !typography.isMarkdownMarkupHidden
 
         let codeBlockRanges = CodeBlockRenderer.findCodeBlockRanges(in: text)
         let effectiveColumnWidth = editorColumnWidth ?? typography.maxColumnWidth
@@ -111,17 +105,9 @@ final class MarkdownHighlighter {
         )
 
         let targetRange: NSRange
-        if let editedRange = editedRange, fullLength > 2_000 {
-            var dirty = editedRange
-            if let currentActiveLine = currentActiveLine {
-                dirty = NSUnionRange(dirty, currentActiveLine)
-            }
-            if let previous = previousActiveLineRange, NSMaxRange(previous) <= fullLength {
-                dirty = NSUnionRange(dirty, previous)
-            }
-
-            let contextStart = max(0, dirty.location - 400)
-            let contextEnd = min(fullLength, NSMaxRange(dirty) + 400)
+        if let editedRange, fullLength > 2_000 {
+            let contextStart = max(0, editedRange.location - 400)
+            let contextEnd = min(fullLength, NSMaxRange(editedRange) + 400)
             var expanded = nsText.lineRange(for: NSRange(location: contextStart, length: contextEnd - contextStart))
 
             // Étend la plage cible si elle coupe un bloc multiligne (code, tableau ou commentaire %% ... %%)
@@ -144,8 +130,6 @@ final class MarkdownHighlighter {
         } else {
             targetRange = fullRange
         }
-
-        previousActiveLineRange = currentActiveLine
 
         textStorage.beginEditing()
 
@@ -225,8 +209,7 @@ final class MarkdownHighlighter {
             textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
             textStorage.addAttribute(.font, value: headingFont, range: titleTextRange)
 
-            let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
-            if reveal {
+            if revealMarkers {
                 textStorage.addAttribute(.font, value: headingFont, range: hashesRange)
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: hashesRange)
             } else {
@@ -237,13 +220,12 @@ final class MarkdownHighlighter {
 
         // 4. Règles horizontales (---, ***, ___) — sans alinéa
         applyRegex(Self.hrRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
             textStorage.addAttributes([
-                .valentineHorizontalRule: true,
+                .valentineHorizontalRule: !revealMarkers,
                 .paragraphStyle: self.flatParagraphStyle
             ], range: match.range)
 
-            if reveal {
+            if revealMarkers {
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range)
             } else {
                 hideRange(match.range, in: textStorage)
@@ -267,7 +249,6 @@ final class MarkdownHighlighter {
             let markerRange = match.range(at: 1)
             let spaceRange = match.range(at: 2)
             let contentRange = match.range(at: 3)
-            let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
 
             textStorage.addAttributes([
                 .valentineBlockquote: true,
@@ -276,7 +257,7 @@ final class MarkdownHighlighter {
 
             textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: contentRange)
 
-            if reveal {
+            if revealMarkers {
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: markerRange)
             } else {
                 hideRange(markerRange, in: textStorage)
@@ -315,8 +296,7 @@ final class MarkdownHighlighter {
                 textStorage.addAttribute(.link, value: url, range: fullLinkRange)
             }
 
-            let reveal = shouldRevealMarkers(for: fullLinkRange, selectedRange: selectedRange, activeLineRange: currentActiveLine)
-            if reveal {
+            if revealMarkers {
                 textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openBracket)
                 textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 3))
                 textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: match.range(at: 4))
@@ -332,12 +312,11 @@ final class MarkdownHighlighter {
             let openMarker = match.range(at: 1)
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
-            let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
 
             textStorage.addAttribute(.backgroundColor, value: self.highlightFillColor, range: contentRange)
             textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: contentRange)
 
-            if reveal {
+            if revealMarkers {
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
             } else {
@@ -351,12 +330,11 @@ final class MarkdownHighlighter {
             let openMarker = match.range(at: 1)
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
-            let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
 
             textStorage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: contentRange)
             textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: contentRange)
 
-            if reveal {
+            if revealMarkers {
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
             } else {
@@ -370,11 +348,10 @@ final class MarkdownHighlighter {
             let openMarker = match.range(at: 1)
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
-            let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
 
             textStorage.addAttribute(.font, value: self.boldFont, range: contentRange)
 
-            if reveal {
+            if revealMarkers {
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
             } else {
@@ -388,13 +365,12 @@ final class MarkdownHighlighter {
             let openMarker = match.range(at: 1)
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
-            let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
 
             let existingFont = textStorage.attribute(.font, at: contentRange.location, effectiveRange: nil) as? NSFont
             let isAlreadyBold = existingFont?.fontDescriptor.symbolicTraits.contains(.bold) ?? false
             textStorage.addAttribute(.font, value: isAlreadyBold ? self.boldItalicFont : self.italicFont, range: contentRange)
 
-            if reveal {
+            if revealMarkers {
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
                 textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
             } else {
@@ -414,14 +390,13 @@ final class MarkdownHighlighter {
             let openMarker = match.range(at: 1)
             let commentBodyRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
-            let reveal = shouldRevealMarkers(for: match.range, selectedRange: selectedRange, activeLineRange: currentActiveLine)
 
             textStorage.addAttributes([
                 .font: self.italicFont,
                 .foregroundColor: self.secondaryColor
             ], range: commentBodyRange)
 
-            if reveal {
+            if revealMarkers {
                 textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
                 textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
             } else {
@@ -469,28 +444,6 @@ final class MarkdownHighlighter {
             style.tailIndent = tailIndent
         }
         return style
-    }
-
-    private func activeLineRange(in nsText: NSString, selectedRange: NSRange?) -> NSRange? {
-        guard let selectedRange = selectedRange, nsText.length > 0 else { return nil }
-        let safeLocation = min(max(0, selectedRange.location), nsText.length)
-        return nsText.lineRange(for: NSRange(location: safeLocation, length: 0))
-    }
-
-    private func shouldRevealMarkers(for elementRange: NSRange, selectedRange: NSRange?, activeLineRange: NSRange?) -> Bool {
-        if let selectedRange = selectedRange {
-            let expandedSelection = NSRange(
-                location: max(0, selectedRange.location - 1),
-                length: selectedRange.length + 2
-            )
-            if NSIntersectionRange(elementRange, expandedSelection).length > 0 {
-                return true
-            }
-        }
-        if let activeLineRange = activeLineRange, NSIntersectionRange(elementRange, activeLineRange).length > 0 {
-            return true
-        }
-        return false
     }
 
     private func hideRange(_ range: NSRange, in textStorage: NSTextStorage) {

@@ -313,7 +313,9 @@ struct ValentineTypographySnapshot: Equatable {
     let firstLineIndentPoints: CGFloat
     let maxColumnWidth: CGFloat
     let backgroundPreset: ValentineBackgroundPreset
+    let isFormattingBarVisible: Bool
     let isTypewriterScrollingEnabled: Bool
+    let isMarkdownMarkupHidden: Bool
     let isFrenchQuotesEnabled: Bool
     let isTypographicApostropheEnabled: Bool
     let isSmartEllipsisEnabled: Bool
@@ -340,7 +342,9 @@ struct ValentineTypographySnapshot: Equatable {
             firstLineIndentPoints: 0,
             maxColumnWidth: columnWidth,
             backgroundPreset: .system,
+            isFormattingBarVisible: false,
             isTypewriterScrollingEnabled: false,
+            isMarkdownMarkupHidden: true,
             isFrenchQuotesEnabled: false,
             isTypographicApostropheEnabled: false,
             isSmartEllipsisEnabled: true,
@@ -358,7 +362,9 @@ final class ValentineTypographySettings: ObservableObject {
         static let firstLineIndentPreset = "valentine.typography.firstLineIndentPreset"
         static let columnWidthPreset = "valentine.typography.columnWidthPreset"
         static let backgroundPreset = "valentine.typography.backgroundPreset"
+        static let formattingBarVisible = "valentine.typography.formattingBarVisible"
         static let typewriterScrolling = "valentine.typography.typewriterScrolling"
+        static let markdownMarkupHidden = "valentine.typography.markdownMarkupHidden"
         static let frenchQuotes = "valentine.typography.frenchQuotes"
         static let typographicApostrophe = "valentine.typography.typographicApostrophe"
         static let smartEllipsis = "valentine.typography.smartEllipsis"
@@ -395,9 +401,21 @@ final class ValentineTypographySettings: ObservableObject {
         }
     }
 
+    @Published var isFormattingBarVisible: Bool {
+        didSet {
+            UserDefaults.standard.set(isFormattingBarVisible, forKey: Keys.formattingBarVisible)
+        }
+    }
+
     @Published var isTypewriterScrollingEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isTypewriterScrollingEnabled, forKey: Keys.typewriterScrolling)
+        }
+    }
+
+    @Published var isMarkdownMarkupHidden: Bool {
+        didSet {
+            UserDefaults.standard.set(isMarkdownMarkupHidden, forKey: Keys.markdownMarkupHidden)
         }
     }
 
@@ -463,7 +481,11 @@ final class ValentineTypographySettings: ObservableObject {
             self.backgroundPreset = .system
         }
 
+        self.isFormattingBarVisible = defaults.bool(forKey: Keys.formattingBarVisible)
         self.isTypewriterScrollingEnabled = defaults.bool(forKey: Keys.typewriterScrolling)
+        self.isMarkdownMarkupHidden = defaults.object(forKey: Keys.markdownMarkupHidden) != nil
+            ? defaults.bool(forKey: Keys.markdownMarkupHidden)
+            : true
         self.isFrenchQuotesEnabled = defaults.bool(forKey: Keys.frenchQuotes)
         self.isTypographicApostropheEnabled = defaults.bool(forKey: Keys.typographicApostrophe)
         self.isSmartEllipsisEnabled = defaults.object(forKey: Keys.smartEllipsis) != nil
@@ -502,7 +524,9 @@ final class ValentineTypographySettings: ObservableObject {
             firstLineIndentPoints: indentPoints,
             maxColumnWidth: columnWidth,
             backgroundPreset: backgroundPreset,
+            isFormattingBarVisible: isFormattingBarVisible,
             isTypewriterScrollingEnabled: isTypewriterScrollingEnabled,
+            isMarkdownMarkupHidden: isMarkdownMarkupHidden,
             isFrenchQuotesEnabled: isFrenchQuotesEnabled,
             isTypographicApostropheEnabled: isTypographicApostropheEnabled,
             isSmartEllipsisEnabled: isSmartEllipsisEnabled,
@@ -534,10 +558,12 @@ final class ValentineTypographySettings: ObservableObject {
         firstLineIndentPreset = .none
         columnWidthPreset = .sixtyFive
         backgroundPreset = .system
+        isFormattingBarVisible = false
     }
 
     func resetWritingToDefaults() {
         isTypewriterScrollingEnabled = false
+        isMarkdownMarkupHidden = true
         isFrenchQuotesEnabled = false
         isTypographicApostropheEnabled = false
         isSmartEllipsisEnabled = true
