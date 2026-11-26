@@ -22,7 +22,10 @@ final class ValentineWorkspaceManager: ObservableObject {
 
     private let bookmarkKey = "valentine.workspace.rootFolderBookmark"
     private let textExtensions: Set<String> = ["md", "markdown", "txt"]
+    private let autoRefreshInterval: TimeInterval = 3.0
     private var isAccessingSecurityScope = false
+    private var refreshTimer: Timer?
+    private var lifecycleObservers: [NSObjectProtocol] = []
 
     private var allSupportedExtensions: Set<String> {
         textExtensions.union(ValentineImageStore.supportedExtensions)
@@ -30,9 +33,14 @@ final class ValentineWorkspaceManager: ObservableObject {
 
     private init() {
         restoreRootFolder()
+        observeAppLifecycle()
     }
 
     deinit {
+        stopAutoRefreshTimer()
+        for observer in lifecycleObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
         stopAccessingCurrentRoot()
     }
 
@@ -52,10 +60,65 @@ final class ValentineWorkspaceManager: ObservableObject {
 
     func refresh() {
         guard let rootFolderURL else {
-            items = []
+            if !items.isEmpty {
+                items = []
+            }
             return
         }
-        items = scanDirectory(at: rootFolderURL)
+
+        let targetRoot = rootFolderURL
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let self else { return }
+            let scanned = self.scanDirectory(at: targetRoot)
+            DispatchQueue.main.async {
+                guard self.rootFolderURL?.standardizedFileURL == targetRoot.standardizedFileURL else { return }
+                if self.items != scanned {
+                    self.items = scanned
+                }
+            }
+        }
+    }
+
+    private func observeAppLifecycle() {
+        let center = NotificationCenter.default
+        let becomeActive = center.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refresh()
+            self?.startAutoRefreshTimerIfNeeded()
+        }
+
+        let resignActive = center.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.stopAutoRefreshTimer()
+        }
+
+        lifecycleObservers = [becomeActive, resignActive]
+    }
+
+    private func startAutoRefreshTimerIfNeeded() {
+        guard rootFolderURL != nil else {
+            stopAutoRefreshTimer()
+            return
+        }
+        guard refreshTimer == nil else { return }
+
+        let timer = Timer(timeInterval: autoRefreshInterval, repeats: true) { [weak self] _ in
+            self?.refresh()
+        }
+        timer.tolerance = 0.5
+        RunLoop.main.add(timer, forMode: .common)
+        refreshTimer = timer
+    }
+
+    private func stopAutoRefreshTimer() {
+        refreshTimer?.invalidate()
+        refreshTimer = nil
     }
 
     @discardableResult
@@ -123,7 +186,7 @@ final class ValentineWorkspaceManager: ObservableObject {
             return nil
         }
     }
-    
+
     @discardableResult
     func renameItem(at url: URL, to rawName: String) -> URL? {
         let sanitized = rawName
@@ -180,13 +243,14 @@ final class ValentineWorkspaceManager: ObservableObject {
             return false
         }
     }
-    
+
     private func setRootFolder(_ url: URL) {
         stopAccessingCurrentRoot()
         isAccessingSecurityScope = url.startAccessingSecurityScopedResource()
         rootFolderURL = url
         saveBookmark(for: url)
         refresh()
+        startAutoRefreshTimerIfNeeded()
     }
 
     private func saveBookmark(for url: URL) {
@@ -198,7 +262,6 @@ final class ValentineWorkspaceManager: ObservableObject {
             )
             UserDefaults.standard.set(data, forKey: bookmarkKey)
         } catch {
-            // Repli si l'application n'est pas sandboxée
             if let fallback = try? url.bookmarkData(
                 options: [],
                 includingResourceValuesForKeys: nil,
@@ -241,6 +304,7 @@ final class ValentineWorkspaceManager: ObservableObject {
 
         rootFolderURL = url
         refresh()
+        startAutoRefreshTimerIfNeeded()
     }
 
     private func stopAccessingCurrentRoot() {

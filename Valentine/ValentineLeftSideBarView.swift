@@ -46,12 +46,37 @@ struct ValentineLeftSidebarView: View {
     }
 
     var body: some View {
-        Group {
-            if let rootURL = workspace.rootFolderURL {
-                folderContentView(rootURL: rootURL)
-            } else {
-                emptyStateView
+        ZStack(alignment: .topTrailing) {
+            Group {
+                if let rootURL = workspace.rootFolderURL {
+                    folderContentView(rootURL: rootURL)
+                } else {
+                    emptyStateView
+                }
             }
+
+            Button {
+                workspace.chooseRootFolder()
+            } label: {
+                Image(systemName: "house")
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .background {
+                GlassEffectContainer {
+                    Circle()
+                        .fill(.clear)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .allowsHitTesting(false)
+            }
+            .help("Choisir ou changer le dossier racine (⌘⇧O)")
+            .padding(.top, 8)
+            .padding(.trailing, 56)
+            .ignoresSafeArea(.container, edges: .top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
@@ -135,26 +160,6 @@ struct ValentineLeftSidebarView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Nouveau dossier")
-
-                    Button {
-                        workspace.refresh()
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Actualiser le dossier")
-
-                    Button {
-                        workspace.chooseRootFolder()
-                    } label: {
-                        Image(systemName: "folder")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Changer de dossier racine")
                 }
 
                 if workspace.items.isEmpty && pendingCreation == nil {

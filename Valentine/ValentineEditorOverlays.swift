@@ -93,8 +93,15 @@ final class ValentineSelectionOverlayState: ObservableObject {
 
 struct ValentineEmptyEditorView: View {
     @ObservedObject private var typography = ValentineTypographySettings.shared
+    @State private var isKeyHovered = false
 
     private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
+
+    private var keycapNSImage: NSImage? {
+        NSImage(named: "ValentineKeyIcon")
+            ?? NSImage(named: "icon_1024")
+            ?? NSApp.applicationIconImage
+    }
 
     var body: some View {
         let snapshot = typography.snapshot
@@ -103,17 +110,47 @@ struct ValentineEmptyEditorView: View {
             Color(nsColor: snapshot.backgroundColor)
                 .ignoresSafeArea()
 
-            Text("VALENTINE")
-                .font(Font(snapshot.fontFamily.makeFont(size: 28, weight: .bold)))
-                .tracking(6)
-                .foregroundStyle(olivettiRed)
-                .accessibilityLabel("Valentine")
+            VStack(spacing: 22) {
+                if let image = keycapNSImage {
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 96, height: 96)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .scaleEffect(isKeyHovered ? 0.945 : 1.0)
+                        .offset(y: isKeyHovered ? 3.5 : 0)
+                        .shadow(
+                            color: Color.black.opacity(isKeyHovered ? 0.16 : 0.28),
+                            radius: isKeyHovered ? 4 : 14,
+                            x: 0,
+                            y: isKeyHovered ? 2 : 8
+                        )
+                        .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isKeyHovered)
+                        .onHover { hovering in
+                            isKeyHovered = hovering
+                        }
+                        .accessibilityHidden(true)
+                }
+
+                VStack(spacing: 8) {
+                    Text("VALENTINE")
+                        .font(Font(snapshot.fontFamily.makeFont(size: 28, weight: .bold)))
+                        .tracking(6)
+                        .foregroundStyle(olivettiRed)
+                        .accessibilityLabel("Valentine")
+
+                    Text("L’éditeur markdown «\u{00A0}made in France\u{00A0}»")
+                        .font(Font(snapshot.fontFamily.makeFont(size: 13.5, weight: .regular)))
+                        .foregroundStyle(Color(nsColor: snapshot.secondaryTextColor))
+                        .multilineTextAlignment(.center)
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(ValentineWindowChromeConfigurator(snapshot: snapshot))
     }
 }
-
 struct ValentineWindowChromeConfigurator: NSViewRepresentable {
     let snapshot: ValentineTypographySnapshot
 
