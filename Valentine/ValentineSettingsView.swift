@@ -165,7 +165,7 @@ private struct ValentineAppearanceSettingsTab: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Couleur de fond")
+                    Text("Thème")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.primary)
                     Spacer()
@@ -235,7 +235,7 @@ private struct ValentineAppearanceSettingsTab: View {
                 }
 
                 settingBlock(
-                    title: "Interligne",
+                    title: "Hauteur de ligne",
                     value: typography.lineSpacingPreset.rawValue
                 ) {
                     tickSlider(
@@ -251,7 +251,7 @@ private struct ValentineAppearanceSettingsTab: View {
                 }
 
                 settingBlock(
-                    title: "Largeur de colonne",
+                    title: "Largeur de ligne",
                     value: "\(typography.columnWidthCharacters) car."
                 ) {
                     tickSlider(
@@ -267,7 +267,7 @@ private struct ValentineAppearanceSettingsTab: View {
                 }
 
                 settingBlock(
-                    title: "Alinéa",
+                    title: "Retrait (alinéa)",
                     value: indentCount == 0 ? "Aucun" : "\(indentCount) car."
                 ) {
                     tickSlider(
@@ -287,7 +287,7 @@ private struct ValentineAppearanceSettingsTab: View {
 
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Palette de balisage flottante")
+                    Text("Barre de balisage flottante")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.primary)
                     Text("Afficher la barre de mise en forme en bas de l'éditeur")
@@ -321,7 +321,7 @@ private struct ValentineAppearanceSettingsTab: View {
                     }
                 }
                 .disabled(isDefaultAppearance)
-                .help("Rétablir la couleur de fond et la typographie par défaut")
+                .help("Rétablir les réglages par défaut")
             }
         }
         .padding(24)
@@ -433,7 +433,7 @@ private struct ValentineWritingSettingsTab: View {
                 sectionHeader("NAVIGATION")
 
                 toggleRow(
-                    title: "Machine à écrire",
+                    title: "Mode machine à écrire",
                     subtitle: "Maintenir la ligne active centrée (⌘⇧T)",
                     isOn: $typography.isTypewriterScrollingEnabled
                 )
@@ -446,7 +446,7 @@ private struct ValentineWritingSettingsTab: View {
 
                 toggleRow(
                     title: "Masquer le balisage Markdown",
-                    subtitle: "Masquer les symboles de syntaxe (#, **, ==, …) dans tout le document",
+                    subtitle: "Masquer les balises Markdown (#, **, ==, …) dans tout le document",
                     isOn: $typography.isMarkdownMarkupHidden
                 )
             }

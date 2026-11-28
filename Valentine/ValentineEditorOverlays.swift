@@ -141,7 +141,7 @@ struct ValentineEmptyEditorView: View {
                         .accessibilityLabel("Valentine")
 
                     Text("L’éditeur markdown «\u{00A0}made in France\u{00A0}»")
-                        .font(Font(snapshot.fontFamily.makeFont(size: 13.5, weight: .regular)))
+                        .font(Font(snapshot.fontFamily.makeFont(size: 15, weight: .regular)))
                         .foregroundStyle(Color(nsColor: snapshot.secondaryTextColor))
                         .multilineTextAlignment(.center)
                 }

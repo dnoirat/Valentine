@@ -23,6 +23,7 @@ enum MarkdownFormatter {
     private static let blockquotePrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*>[ \t]?)"#)
     private static let bulletPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+"#)
     private static let numberedPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)\d+\.[ \t]+"#)
+    private static let listContinuationRegex = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+]|(\d+)\.)([ \t]+)(.*)$"#)
     private static let hrLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
     private static let footnoteNumberRegex = try! NSRegularExpression(pattern: #"\[\^(\d+)\]"#)
 
@@ -114,6 +115,73 @@ enum MarkdownFormatter {
 
             textView.setSelectedRange(NSRange(location: textStorage.length, length: 0))
         }
+    }
+
+    // MARK: - Continuation et sortie de liste (Entrée / double Entrée)
+
+    static func handleNewline(in textView: NSTextView) -> Bool {
+        guard let textStorage = textView.textStorage else { return false }
+        let selectedRange = textView.selectedRange()
+        guard selectedRange.length == 0 else { return false }
+
+        let nsString = textView.string as NSString
+        let caret = selectedRange.location
+
+        let codeBlocks = CodeBlockRenderer.findCodeBlockRanges(in: textView.string)
+        if codeBlocks.contains(where: { NSLocationInRange(caret, $0) }) {
+            return false
+        }
+
+        let lineRange = nsString.lineRange(for: NSRange(location: caret, length: 0))
+        let rawLine = nsString.substring(with: lineRange)
+        let hasTrailingNewline = rawLine.hasSuffix("\n") || rawLine.hasSuffix("\r")
+        let cleanLine = rawLine.trimmingCharacters(in: .newlines)
+        let cleanLineNS = cleanLine as NSString
+
+        guard let match = listContinuationRegex.firstMatch(
+            in: cleanLine,
+            range: NSRange(location: 0, length: cleanLineNS.length)
+        ) else {
+            return false
+        }
+
+        let indent = cleanLineNS.substring(with: match.range(at: 1))
+        let marker = cleanLineNS.substring(with: match.range(at: 2))
+        let spacing = cleanLineNS.substring(with: match.range(at: 4))
+        let body = cleanLineNS.substring(with: match.range(at: 5))
+
+        // Second appui sur Entrée sur une ligne de liste vide -> arrêter la liste
+        if body.trimmingCharacters(in: .whitespaces).isEmpty {
+            let replacement = hasTrailingNewline ? "\n" : ""
+            replace(
+                range: lineRange,
+                with: replacement,
+                in: textView,
+                storage: textStorage,
+                newSelection: NSRange(location: lineRange.location, length: 0)
+            )
+            return true
+        }
+
+        // Premier appui sur Entrée -> continuer la liste avec le marqueur suivant
+        let nextMarker: String
+        if match.range(at: 3).location != NSNotFound,
+           let currentNumber = Int(cleanLineNS.substring(with: match.range(at: 3))) {
+            nextMarker = "\(currentNumber + 1)."
+        } else {
+            nextMarker = marker
+        }
+
+        let insertion = "\n\(indent)\(nextMarker)\(spacing)"
+        let newCaret = caret + (insertion as NSString).length
+        replace(
+            range: selectedRange,
+            with: insertion,
+            in: textView,
+            storage: textStorage,
+            newSelection: NSRange(location: newCaret, length: 0)
+        )
+        return true
     }
 
     // MARK: - Balises inline (ON/OFF)
@@ -318,39 +386,38 @@ enum MarkdownFormatter {
     }
 
     private static func hasForbiddenNeighbor(
-            in nsString: NSString,
-            openLocation: Int,
-            closeEnd: Int,
-            asterisk: Bool,
-            backtick: Bool
-        ) -> Bool {
-            if asterisk {
-                let prevIsStar = openLocation > 0 && nsString.character(at: openLocation - 1) == 42
-                let nextIsStar = closeEnd < nsString.length && nsString.character(at: closeEnd) == 42
+        in nsString: NSString,
+        openLocation: Int,
+        closeEnd: Int,
+        asterisk: Bool,
+        backtick: Bool
+    ) -> Bool {
+        if asterisk {
+            let prevIsStar = openLocation > 0 && nsString.character(at: openLocation - 1) == 42
+            let nextIsStar = closeEnd < nsString.length && nsString.character(at: closeEnd) == 42
 
-                if prevIsStar || nextIsStar {
-                    // Autorise uniquement ***mot*** (le * matched est entouré de ** supplémentaires de chaque côté)
-                    // Refuse **mot** (un seul * supplémentaire de chaque côté = gras seul, pas italique)
-                    let prevHasDoubleExtraStar = openLocation >= 2
-                        && nsString.character(at: openLocation - 1) == 42
-                        && nsString.character(at: openLocation - 2) == 42
-                        && (openLocation < 3 || nsString.character(at: openLocation - 3) != 42)
-                    let nextHasDoubleExtraStar = closeEnd + 1 < nsString.length
-                        && nsString.character(at: closeEnd) == 42
-                        && nsString.character(at: closeEnd + 1) == 42
-                        && (closeEnd + 2 >= nsString.length || nsString.character(at: closeEnd + 2) != 42)
+            if prevIsStar || nextIsStar {
+                let prevHasDoubleExtraStar = openLocation >= 2
+                    && nsString.character(at: openLocation - 1) == 42
+                    && nsString.character(at: openLocation - 2) == 42
+                    && (openLocation < 3 || nsString.character(at: openLocation - 3) != 42)
+                let nextHasDoubleExtraStar = closeEnd + 1 < nsString.length
+                    && nsString.character(at: closeEnd) == 42
+                    && nsString.character(at: closeEnd + 1) == 42
+                    && (closeEnd + 2 >= nsString.length || nsString.character(at: closeEnd + 2) != 42)
 
-                    if !(prevHasDoubleExtraStar && nextHasDoubleExtraStar) {
-                        return true
-                    }
+                if !(prevHasDoubleExtraStar && nextHasDoubleExtraStar) {
+                    return true
                 }
             }
-            if backtick {
-                if openLocation > 0 && nsString.character(at: openLocation - 1) == 96 { return true }
-                if closeEnd < nsString.length && nsString.character(at: closeEnd) == 96 { return true }
-            }
-            return false
         }
+        if backtick {
+            if openLocation > 0 && nsString.character(at: openLocation - 1) == 96 { return true }
+            if closeEnd < nsString.length && nsString.character(at: closeEnd) == 96 { return true }
+        }
+        return false
+    }
+
     // MARK: - Bloc de code (ON/OFF)
 
     private static func toggleCodeBlock(
@@ -391,7 +458,6 @@ enum MarkdownFormatter {
             return
         }
 
-        // Curseur vide : vérifier s'il est déjà entre ```\n et \n```
         if let emptyBlock = matchingSurroundingRange(
             around: selectedRange,
             open: openFence,
@@ -404,7 +470,6 @@ enum MarkdownFormatter {
             return
         }
 
-        // Vérifier si le curseur se trouve à l'intérieur d'un bloc de code existant
         let codeBlocks = CodeBlockRenderer.findCodeBlockRanges(in: textStorageString(nsString))
         if let existingBlock = codeBlocks.first(where: { NSLocationInRange(selectedRange.location, $0) || selectedRange.location == NSMaxRange($0) }) {
             let blockText = nsString.substring(with: existingBlock)
@@ -452,7 +517,6 @@ enum MarkdownFormatter {
                 return
             }
 
-            // Si le texte sélectionné est entouré par `[` et `](url)` -> supprimer le lien
             if selectedRange.location >= 1,
                nsString.character(at: selectedRange.location - 1) == 91 { // '['
                 let afterStart = NSMaxRange(selectedRange)
@@ -465,39 +529,107 @@ enum MarkdownFormatter {
                     return
                 }
             }
+        } else {
+            if let emptyDefaultLink = matchingSurroundingRange(
+                around: selectedRange,
+                open: "[",
+                close: "](https://)",
+                in: nsString,
+                disallowAdjacentAsterisk: false,
+                disallowAdjacentBacktick: false
+            ) {
+                replace(range: emptyDefaultLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyDefaultLink.location, length: 0))
+                return
+            }
 
-            let wrapped = "[\(selectedText)](https://)"
-            replace(range: selectedRange, with: wrapped, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location + 1, length: selectedRange.length))
-            return
+            if let emptyLink = matchingSurroundingRange(
+                around: selectedRange,
+                open: "[",
+                close: "]()",
+                in: nsString,
+                disallowAdjacentAsterisk: false,
+                disallowAdjacentBacktick: false
+            ) {
+                replace(range: emptyLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyLink.location, length: 0))
+                return
+            }
         }
 
-        // Curseur vide : vérifier si on est dans `[](https://)` ou `[]()`
-        if let emptyDefaultLink = matchingSurroundingRange(
-            around: selectedRange,
-            open: "[",
-            close: "](https://)",
-            in: nsString,
-            disallowAdjacentAsterisk: false,
-            disallowAdjacentBacktick: false
-        ) {
-            replace(range: emptyDefaultLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyDefaultLink.location, length: 0))
-            return
+        promptForLinkURL(in: textView) { rawURL in
+            guard let activeStorage = textView.textStorage else { return }
+            let currentSelection = textView.selectedRange()
+            let currentNSString = textView.string as NSString
+            let normalizedURL = normalizeLinkURL(rawURL)
+
+            if currentSelection.length > 0 {
+                let label = currentNSString.substring(with: currentSelection)
+                let replacement = "[\(label)](\(normalizedURL))"
+                let endCaret = currentSelection.location + (replacement as NSString).length
+                replace(
+                    range: currentSelection,
+                    with: replacement,
+                    in: textView,
+                    storage: activeStorage,
+                    newSelection: NSRange(location: endCaret, length: 0)
+                )
+            } else {
+                let placeholder = "texte du lien"
+                let replacement = "[\(placeholder)](\(normalizedURL))"
+                replace(
+                    range: currentSelection,
+                    with: replacement,
+                    in: textView,
+                    storage: activeStorage,
+                    newSelection: NSRange(location: currentSelection.location + 1, length: (placeholder as NSString).length)
+                )
+            }
+        }
+    }
+
+    private static func promptForLinkURL(in textView: NSTextView, completion: @escaping (String) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = "Insérer un lien"
+        alert.informativeText = "Saisissez l’adresse URL de destination :"
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "Insérer")
+        alert.addButton(withTitle: "Annuler")
+
+        let urlField = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        urlField.placeholderString = "[https://exemple.fr](https://exemple.fr)"
+        urlField.bezelStyle = .roundedBezel
+        urlField.usesSingleLineMode = true
+        urlField.lineBreakMode = .byTruncatingTail
+
+        if let pasteboardString = NSPasteboard.general.string(forType: .string)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           let candidateURL = URL(string: pasteboardString),
+           let scheme = candidateURL.scheme?.lowercased(),
+           ["http", "https", "mailto"].contains(scheme) {
+            urlField.stringValue = pasteboardString
         }
 
-        if let emptyLink = matchingSurroundingRange(
-            around: selectedRange,
-            open: "[",
-            close: "]()",
-            in: nsString,
-            disallowAdjacentAsterisk: false,
-            disallowAdjacentBacktick: false
-        ) {
-            replace(range: emptyLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyLink.location, length: 0))
-            return
+        alert.accessoryView = urlField
+        alert.window.initialFirstResponder = urlField
+
+        let handleResponse: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .alertFirstButtonReturn else { return }
+            let trimmed = urlField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            completion(trimmed)
         }
 
-        let template = "[](https://)"
-        replace(range: selectedRange, with: template, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location + 1, length: 0))
+        if let window = textView.window {
+            alert.beginSheetModal(for: window, completionHandler: handleResponse)
+        } else {
+            handleResponse(alert.runModal())
+        }
+    }
+
+    private static func normalizeLinkURL(_ rawURL: String) -> String {
+        if rawURL.contains("://") || rawURL.hasPrefix("mailto:") || rawURL.hasPrefix("#") || rawURL.hasPrefix("/") {
+            return rawURL
+        }
+        return "https://\(rawURL)"
     }
 
     // MARK: - Titres, citations, listes et règle horizontale (ON/OFF)
@@ -524,11 +656,9 @@ enum MarkdownFormatter {
             let cleanedLine = lineNS.substring(from: NSMaxRange(match.range))
 
             if existingHashes.count == clampedLevel {
-                // Même niveau de titre -> suppression (OFF)
                 replacement = cleanedLine
                 delta = -match.range.length
             } else {
-                // Changement de niveau de titre
                 replacement = targetPrefix + cleanedLine
                 delta = (targetPrefix as NSString).length - match.range.length
             }
@@ -672,7 +802,6 @@ enum MarkdownFormatter {
         let trimmed = lineText.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedNS = trimmed as NSString
 
-        // Si la ligne courante est déjà une règle horizontale -> suppression (OFF)
         if !trimmed.isEmpty,
            hrLineRegex.firstMatch(in: trimmed, range: NSRange(location: 0, length: trimmedNS.length)) != nil {
             replace(range: lineRange, with: "", in: textView, storage: storage, newSelection: NSRange(location: lineRange.location, length: 0))

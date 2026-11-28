@@ -469,7 +469,7 @@ struct ValentineRightSidebarView: View {
                         .padding(.leading, 26)
 
                     statisticRow(
-                        label: "Lecture moyenne",
+                        label: "Temps de lecture",
                         value: statistics.readingTimeLabel,
                         systemImage: "clock",
                         highlightValue: true

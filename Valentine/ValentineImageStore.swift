@@ -21,7 +21,7 @@ enum ValentineImageStoreError: LocalizedError {
 
 final class ValentineImageStore {
     static let shared = ValentineImageStore()
-    static let folderName = "ressources"
+    static let folderName = "img"
     static let filePrefix = "img-"
     static let supportedExtensions: Set<String> = ["png", "jpg", "jpeg"]
 
@@ -45,7 +45,7 @@ final class ValentineImageStore {
         supportedExtensions.contains(url.pathExtension.lowercased())
     }
 
-    // MARK: - Répertoire "ressources"
+    // MARK: - Répertoire "img"
 
     /// Retourne l'URL du dossier `ressources` à côté du fichier `.md` (ou un dossier temporaire pour un brouillon) et le crée si nécessaire.
     func ensureResourcesDirectory(for documentURL: URL?) throws -> URL {

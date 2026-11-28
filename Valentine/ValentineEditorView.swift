@@ -450,6 +450,13 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             updateTitlebarGlass(for: textView)
             updateActiveFormats(for: textView)
         }
+        
+        func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+                return MarkdownFormatter.handleNewline(in: textView)
+            }
+            return false
+        }
 
         private func observeScrollBoundsIfNeeded(for textView: NSTextView) {
             guard boundsObserver == nil, let clipView = textView.enclosingScrollView?.contentView else { return }

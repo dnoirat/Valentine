@@ -324,6 +324,9 @@ struct ValentineApp: App {
                 Toggle("Défilement machine à écrire", isOn: $typography.isTypewriterScrollingEnabled)
                     .keyboardShortcut("t", modifiers: [.command, .shift])
 
+                Toggle("Masquer le balisage Markdown", isOn: $typography.isMarkdownMarkupHidden)
+                                    .keyboardShortcut("/", modifiers: [.command])
+                
                 Divider()
 
                 Button("Agrandir le texte") {
@@ -351,6 +354,7 @@ struct ValentineApp: App {
                 .disabled(typography.sizePreset == .m)
             }
 
+            
             CommandMenu("Balisage") {
                 Button("Gras") {
                     postOrApply(.bold, notification: .valentineFormatBold)
@@ -430,7 +434,7 @@ struct ValentineApp: App {
                 }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
 
-                Button("Règle horizontale") {
+                Button("Séparateur") {
                     postOrApply(.horizontalRule, notification: .valentineFormatHorizontalRule)
                 }
 
