@@ -499,71 +499,82 @@ enum MarkdownFormatter {
 
     // MARK: - Lien (ON/OFF)
 
-    private static func toggleLink(
-        in textView: NSTextView,
-        storage: NSTextStorage,
-        nsString: NSString,
-        selectedRange: NSRange
-    ) {
-        let linkRegex = try! NSRegularExpression(pattern: #"^\[([^\]]*)\]\(([^)]*)\)$"#)
+        private static func toggleLink(
+            in textView: NSTextView,
+            storage: NSTextStorage,
+            nsString: NSString,
+            selectedRange: NSRange
+        ) {
+            let linkRegex = try! NSRegularExpression(pattern: #"^\[([^\]]*)\]\(([^)]*)\)$"#)
 
-        if selectedRange.length > 0 {
-            let selectedText = nsString.substring(with: selectedRange)
-            let fullMatchRange = NSRange(location: 0, length: (selectedText as NSString).length)
+            if selectedRange.length > 0 {
+                let selectedText = nsString.substring(with: selectedRange)
+                let fullMatchRange = NSRange(location: 0, length: (selectedText as NSString).length)
 
-            if let match = linkRegex.firstMatch(in: selectedText, range: fullMatchRange) {
-                let label = (selectedText as NSString).substring(with: match.range(at: 1))
-                replace(range: selectedRange, with: label, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location, length: (label as NSString).length))
-                return
-            }
+                // 1. La sélection est déjà un lien complet "[texte](url)" -> retirer le lien (OFF)
+                if let match = linkRegex.firstMatch(in: selectedText, range: fullMatchRange) {
+                    let label = (selectedText as NSString).substring(with: match.range(at: 1))
+                    replace(range: selectedRange, with: label, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location, length: (label as NSString).length))
+                    return
+                }
 
-            if selectedRange.location >= 1,
-               nsString.character(at: selectedRange.location - 1) == 91 { // '['
-                let afterStart = NSMaxRange(selectedRange)
-                let tailRange = NSRange(location: afterStart, length: nsString.length - afterStart)
-                let tail = nsString.substring(with: tailRange)
-                if tail.hasPrefix("]("), let closeParen = tail.firstIndex(of: ")") {
-                    let suffixLen = tail.distance(from: tail.startIndex, to: closeParen) + 1
-                    let fullLinkRange = NSRange(location: selectedRange.location - 1, length: 1 + selectedRange.length + suffixLen)
-                    replace(range: fullLinkRange, with: selectedText, in: textView, storage: storage, newSelection: NSRange(location: fullLinkRange.location, length: selectedRange.length))
+                // 2. La sélection est le libellé à l'intérieur de "[sélection](url)" -> retirer le lien (OFF)
+                if selectedRange.location >= 1,
+                   nsString.character(at: selectedRange.location - 1) == 91 { // '['
+                    let afterStart = NSMaxRange(selectedRange)
+                    let tailRange = NSRange(location: afterStart, length: nsString.length - afterStart)
+                    let tail = nsString.substring(with: tailRange)
+                    if tail.hasPrefix("]("), let closeParen = tail.firstIndex(of: ")") {
+                        let suffixLen = tail.distance(from: tail.startIndex, to: closeParen) + 1
+                        let fullLinkRange = NSRange(location: selectedRange.location - 1, length: 1 + selectedRange.length + suffixLen)
+                        replace(range: fullLinkRange, with: selectedText, in: textView, storage: storage, newSelection: NSRange(location: fullLinkRange.location, length: selectedRange.length))
+                        return
+                    }
+                }
+            } else {
+                // 3. Curseur vide dans un lien vide "[](https://)" ou "[]()" -> supprimer (OFF)
+                if let emptyDefaultLink = matchingSurroundingRange(
+                    around: selectedRange,
+                    open: "[",
+                    close: "](https://)",
+                    in: nsString,
+                    disallowAdjacentAsterisk: false,
+                    disallowAdjacentBacktick: false
+                ) {
+                    replace(range: emptyDefaultLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyDefaultLink.location, length: 0))
+                    return
+                }
+
+                if let emptyLink = matchingSurroundingRange(
+                    around: selectedRange,
+                    open: "[",
+                    close: "]()",
+                    in: nsString,
+                    disallowAdjacentAsterisk: false,
+                    disallowAdjacentBacktick: false
+                ) {
+                    replace(range: emptyLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyLink.location, length: 0))
                     return
                 }
             }
-        } else {
-            if let emptyDefaultLink = matchingSurroundingRange(
-                around: selectedRange,
-                open: "[",
-                close: "](https://)",
-                in: nsString,
-                disallowAdjacentAsterisk: false,
-                disallowAdjacentBacktick: false
-            ) {
-                replace(range: emptyDefaultLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyDefaultLink.location, length: 0))
-                return
-            }
 
-            if let emptyLink = matchingSurroundingRange(
-                around: selectedRange,
-                open: "[",
-                close: "]()",
-                in: nsString,
-                disallowAdjacentAsterisk: false,
-                disallowAdjacentBacktick: false
-            ) {
-                replace(range: emptyLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyLink.location, length: 0))
-                return
-            }
-        }
+            // 4. Création d'un nouveau lien
+            let hasSelection = selectedRange.length > 0
+            promptForLink(in: textView, askForLabel: !hasSelection) { labelInput, rawURL in
+                guard let activeStorage = textView.textStorage else { return }
+                let currentSelection = textView.selectedRange()
+                let currentNSString = textView.string as NSString
+                let normalizedURL = normalizeLinkURL(rawURL)
 
-        promptForLinkURL(in: textView) { rawURL in
-            guard let activeStorage = textView.textStorage else { return }
-            let currentSelection = textView.selectedRange()
-            let currentNSString = textView.string as NSString
-            let normalizedURL = normalizeLinkURL(rawURL)
+                let finalLabel: String
+                if currentSelection.length > 0 {
+                    finalLabel = currentNSString.substring(with: currentSelection)
+                } else {
+                    let trimmedLabel = labelInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                    finalLabel = trimmedLabel.isEmpty ? rawURL : trimmedLabel
+                }
 
-            if currentSelection.length > 0 {
-                let label = currentNSString.substring(with: currentSelection)
-                let replacement = "[\(label)](\(normalizedURL))"
+                let replacement = "[\(finalLabel)](\(normalizedURL))"
                 let endCaret = currentSelection.location + (replacement as NSString).length
                 replace(
                     range: currentSelection,
@@ -572,65 +583,91 @@ enum MarkdownFormatter {
                     storage: activeStorage,
                     newSelection: NSRange(location: endCaret, length: 0)
                 )
-            } else {
-                let placeholder = "texte du lien"
-                let replacement = "[\(placeholder)](\(normalizedURL))"
-                replace(
-                    range: currentSelection,
-                    with: replacement,
-                    in: textView,
-                    storage: activeStorage,
-                    newSelection: NSRange(location: currentSelection.location + 1, length: (placeholder as NSString).length)
-                )
             }
         }
-    }
 
-    private static func promptForLinkURL(in textView: NSTextView, completion: @escaping (String) -> Void) {
-        let alert = NSAlert()
-        alert.messageText = "Insérer un lien"
-        alert.informativeText = "Saisissez l’adresse URL de destination :"
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: "Insérer")
-        alert.addButton(withTitle: "Annuler")
+        private static func promptForLink(
+            in textView: NSTextView,
+            askForLabel: Bool,
+            completion: @escaping (_ label: String, _ url: String) -> Void
+        ) {
+            let alert = NSAlert()
+            alert.messageText = "Insérer un lien"
+            alert.informativeText = askForLabel
+                ? "Renseignez le texte du lien et son adresse web :"
+                : "Collez ou saisissez uniquement l’adresse web de destination :"
+            alert.alertStyle = .informational
+            alert.addButton(withTitle: "Insérer")
+            alert.addButton(withTitle: "Annuler")
 
-        let urlField = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-        urlField.placeholderString = "[https://exemple.fr](https://exemple.fr)"
-        urlField.bezelStyle = .roundedBezel
-        urlField.usesSingleLineMode = true
-        urlField.lineBreakMode = .byTruncatingTail
+            let urlField = NSTextField()
+            urlField.placeholderString = "apple.com"
+            urlField.bezelStyle = .roundedBezel
+            urlField.usesSingleLineMode = true
+            urlField.lineBreakMode = .byTruncatingTail
 
-        if let pasteboardString = NSPasteboard.general.string(forType: .string)?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-           let candidateURL = URL(string: pasteboardString),
-           let scheme = candidateURL.scheme?.lowercased(),
-           ["http", "https", "mailto"].contains(scheme) {
-            urlField.stringValue = pasteboardString
+            if let pasteboardString = NSPasteboard.general.string(forType: .string)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+               let candidateURL = URL(string: pasteboardString),
+               let scheme = candidateURL.scheme?.lowercased(),
+               ["http", "https", "mailto"].contains(scheme) {
+                urlField.stringValue = pasteboardString
+            }
+
+            let labelField = NSTextField()
+            labelField.placeholderString = "Mon lien"
+            labelField.bezelStyle = .roundedBezel
+            labelField.usesSingleLineMode = true
+            labelField.lineBreakMode = .byTruncatingTail
+
+            if askForLabel {
+                let stack = NSStackView()
+                stack.orientation = .vertical
+                stack.alignment = .leading
+                stack.spacing = 6
+                stack.frame = NSRect(x: 0, y: 0, width: 320, height: 96)
+
+                let labelCaption = NSTextField(labelWithString: "Texte affiché :")
+                labelCaption.font = .systemFont(ofSize: 12, weight: .medium)
+                labelField.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
+
+                let urlCaption = NSTextField(labelWithString: "Adresse URL :")
+                urlCaption.font = .systemFont(ofSize: 12, weight: .medium)
+                urlField.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
+
+                stack.addArrangedSubview(labelCaption)
+                stack.addArrangedSubview(labelField)
+                stack.addArrangedSubview(urlCaption)
+                stack.addArrangedSubview(urlField)
+
+                alert.accessoryView = stack
+                alert.window.initialFirstResponder = labelField
+            } else {
+                urlField.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
+                alert.accessoryView = urlField
+                alert.window.initialFirstResponder = urlField
+            }
+
+            let handleResponse: (NSApplication.ModalResponse) -> Void = { response in
+                guard response == .alertFirstButtonReturn else { return }
+                let trimmedURL = urlField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmedURL.isEmpty else { return }
+                completion(labelField.stringValue, trimmedURL)
+            }
+
+            if let window = textView.window {
+                alert.beginSheetModal(for: window, completionHandler: handleResponse)
+            } else {
+                handleResponse(alert.runModal())
+            }
         }
 
-        alert.accessoryView = urlField
-        alert.window.initialFirstResponder = urlField
-
-        let handleResponse: (NSApplication.ModalResponse) -> Void = { response in
-            guard response == .alertFirstButtonReturn else { return }
-            let trimmed = urlField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return }
-            completion(trimmed)
+        private static func normalizeLinkURL(_ rawURL: String) -> String {
+            if rawURL.contains("://") || rawURL.hasPrefix("mailto:") || rawURL.hasPrefix("#") || rawURL.hasPrefix("/") {
+                return rawURL
+            }
+            return "https://\(rawURL)"
         }
-
-        if let window = textView.window {
-            alert.beginSheetModal(for: window, completionHandler: handleResponse)
-        } else {
-            handleResponse(alert.runModal())
-        }
-    }
-
-    private static func normalizeLinkURL(_ rawURL: String) -> String {
-        if rawURL.contains("://") || rawURL.hasPrefix("mailto:") || rawURL.hasPrefix("#") || rawURL.hasPrefix("/") {
-            return rawURL
-        }
-        return "https://\(rawURL)"
-    }
 
     // MARK: - Titres, citations, listes et règle horizontale (ON/OFF)
 
