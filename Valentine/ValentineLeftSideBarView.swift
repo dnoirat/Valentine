@@ -150,6 +150,17 @@ struct ValentineLeftSidebarView: View {
                                                     systemImage: workspace.isImgFolderHidden ? "eye" : "eye.slash"
                                                 )
                                             }
+                        
+                        Button {
+                                                    workspace.showFileExtensions.toggle()
+                                                } label: {
+                                                    Label(
+                                                        workspace.showFileExtensions
+                                                            ? "Masquer les extensions de fichiers"
+                                                            : "Afficher les extensions de fichiers",
+                                                        systemImage: workspace.showFileExtensions ? "eye.slash" : "eye"
+                                                    )
+                                                }
 
                                             Divider()
 
@@ -558,6 +569,7 @@ private struct ValentineFileBranchView: View {
 }
 
 private struct ValentineFileRowView: View {
+    @ObservedObject private var workspace = ValentineWorkspaceManager.shared
     let node: ValentineFileNode
     let depth: Int
     let isExpanded: Bool
@@ -630,19 +642,19 @@ private struct ValentineFileRowView: View {
                     }
             } else {
                 Button(action: onTapLabel) {
-                    HStack(spacing: 0) {
-                        Text(node.displayName)
-                            .font(.system(size: 12, weight: isActive && !node.isDirectory ? .semibold : .regular))
-                            .foregroundStyle(isActive && !node.isDirectory ? ValentineLeftSidebarView.olivettiRed : .primary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                                    HStack(spacing: 0) {
+                                        Text(workspace.showFileExtensions ? node.name : node.displayName)
+                                            .font(.system(size: 12, weight: isActive && !node.isDirectory ? .semibold : .regular))
+                                            .foregroundStyle(isActive && !node.isDirectory ? ValentineLeftSidebarView.olivettiRed : .primary)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
 
-                        Spacer(minLength: 0)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                                        Spacer(minLength: 0)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
             }
         }
         .padding(.leading, CGFloat(depth) * 12 + 4)

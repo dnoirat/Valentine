@@ -39,22 +39,30 @@ final class ValentineWorkspaceManager: ObservableObject {
     @Published private(set) var items: [ValentineFileNode] = []
 
     @Published var isImgFolderHidden: Bool {
-        didSet {
-            UserDefaults.standard.set(isImgFolderHidden, forKey: imgFolderHiddenKey)
-            refresh()
+            didSet {
+                UserDefaults.standard.set(isImgFolderHidden, forKey: imgFolderHiddenKey)
+                refresh()
+            }
         }
-    }
 
-    @Published var sortOrder: ValentineWorkspaceSortOrder {
-        didSet {
-            UserDefaults.standard.set(sortOrder.rawValue, forKey: sortOrderKey)
-            refresh()
+        @Published var showFileExtensions: Bool {
+            didSet {
+                UserDefaults.standard.set(showFileExtensions, forKey: showFileExtensionsKey)
+            }
         }
-    }
 
-    private let bookmarkKey = "valentine.workspace.rootFolderBookmark"
-    private let imgFolderHiddenKey = "valentine.workspace.isImgFolderHidden"
-    private let sortOrderKey = "valentine.workspace.sortOrder"
+        @Published var sortOrder: ValentineWorkspaceSortOrder {
+            didSet {
+                UserDefaults.standard.set(sortOrder.rawValue, forKey: sortOrderKey)
+                refresh()
+            }
+        }
+
+        private let bookmarkKey = "valentine.workspace.rootFolderBookmark"
+        private let imgFolderHiddenKey = "valentine.workspace.isImgFolderHidden"
+        private let showFileExtensionsKey = "valentine.workspace.showFileExtensions"
+        private let sortOrderKey = "valentine.workspace.sortOrder"
+    
     private let textExtensions: Set<String> = ["md", "markdown", "txt"]
     private let autoRefreshInterval: TimeInterval = 3.0
     private var isAccessingSecurityScope = false
@@ -70,6 +78,8 @@ final class ValentineWorkspaceManager: ObservableObject {
         self.isImgFolderHidden = defaults.object(forKey: imgFolderHiddenKey) != nil
             ? defaults.bool(forKey: imgFolderHiddenKey)
             : true
+
+        self.showFileExtensions = defaults.bool(forKey: showFileExtensionsKey)
 
         if let rawSort = defaults.string(forKey: sortOrderKey),
            let savedSort = ValentineWorkspaceSortOrder(rawValue: rawSort) {
