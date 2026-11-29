@@ -31,7 +31,7 @@ enum MarkdownFormatter {
         guard let textStorage = textView.textStorage else { return }
         let selectedRange = textView.selectedRange()
         let nsString = textView.string as NSString
-
+    
         switch action {
         case .bold:
             toggleInlinePair(open: "**", close: "**", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
@@ -73,30 +73,31 @@ enum MarkdownFormatter {
             toggleHorizontalRule(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
         case .table:
-            let needsLeadingNewline: Bool = {
-                guard selectedRange.location > 0 else { return false }
-                let prevChar = nsString.character(at: selectedRange.location - 1)
-                return prevChar != 10 && prevChar != 13
-            }()
-            let leading = needsLeadingNewline ? "\n\n" : ""
+                    guard !isCursorInsideTable(in: textView) else { return }
 
-            let endIndex = NSMaxRange(selectedRange)
-            let needsTrailingNewline: Bool = {
-                guard endIndex < nsString.length else { return true }
-                let nextChar = nsString.character(at: endIndex)
-                return nextChar != 10 && nextChar != 13
-            }()
-            let trailing = needsTrailingNewline ? "\n" : ""
+                    let needsLeadingNewline: Bool = {
+                        guard selectedRange.location > 0 else { return false }
+                        let prevChar = nsString.character(at: selectedRange.location - 1)
+                        return prevChar != 10 && prevChar != 13
+                    }()
+                    let leading = needsLeadingNewline ? "\n\n" : ""
 
-            let template = """
-            |  |  |  |
-            | --- | --- | --- |
-            |  |  |  |
-            """
-            let replacement = leading + template + trailing
-            let cursorOffset = (leading as NSString).length + 2
-            replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, newSelection: NSRange(location: selectedRange.location + cursorOffset, length: 0))
+                    let endIndex = NSMaxRange(selectedRange)
+                    let needsTrailingNewline: Bool = {
+                        guard endIndex < nsString.length else { return true }
+                        let nextChar = nsString.character(at: endIndex)
+                        return nextChar != 10 && nextChar != 13
+                    }()
+                    let trailing = needsTrailingNewline ? "\n" : ""
 
+                    let template = """
+                    |  |  |  |
+                    | --- | --- | --- |
+                    |  |  |  |
+                    """
+                    let replacement = leading + template + trailing
+                    let cursorOffset = (leading as NSString).length + 2
+                    replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, newSelection: NSRange(location: selectedRange.location + cursorOffset, length: 0))
         case .footnote:
             let existingNumbers = extractFootnoteNumbers(from: textStorage.string)
             let nextNumber = (existingNumbers.max() ?? 0) + 1
@@ -116,6 +117,25 @@ enum MarkdownFormatter {
             textView.setSelectedRange(NSRange(location: textStorage.length, length: 0))
         }
     }
+
+        static func isCursorInsideTable(in textView: NSTextView) -> Bool {
+            let selectedRange = textView.selectedRange()
+            if TableRenderer.isLocationInsideTable(selectedRange.location, in: textView) {
+                return true
+            }
+            if selectedRange.length > 0,
+               TableRenderer.isLocationInsideTable(max(0, NSMaxRange(selectedRange) - 1), in: textView) {
+                return true
+            }
+            let nsString = textView.string as NSString
+            guard nsString.length > 0 else { return false }
+            let safeLoc = min(selectedRange.location, nsString.length)
+            let lineRange = nsString.lineRange(for: NSRange(location: safeLoc, length: 0))
+            let trimmedLine = nsString.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmedLine.hasPrefix("|")
+        }
+
+        // MARK: - Continuation et sortie de liste (Entrée / double Entrée)
 
     // MARK: - Continuation et sortie de liste (Entrée / double Entrée)
 

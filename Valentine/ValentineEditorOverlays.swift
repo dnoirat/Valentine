@@ -71,6 +71,7 @@ struct ValentineSelectionFormats: Equatable {
 
 final class ValentineSelectionOverlayState: ObservableObject {
     @Published var activeFormats = ValentineSelectionFormats()
+    @Published var isInsideTable: Bool = false
     @Published var titlebarHeight: CGFloat = 0
     @Published var titlebarGlassOpacity: Double = 0
     weak var textView: NSTextView?
@@ -151,6 +152,7 @@ struct ValentineEmptyEditorView: View {
         .background(ValentineWindowChromeConfigurator(snapshot: snapshot))
     }
 }
+
 struct ValentineWindowChromeConfigurator: NSViewRepresentable {
     let snapshot: ValentineTypographySnapshot
 
@@ -233,26 +235,28 @@ struct ValentineBottomFormattingPalette: View {
         let systemImage: String
         let help: String
         let isActive: Bool
+        let isDisabled: Bool
         let action: MarkdownFormattingAction
     }
 
     private var inlineItems: [PaletteItem] {
         let formats = overlay.activeFormats
         return [
-            PaletteItem(id: "bold", systemImage: "bold", help: "Gras (⌘B)", isActive: formats.isBold, action: .bold),
-            PaletteItem(id: "italic", systemImage: "italic", help: "Italique (⌘I)", isActive: formats.isItalic, action: .italic),
-            PaletteItem(id: "highlight", systemImage: "highlighter", help: "Surlignage (⌘⇧H)", isActive: formats.isHighlight, action: .highlight),
-            PaletteItem(id: "strike", systemImage: "strikethrough", help: "Biffé (⌘⇧X)", isActive: formats.isStrikethrough, action: .strikethrough),
-            PaletteItem(id: "code", systemImage: "chevron.left.forwardslash.chevron.right", help: "Code inline (⌘E)", isActive: formats.isInlineCode, action: .inlineCode),
-            PaletteItem(id: "link", systemImage: "link", help: "Lien (⌘K)", isActive: formats.isLink, action: .link)
+            PaletteItem(id: "bold", systemImage: "bold", help: "Gras (⌘B)", isActive: formats.isBold, isDisabled: false, action: .bold),
+            PaletteItem(id: "italic", systemImage: "italic", help: "Italique (⌘I)", isActive: formats.isItalic, isDisabled: false, action: .italic),
+            PaletteItem(id: "highlight", systemImage: "highlighter", help: "Surlignage (⌘⇧H)", isActive: formats.isHighlight, isDisabled: false, action: .highlight),
+            PaletteItem(id: "strike", systemImage: "strikethrough", help: "Biffé (⌘⇧X)", isActive: formats.isStrikethrough, isDisabled: false, action: .strikethrough),
+            PaletteItem(id: "code", systemImage: "chevron.left.forwardslash.chevron.right", help: "Code inline (⌘E)", isActive: formats.isInlineCode, isDisabled: false, action: .inlineCode),
+            PaletteItem(id: "link", systemImage: "link", help: "Lien (⌘K)", isActive: formats.isLink, isDisabled: false, action: .link)
         ]
     }
 
     private var blockItems: [PaletteItem] {
         [
-            PaletteItem(id: "quote", systemImage: "text.quote", help: "Citation (⌘')", isActive: false, action: .blockquote),
-            PaletteItem(id: "bullet", systemImage: "list.bullet", help: "Liste à puces", isActive: false, action: .bulletList),
-            PaletteItem(id: "table", systemImage: "tablecells", help: "Tableau (⌥⌘T)", isActive: false, action: .table)
+            PaletteItem(id: "quote", systemImage: "text.quote", help: "Citation (⌘')", isActive: false, isDisabled: false, action: .blockquote),
+            PaletteItem(id: "bullet", systemImage: "list.bullet", help: "Liste à puces", isActive: false, isDisabled: false, action: .bulletList),
+            PaletteItem(id: "numbered", systemImage: "list.number", help: "Liste numérotée", isActive: false, isDisabled: false, action: .numberedList),
+            PaletteItem(id: "table", systemImage: "tablecells", help: "Tableau (⌥⌘T)", isActive: false, isDisabled: overlay.isInsideTable, action: .table)
         ]
     }
 
@@ -263,6 +267,7 @@ struct ValentineBottomFormattingPalette: View {
                     systemImage: item.systemImage,
                     help: item.help,
                     isActive: item.isActive,
+                    isDisabled: item.isDisabled,
                     accentColor: olivettiRed
                 ) {
                     overlay.apply(item.action)
@@ -274,11 +279,16 @@ struct ValentineBottomFormattingPalette: View {
                 .opacity(0.35)
                 .padding(.horizontal, 4)
 
+            ValentineHeadingHoverButton(accentColor: olivettiRed) { level in
+                overlay.apply(.heading(level: level))
+            }
+
             ForEach(blockItems) { item in
                 ValentinePaletteButton(
                     systemImage: item.systemImage,
                     help: item.help,
                     isActive: item.isActive,
+                    isDisabled: item.isDisabled,
                     accentColor: olivettiRed
                 ) {
                     overlay.apply(item.action)
@@ -289,6 +299,7 @@ struct ValentineBottomFormattingPalette: View {
                 systemImage: "photo",
                 help: "Insérer une image (⇧⌘I)",
                 isActive: false,
+                isDisabled: false,
                 accentColor: olivettiRed
             ) {
                 overlay.insertImage()
@@ -308,16 +319,145 @@ struct ValentineBottomFormattingPalette: View {
     }
 }
 
+private struct ValentineHeadingHoverButton: View {
+    let accentColor: Color
+    let onSelectLevel: (Int) -> Void
+
+    @State private var isHoveringButton = false
+    @State private var isHoveringMenu = false
+    @State private var closeTask: Task<Void, Never>?
+
+    private var isMenuVisible: Bool {
+        isHoveringButton || isHoveringMenu
+    }
+
+    var body: some View {
+        Button {
+            onSelectLevel(1)
+        } label: {
+            Image(systemName: "textformat.size")
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(isMenuVisible ? accentColor : .primary)
+                .frame(width: 30, height: 28)
+                .background {
+                    Circle()
+                        .fill(accentColor.opacity(isMenuVisible ? 0.12 : 0.0))
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help("Titre (survoler pour choisir le niveau)")
+        .onHover { hovering in
+            closeTask?.cancel()
+            if hovering {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
+                    isHoveringButton = true
+                }
+            } else {
+                closeTask = Task {
+                    try? await Task.sleep(nanoseconds: 140_000_000)
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            isHoveringButton = false
+                        }
+                    }
+                }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if isMenuVisible {
+                HStack(spacing: 2) {
+                    ForEach(1...6, id: \.self) { level in
+                        ValentineHeadingLevelPill(
+                            level: level,
+                            accentColor: accentColor
+                        ) {
+                            closeTask?.cancel()
+                            isHoveringButton = false
+                            isHoveringMenu = false
+                            onSelectLevel(level)
+                        }
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background {
+                    GlassEffectContainer(spacing: 2) {
+                        Capsule()
+                            .fill(.clear)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                    }
+                    .allowsHitTesting(false)
+                }
+                .shadow(color: Color.black.opacity(0.12), radius: 10, x: 0, y: 4)
+                .fixedSize()
+                .offset(y: -36)
+                .onHover { hovering in
+                    closeTask?.cancel()
+                    if hovering {
+                        isHoveringMenu = true
+                    } else {
+                        closeTask = Task {
+                            try? await Task.sleep(nanoseconds: 140_000_000)
+                            guard !Task.isCancelled else { return }
+                            await MainActor.run {
+                                withAnimation(.easeOut(duration: 0.16)) {
+                                    isHoveringMenu = false
+                                }
+                            }
+                        }
+                    }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
+            }
+        }
+    }
+}
+
+private struct ValentineHeadingLevelPill: View {
+    let level: Int
+    let accentColor: Color
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Text("H\(level)")
+                .font(.system(size: 11, weight: isHovered || level <= 2 ? .semibold : .regular))
+                .foregroundStyle(isHovered ? accentColor : .primary)
+                .frame(width: 26, height: 24)
+                .background {
+                    Circle()
+                        .fill(accentColor.opacity(isHovered ? 0.14 : 0.0))
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(.easeOut(duration: 0.12)) {
+                isHovered = hovering
+            }
+        }
+        .help("Titre \(level)")
+    }
+}
+
 private struct ValentinePaletteButton: View {
     let systemImage: String
     let help: String
     let isActive: Bool
+    var isDisabled: Bool = false
     let accentColor: Color
     let action: () -> Void
 
     @State private var isHovered = false
 
     private var iconColor: Color {
+        if isDisabled {
+            return .secondary.opacity(0.45)
+        }
         if isActive || isHovered {
             return accentColor
         }
@@ -325,6 +465,9 @@ private struct ValentinePaletteButton: View {
     }
 
     private var badgeOpacity: Double {
+        if isDisabled {
+            return 0.0
+        }
         if isActive {
             return isHovered ? 0.20 : 0.14
         }
@@ -344,6 +487,7 @@ private struct ValentinePaletteButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .disabled(isDisabled)
         .onHover { hovering in
             withAnimation(.easeOut(duration: 0.14)) {
                 isHovered = hovering

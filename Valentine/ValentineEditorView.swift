@@ -160,23 +160,22 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textContainer: existingContainer
         )
         textView.activeDocumentURL = fileURL
-        textView.activeDocumentURL = fileURL
-                textView.onRequestImageLayoutRefresh = { [weak textView, weak coordinator = context.coordinator] editedLineRange in
-                    guard let textView, let coordinator, let storage = textView.textStorage else { return }
-                    coordinator.highlighter.highlight(
-                        storage,
-                        editedRange: editedLineRange,
-                        editorColumnWidth: textView.maxColumnWidth,
-                        documentURL: coordinator.fileURL,
-                        onAsyncImageReady: { [weak textView] in
-                            textView?.needsDisplay = true
-                            textView?.updateImageResizeHandles()
-                        }
-                    )
-                    textView.needsLayout = true
-                    textView.needsDisplay = true
-                    textView.updateImageResizeHandles()
+        textView.onRequestImageLayoutRefresh = { [weak textView, weak coordinator = context.coordinator] editedLineRange in
+            guard let textView, let coordinator, let storage = textView.textStorage else { return }
+            coordinator.highlighter.highlight(
+                storage,
+                editedRange: editedLineRange,
+                editorColumnWidth: textView.maxColumnWidth,
+                documentURL: coordinator.fileURL,
+                onAsyncImageReady: { [weak textView] in
+                    textView?.needsDisplay = true
+                    textView?.updateImageResizeHandles()
                 }
+            )
+            textView.needsLayout = true
+            textView.needsDisplay = true
+            textView.updateImageResizeHandles()
+        }
         scrollView.documentView = textView
 
         let olivettiRed = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
@@ -450,7 +449,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             updateTitlebarGlass(for: textView)
             updateActiveFormats(for: textView)
         }
-        
+
         func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
             if commandSelector == #selector(NSResponder.insertNewline(_:)) {
                 return MarkdownFormatter.handleNewline(in: textView)
@@ -522,6 +521,32 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             guard let storage = textView.textStorage else { return }
             let selection = textView.selectedRange()
             selectionOverlay.textView = textView
+
+            let insideTable = MarkdownFormatter.isCursorInsideTable(in: textView)
+            if selectionOverlay.isInsideTable != insideTable {
+                selectionOverlay.isInsideTable = insideTable
+            }
+
+            if selection.length == 0 {
+                let snapshot = parent.typography.snapshot
+                var typing = textView.typingAttributes
+                let targetFont: NSFont
+                if storage.length > 0 {
+                    let probeIndex = selection.location > 0 ? min(selection.location - 1, storage.length - 1) : 0
+                    if let lineFont = storage.attribute(.font, at: probeIndex, effectiveRange: nil) as? NSFont,
+                       lineFont.pointSize > 1.0 {
+                        targetFont = lineFont
+                    } else {
+                        targetFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+                    }
+                } else {
+                    targetFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+                }
+                if (typing[.font] as? NSFont) != targetFont {
+                    typing[.font] = targetFont
+                    textView.typingAttributes = typing
+                }
+            }
 
             guard selection.length > 0, NSMaxRange(selection) <= storage.length else {
                 if selectionOverlay.activeFormats != ValentineSelectionFormats() {

@@ -305,15 +305,18 @@ final class MarkdownHighlighter {
                     let headingColor = level <= 2 ? self.accentColor : self.textColor
 
                     textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
-                    textStorage.addAttribute(.font, value: headingFont, range: titleTextRange)
+                    textStorage.addAttribute(.font, value: headingFont, range: match.range)
                     textStorage.addAttribute(.foregroundColor, value: headingColor, range: titleTextRange)
 
                     if revealMarkers {
-                        textStorage.addAttribute(.font, value: headingFont, range: hashesRange)
                         textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: hashesRange)
                     } else {
                         hideRange(hashesRange, in: textStorage)
-                        hideRange(spaceRange, in: textStorage)
+                        if titleTextRange.length > 0 {
+                            hideRange(spaceRange, in: textStorage)
+                        } else {
+                            textStorage.addAttribute(.foregroundColor, value: NSColor.clear, range: spaceRange)
+                        }
                     }
                 }
 
@@ -344,25 +347,30 @@ final class MarkdownHighlighter {
         }
 
         // 7. Citations (> texte)
-        applyRegex(Self.blockquoteRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            let markerRange = match.range(at: 1)
-            let spaceRange = match.range(at: 2)
-            let contentRange = match.range(at: 3)
+                applyRegex(Self.blockquoteRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                    let markerRange = match.range(at: 1)
+                    let spaceRange = match.range(at: 2)
+                    let contentRange = match.range(at: 3)
 
-            textStorage.addAttributes([
-                .valentineBlockquote: true,
-                .paragraphStyle: self.blockquoteParagraphStyle
-            ], range: match.range)
+                    textStorage.addAttributes([
+                        .valentineBlockquote: true,
+                        .paragraphStyle: self.blockquoteParagraphStyle,
+                        .font: self.baseFont
+                    ], range: match.range)
 
-            textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: contentRange)
+                    textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: contentRange)
 
-            if revealMarkers {
-                textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: markerRange)
-            } else {
-                hideRange(markerRange, in: textStorage)
-                hideRange(spaceRange, in: textStorage)
-            }
-        }
+                    if revealMarkers {
+                        textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: markerRange)
+                    } else {
+                        hideRange(markerRange, in: textStorage)
+                        if contentRange.length > 0 {
+                            hideRange(spaceRange, in: textStorage)
+                        } else {
+                            textStorage.addAttribute(.foregroundColor, value: NSColor.clear, range: spaceRange)
+                        }
+                    }
+                }
 
         // 8. Définitions de notes de bas de page ([^1]: note) — sans alinéa
         applyRegex(Self.footnoteDefRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
