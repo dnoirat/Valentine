@@ -46,53 +46,43 @@ struct ValentineLeftSidebarView: View {
     }
 
     var body: some View {
-        Group {
-            if let rootURL = workspace.rootFolderURL {
-                folderContentView(rootURL: rootURL)
-            } else {
-                emptyStateView
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
-        .toolbar {
-            ToolbarItem(placement: .automatic) {
-                Button {
-                    workspace.chooseRootFolder()
-                } label: {
-                    Image(systemName: "house")
+            Group {
+                if let rootURL = workspace.rootFolderURL {
+                    folderContentView(rootURL: rootURL)
+                } else {
+                    emptyStateView
                 }
-                .help("Choisir ou changer le dossier racine (⌘⇧O)")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
+            .onChange(of: workspace.rootFolderURL) { _, _ in
+                expandedFolderIDs.removeAll()
+                selectedFolderURL = nil
+                renamingNodeURL = nil
+                pendingCreation = nil
+            }
+            .alert(
+                itemPendingDeletion?.isDirectory == true ? "Supprimer le dossier ?" : "Supprimer le fichier ?",
+                isPresented: Binding(
+                    get: { itemPendingDeletion != nil },
+                    set: { if !$0 { itemPendingDeletion = nil } }
+                ),
+                presenting: itemPendingDeletion
+            ) { node in
+                Button("Placer dans la corbeille", role: .destructive) {
+                    confirmDelete(node)
+                }
+                Button("Annuler", role: .cancel) {
+                    itemPendingDeletion = nil
+                }
+            } message: { node in
+                if node.isDirectory {
+                    Text("Le dossier « \(node.name) » et tout son contenu seront déplacés dans la corbeille.")
+                } else {
+                    Text("Le fichier « \(node.name) » sera déplacé dans la corbeille.")
+                }
             }
         }
-        .onChange(of: workspace.rootFolderURL) { _, _ in
-            expandedFolderIDs.removeAll()
-            selectedFolderURL = nil
-            renamingNodeURL = nil
-            pendingCreation = nil
-        }
-        .alert(
-            itemPendingDeletion?.isDirectory == true ? "Supprimer le dossier ?" : "Supprimer le fichier ?",
-            isPresented: Binding(
-                get: { itemPendingDeletion != nil },
-                set: { if !$0 { itemPendingDeletion = nil } }
-            ),
-            presenting: itemPendingDeletion
-        ) { node in
-            Button("Placer dans la corbeille", role: .destructive) {
-                confirmDelete(node)
-            }
-            Button("Annuler", role: .cancel) {
-                itemPendingDeletion = nil
-            }
-        } message: { node in
-            if node.isDirectory {
-                Text("Le dossier « \(node.name) » et tout son contenu seront déplacés dans la corbeille.")
-            } else {
-                Text("Le fichier « \(node.name) » sera déplacé dans la corbeille.")
-            }
-        }
-    }
 
     private var emptyStateView: some View {
         VStack {
@@ -128,59 +118,70 @@ struct ValentineLeftSidebarView: View {
 
                     Menu {
                         Button {
-                            startInlineCreation(isDirectory: false)
+                            workspace.chooseRootFolder()
                         } label: {
-                            Label("Nouveau fichier", systemImage: "doc.badge.plus")
+                            Label("Choisir un dossier racine…", systemImage: "folder")
                         }
-
-                        Button {
-                            startInlineCreation(isDirectory: true)
-                        } label: {
-                            Label("Nouveau dossier", systemImage: "folder.badge.plus")
-                        }
-
+                        
                         Divider()
 
+                        
                         Button {
-                            workspace.isImgFolderHidden.toggle()
-                        } label: {
-                            Label(
-                                workspace.isImgFolderHidden
-                                    ? "Afficher le dossier img"
-                                    : "Masquer le dossier img",
-                                systemImage: workspace.isImgFolderHidden ? "eye" : "eye.slash"
-                            )
-                        }
+                                                startInlineCreation(isDirectory: false)
+                                            } label: {
+                                                Label("Nouveau fichier", systemImage: "doc.badge.plus")
+                                            }
 
-                        Divider()
+                                            Button {
+                                                startInlineCreation(isDirectory: true)
+                                            } label: {
+                                                Label("Nouveau dossier", systemImage: "folder.badge.plus")
+                                            }
 
-                        Menu {
-                            ForEach(ValentineWorkspaceSortOrder.allCases) { order in
-                                Button {
-                                    workspace.sortOrder = order
-                                } label: {
-                                    if workspace.sortOrder == order {
-                                        Label(order.title, systemImage: "checkmark")
-                                    } else {
-                                        Text(order.title)
-                                    }
-                                }
-                            }
-                        } label: {
-                            Label("Trier par", systemImage: "arrow.up.arrow.down")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 22, height: 18)
-                            .contentShape(Rectangle())
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("Options du dossier")
-                }
+                                            Divider()
+
+                                            Button {
+                                                workspace.isImgFolderHidden.toggle()
+                                            } label: {
+                                                Label(
+                                                    workspace.isImgFolderHidden
+                                                        ? "Afficher le dossier img"
+                                                        : "Masquer le dossier img",
+                                                    systemImage: workspace.isImgFolderHidden ? "eye" : "eye.slash"
+                                                )
+                                            }
+
+                                            Divider()
+
+                                            Menu {
+                                                ForEach(ValentineWorkspaceSortOrder.allCases) { order in
+                                                    Button {
+                                                        workspace.sortOrder = order
+                                                    } label: {
+                                                        if workspace.sortOrder == order {
+                                                            Label(order.title, systemImage: "checkmark")
+                                                        } else {
+                                                            Text(order.title)
+                                                        }
+                                                    }
+                                                }
+                                            } label: {
+                                                Label("Trier par", systemImage: "arrow.up.arrow.down")
+                                            }
+
+                                            Divider()
+
+                                        } label: {
+                                            Image(systemName: "ellipsis")
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .foregroundStyle(.secondary)
+                                                .frame(width: 22, height: 18)
+                                                .contentShape(Rectangle())
+                                        }
+                                        .menuStyle(.borderlessButton)
+                                        .menuIndicator(.hidden)
+                                        .fixedSize()
+                                        .help("Options du dossier")                }
 
                 if workspace.items.isEmpty && pendingCreation == nil {
                     VStack(spacing: 6) {

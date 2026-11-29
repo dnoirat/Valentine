@@ -103,12 +103,23 @@ struct ValentineDocumentStatistics: Equatable {
         return formatter
     }()
 
+    private static let commentRegex = try! NSRegularExpression(pattern: #"%%[\s\S]*?%%"#)
+    private static let imageRegex = try! NSRegularExpression(pattern: #"!\[([^\]]*)\]\([^)\r\n]+\)"#)
+    private static let linkRegex = try! NSRegularExpression(pattern: #"(?<!!)\[([^\]]+)\]\([^)\s]+\)"#)
+    private static let headingPrefixRegex = try! NSRegularExpression(pattern: #"(?m)^[ \t]*#{1,6}[ \t]+"#)
+    private static let blockquotePrefixRegex = try! NSRegularExpression(pattern: #"(?m)^[ \t]*>[ \t]?"#)
+    private static let listPrefixRegex = try! NSRegularExpression(pattern: #"(?m)^[ \t]*(?:[-*+]|\d+\.)[ \t]+"#)
+    private static let hrLineRegex = try! NSRegularExpression(pattern: #"(?m)^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
+    private static let tableSeparatorRegex = try! NSRegularExpression(pattern: #"(?m)^[ \t]*\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*$"#)
+    private static let inlineMarkersRegex = try! NSRegularExpression(pattern: #"(\*\*\*|___|\*\*|__|~~|==|`)"#)
+
     static func compute(from text: String) -> ValentineDocumentStatistics {
         guard !text.isEmpty else { return .empty }
 
-        let characters = text.count
-        let rawLines = text.components(separatedBy: .newlines)
-        let lines = rawLines.count
+        let cleanedText = stripMarkdownSyntax(from: text)
+        let characters = cleanedText.count
+        let rawLines = cleanedText.components(separatedBy: .newlines)
+        let lines = cleanedText.isEmpty ? 0 : rawLines.count
         let paragraphs = rawLines.reduce(into: 0) { count, line in
             if !line.trimmingCharacters(in: .whitespaces).isEmpty {
                 count += 1
@@ -116,16 +127,16 @@ struct ValentineDocumentStatistics: Equatable {
         }
 
         var words = 0
-        text.enumerateSubstrings(
-            in: text.startIndex..<text.endIndex,
+        cleanedText.enumerateSubstrings(
+            in: cleanedText.startIndex..<cleanedText.endIndex,
             options: [.byWords, .substringNotRequired]
         ) { _, _, _, _ in
             words += 1
         }
 
         var sentences = 0
-        text.enumerateSubstrings(
-            in: text.startIndex..<text.endIndex,
+        cleanedText.enumerateSubstrings(
+            in: cleanedText.startIndex..<cleanedText.endIndex,
             options: [.bySentences]
         ) { substring, _, _, _ in
             if let substring, !substring.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -155,6 +166,46 @@ struct ValentineDocumentStatistics: Equatable {
             paragraphs: paragraphs,
             readingTimeLabel: readingTimeLabel
         )
+    }
+
+    private static func stripMarkdownSyntax(from source: String) -> String {
+        let mutable = NSMutableString(string: source)
+
+        // 1. Retirer les blocs de code clôturés (``` ... ```)
+        let codeBlocks = CodeBlockRenderer.findCodeBlockRanges(in: source)
+        for range in codeBlocks.reversed() {
+            mutable.replaceCharacters(in: range, with: "")
+        }
+
+        func replaceMatches(_ regex: NSRegularExpression, template: String) {
+            let fullRange = NSRange(location: 0, length: mutable.length)
+            regex.replaceMatches(in: mutable, options: [], range: fullRange, withTemplate: template)
+        }
+
+        // 2. Retirer les commentaires Obsidian/Valentine (%% ... %%)
+        replaceMatches(commentRegex, template: "")
+
+        // 3. Conserver uniquement la légende des images et le libellé des liens (ignorer les URLs/chemins)
+        replaceMatches(imageRegex, template: "$1")
+        replaceMatches(linkRegex, template: "$1")
+
+        // 4. Retirer les séparateurs horizontaux et lignes de structure de tableaux
+        replaceMatches(hrLineRegex, template: "")
+        replaceMatches(tableSeparatorRegex, template: "")
+
+        // 5. Retirer les préfixes de titres, citations et listes
+        replaceMatches(headingPrefixRegex, template: "")
+        replaceMatches(blockquotePrefixRegex, template: "")
+        replaceMatches(listPrefixRegex, template: "")
+
+        // 6. Retirer les marqueurs de formatage inline
+        replaceMatches(inlineMarkersRegex, template: "")
+
+        // 7. Remplacer les barres verticales de tableaux par des espaces pour éviter de coller les mots
+        let pipeRange = NSRange(location: 0, length: mutable.length)
+        mutable.replaceOccurrences(of: "|", with: " ", options: [], range: pipeRange)
+
+        return (mutable as String).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func formatReadingTime(wordCount: Int) -> String {
@@ -227,6 +278,24 @@ struct ValentineRightSidebarView: View {
         syncTargetDraft()
     }
 
+    private func stepDownTarget(from current: Int) -> Int {
+        let step = goalUnit.stepAmount
+        if current <= step {
+            return max(1, current - 10)
+        }
+        let remainder = current % step
+        return remainder == 0 ? max(1, current - step) : current - remainder
+    }
+
+    private func stepUpTarget(from current: Int) -> Int {
+        let step = goalUnit.stepAmount
+        if current < step {
+            return step
+        }
+        let remainder = current % step
+        return remainder == 0 ? current + step : current + (step - remainder)
+    }
+
     private func syncTargetDraft() {
         targetDraft = formattedNumber(max(1, goalTarget))
     }
@@ -260,8 +329,14 @@ struct ValentineRightSidebarView: View {
             syncTargetDraft()
         }
         .onDisappear {
+            commitTargetDraft()
             analysisWorkItem?.cancel()
             analysisWorkItem = nil
+        }
+        .onChange(of: selectedTab) { oldTab, _ in
+            if oldTab == .goals {
+                commitTargetDraft()
+            }
         }
         .onChange(of: text) { _, newText in
             scheduleDocumentAnalysis(from: newText)
@@ -655,9 +730,8 @@ struct ValentineRightSidebarView: View {
                         Spacer(minLength: 4)
 
                         Button {
-                            let step = goalUnit.stepAmount
                             withAnimation(springAnimation) {
-                                setGoalTarget(max(step, safeTarget - step))
+                                setGoalTarget(stepDownTarget(from: safeTarget))
                             }
                         } label: {
                             Image(systemName: "minus")
@@ -669,7 +743,7 @@ struct ValentineRightSidebarView: View {
                                 )
                         }
                         .buttonStyle(.plain)
-                        .disabled(!isGoalEnabled || safeTarget <= goalUnit.stepAmount)
+                        .disabled(!isGoalEnabled || safeTarget <= 1)
 
                         TextField("", text: $targetDraft)
                             .textFieldStyle(.roundedBorder)
@@ -687,7 +761,7 @@ struct ValentineRightSidebarView: View {
 
                         Button {
                             withAnimation(springAnimation) {
-                                setGoalTarget(safeTarget + goalUnit.stepAmount)
+                                setGoalTarget(stepUpTarget(from: safeTarget))
                             }
                         } label: {
                             Image(systemName: "plus")
@@ -699,7 +773,7 @@ struct ValentineRightSidebarView: View {
                                 )
                         }
                         .buttonStyle(.plain)
-                        .disabled(!isGoalEnabled)
+                        .disabled(!isGoalEnabled || safeTarget >= 10_000_000)
                     }
 
                     HStack(spacing: 6) {
@@ -802,7 +876,7 @@ struct ValentineRightSidebarView: View {
         let safeTargetLen = min(node.titleRange.length, maxLen - safeTargetLoc)
         let targetRange = NSRange(location: safeTargetLoc, length: safeTargetLen)
 
-        caretLocation = node.range.location
+        caretLocation = safeTargetLoc
         NotificationCenter.default.post(
             name: .valentineNavigateToRange,
             object: NSValue(range: targetRange)
@@ -826,6 +900,8 @@ struct ValentineRightSidebarView: View {
 
     private func scheduleDocumentAnalysis(from source: String) {
         analysisWorkItem?.cancel()
+        analysisWorkItem = nil
+
         let workItem = DispatchWorkItem {
             analyzeDocument(from: source)
         }
@@ -834,26 +910,34 @@ struct ValentineRightSidebarView: View {
     }
 
     private func analyzeDocument(from source: String) {
-            if source.isEmpty {
-                flatHeadings = []
-                headingTree = []
-                statistics = .empty
-                return
-            }
+        analysisWorkItem?.cancel()
+        analysisWorkItem = nil
 
-            DispatchQueue.global(qos: .userInitiated).async {
-                let parsedHeadings = ValentineMarkdownOutlineParser.parseHeadings(in: source)
-                let tree = ValentineMarkdownOutlineParser.buildTree(from: parsedHeadings)
-                let stats = ValentineDocumentStatistics.compute(from: source)
+        if source.isEmpty {
+            flatHeadings = []
+            headingTree = []
+            collapsedNodeIDs.removeAll()
+            statistics = .empty
+            return
+        }
 
-                DispatchQueue.main.async {
-                    guard self.text == source else { return }
-                    self.flatHeadings = parsedHeadings
-                    self.headingTree = tree
-                    self.statistics = stats
-                }
+        let workItem = DispatchWorkItem {
+            let parsedHeadings = ValentineMarkdownOutlineParser.parseHeadings(in: source)
+            let tree = ValentineMarkdownOutlineParser.buildTree(from: parsedHeadings)
+            let stats = ValentineDocumentStatistics.compute(from: source)
+
+            DispatchQueue.main.async {
+                guard self.text == source else { return }
+                let validIDs = Set(parsedHeadings.map(\.id))
+                self.collapsedNodeIDs.formIntersection(validIDs)
+                self.flatHeadings = parsedHeadings
+                self.headingTree = tree
+                self.statistics = stats
             }
         }
+        analysisWorkItem = workItem
+        DispatchQueue.global(qos: .userInitiated).async(execute: workItem)
+    }
 }
 
 // MARK: - Branche et ligne récursives (sans AnyView)

@@ -234,7 +234,6 @@ struct ValentineMainView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var isRightSidebarPresented: Bool = true
     @ObservedObject private var typography = ValentineTypographySettings.shared
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -252,14 +251,7 @@ struct ValentineMainView: View {
             ValentineInspectorPaneContainer(documentState: documentState)
         }
         .toolbar {
-            ToolbarItemGroup(placement: .automatic) {
-                Button {
-                    openSettings()
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .help("Réglages")
-
+            ToolbarItem(placement: .automatic) {
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) {
                         isRightSidebarPresented.toggle()
@@ -268,11 +260,6 @@ struct ValentineMainView: View {
                     Image(systemName: "sidebar.right")
                 }
                 .help(isRightSidebarPresented ? "Masquer le volet latéral" : "Afficher le volet latéral")
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .valentineToggleRightSidebar)) { _ in
-            withAnimation(.snappy(duration: 0.16)) {
-                isRightSidebarPresented.toggle()
             }
         }
         .onOpenURL { url in
