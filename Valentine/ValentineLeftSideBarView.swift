@@ -46,40 +46,25 @@ struct ValentineLeftSidebarView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Group {
-                if let rootURL = workspace.rootFolderURL {
-                    folderContentView(rootURL: rootURL)
-                } else {
-                    emptyStateView
-                }
+        Group {
+            if let rootURL = workspace.rootFolderURL {
+                folderContentView(rootURL: rootURL)
+            } else {
+                emptyStateView
             }
-
-            Button {
-                workspace.chooseRootFolder()
-            } label: {
-                Image(systemName: "house")
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .frame(width: 36, height: 36)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .background {
-                GlassEffectContainer {
-                    Circle()
-                        .fill(.clear)
-                        .glassEffect(.regular.interactive(), in: .circle)
-                }
-                .allowsHitTesting(false)
-            }
-            .help("Choisir ou changer le dossier racine (⌘⇧O)")
-            .padding(.top, 8)
-            .padding(.trailing, 56)
-            .ignoresSafeArea(.container, edges: .top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
+        .toolbar {
+            ToolbarItem(placement: .automatic) {
+                Button {
+                    workspace.chooseRootFolder()
+                } label: {
+                    Image(systemName: "house")
+                }
+                .help("Choisir ou changer le dossier racine (⌘⇧O)")
+            }
+        }
         .onChange(of: workspace.rootFolderURL) { _, _ in
             expandedFolderIDs.removeAll()
             selectedFolderURL = nil
@@ -141,25 +126,60 @@ struct ValentineLeftSidebarView: View {
 
                     Spacer(minLength: 4)
 
-                    Button {
-                        startInlineCreation(isDirectory: false)
-                    } label: {
-                        Image(systemName: "doc.badge.plus")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Nouveau fichier")
+                    Menu {
+                        Button {
+                            startInlineCreation(isDirectory: false)
+                        } label: {
+                            Label("Nouveau fichier", systemImage: "doc.badge.plus")
+                        }
 
-                    Button {
-                        startInlineCreation(isDirectory: true)
+                        Button {
+                            startInlineCreation(isDirectory: true)
+                        } label: {
+                            Label("Nouveau dossier", systemImage: "folder.badge.plus")
+                        }
+
+                        Divider()
+
+                        Button {
+                            workspace.isImgFolderHidden.toggle()
+                        } label: {
+                            Label(
+                                workspace.isImgFolderHidden
+                                    ? "Afficher le dossier img"
+                                    : "Masquer le dossier img",
+                                systemImage: workspace.isImgFolderHidden ? "eye" : "eye.slash"
+                            )
+                        }
+
+                        Divider()
+
+                        Menu {
+                            ForEach(ValentineWorkspaceSortOrder.allCases) { order in
+                                Button {
+                                    workspace.sortOrder = order
+                                } label: {
+                                    if workspace.sortOrder == order {
+                                        Label(order.title, systemImage: "checkmark")
+                                    } else {
+                                        Text(order.title)
+                                    }
+                                }
+                            }
+                        } label: {
+                            Label("Trier par", systemImage: "arrow.up.arrow.down")
+                        }
                     } label: {
-                        Image(systemName: "folder.badge.plus")
-                            .font(.system(size: 11, weight: .medium))
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.secondary)
+                            .frame(width: 22, height: 18)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .help("Nouveau dossier")
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Options du dossier")
                 }
 
                 if workspace.items.isEmpty && pendingCreation == nil {

@@ -2,11 +2,29 @@ import SwiftUI
 import AppKit
 import Combine
 
+enum ValentineWorkspaceSortOrder: String, CaseIterable, Identifiable {
+    case name
+    case creationDate
+    case modificationDate
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .name:             return "Nom"
+        case .creationDate:     return "Date de création"
+        case .modificationDate: return "Date de modification"
+        }
+    }
+}
+
 struct ValentineFileNode: Identifiable, Hashable {
     let id: URL
     let url: URL
     let name: String
     let isDirectory: Bool
+    let creationDate: Date
+    let modificationDate: Date
     var children: [ValentineFileNode]?
 
     var displayName: String {
@@ -20,7 +38,23 @@ final class ValentineWorkspaceManager: ObservableObject {
     @Published private(set) var rootFolderURL: URL?
     @Published private(set) var items: [ValentineFileNode] = []
 
+    @Published var isImgFolderHidden: Bool {
+        didSet {
+            UserDefaults.standard.set(isImgFolderHidden, forKey: imgFolderHiddenKey)
+            refresh()
+        }
+    }
+
+    @Published var sortOrder: ValentineWorkspaceSortOrder {
+        didSet {
+            UserDefaults.standard.set(sortOrder.rawValue, forKey: sortOrderKey)
+            refresh()
+        }
+    }
+
     private let bookmarkKey = "valentine.workspace.rootFolderBookmark"
+    private let imgFolderHiddenKey = "valentine.workspace.isImgFolderHidden"
+    private let sortOrderKey = "valentine.workspace.sortOrder"
     private let textExtensions: Set<String> = ["md", "markdown", "txt"]
     private let autoRefreshInterval: TimeInterval = 3.0
     private var isAccessingSecurityScope = false
@@ -32,6 +66,18 @@ final class ValentineWorkspaceManager: ObservableObject {
     }
 
     private init() {
+        let defaults = UserDefaults.standard
+        self.isImgFolderHidden = defaults.object(forKey: imgFolderHiddenKey) != nil
+            ? defaults.bool(forKey: imgFolderHiddenKey)
+            : true
+
+        if let rawSort = defaults.string(forKey: sortOrderKey),
+           let savedSort = ValentineWorkspaceSortOrder(rawValue: rawSort) {
+            self.sortOrder = savedSort
+        } else {
+            self.sortOrder = .name
+        }
+
         restoreRootFolder()
         observeAppLifecycle()
     }
@@ -67,9 +113,16 @@ final class ValentineWorkspaceManager: ObservableObject {
         }
 
         let targetRoot = rootFolderURL
+        let hideImg = isImgFolderHidden
+        let currentSort = sortOrder
+
         DispatchQueue.global(qos: .utility).async { [weak self] in
             guard let self else { return }
-            let scanned = self.scanDirectory(at: targetRoot)
+            let scanned = self.scanDirectory(
+                at: targetRoot,
+                hideImgFolder: hideImg,
+                sortOrder: currentSort
+            )
             DispatchQueue.main.async {
                 guard self.rootFolderURL?.standardizedFileURL == targetRoot.standardizedFileURL else { return }
                 if self.items != scanned {
@@ -314,8 +367,12 @@ final class ValentineWorkspaceManager: ObservableObject {
         }
     }
 
-    private func scanDirectory(at directoryURL: URL) -> [ValentineFileNode] {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isHiddenKey]
+    private func scanDirectory(
+        at directoryURL: URL,
+        hideImgFolder: Bool,
+        sortOrder: ValentineWorkspaceSortOrder
+    ) -> [ValentineFileNode] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isHiddenKey, .creationDateKey, .contentModificationDateKey]
         guard let contents = try? FileManager.default.contentsOfDirectory(
             at: directoryURL,
             includingPropertiesForKeys: keys,
@@ -330,15 +387,26 @@ final class ValentineWorkspaceManager: ObservableObject {
         for url in contents {
             let values = try? url.resourceValues(forKeys: Set(keys))
             let isDir = values?.isDirectory ?? false
+            let created = values?.creationDate ?? .distantPast
+            let modified = values?.contentModificationDate ?? created
 
             if isDir {
-                let subItems = scanDirectory(at: url)
+                if hideImgFolder && url.lastPathComponent.lowercased() == ValentineImageStore.folderName {
+                    continue
+                }
+                let subItems = scanDirectory(
+                    at: url,
+                    hideImgFolder: hideImgFolder,
+                    sortOrder: sortOrder
+                )
                 folders.append(
                     ValentineFileNode(
                         id: url,
                         url: url,
                         name: url.lastPathComponent,
                         isDirectory: true,
+                        creationDate: created,
+                        modificationDate: modified,
                         children: subItems
                     )
                 )
@@ -351,6 +419,8 @@ final class ValentineWorkspaceManager: ObservableObject {
                             url: url,
                             name: url.lastPathComponent,
                             isDirectory: false,
+                            creationDate: created,
+                            modificationDate: modified,
                             children: nil
                         )
                     )
@@ -359,7 +429,22 @@ final class ValentineWorkspaceManager: ObservableObject {
         }
 
         folders.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        files.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        files.sort { lhs, rhs in
+            switch sortOrder {
+            case .name:
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            case .creationDate:
+                if lhs.creationDate != rhs.creationDate {
+                    return lhs.creationDate > rhs.creationDate
+                }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            case .modificationDate:
+                if lhs.modificationDate != rhs.modificationDate {
+                    return lhs.modificationDate > rhs.modificationDate
+                }
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+        }
 
         return folders + files
     }

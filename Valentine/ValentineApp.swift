@@ -356,6 +356,12 @@ struct ValentineApp: App {
 
             
             CommandMenu("Balisage") {
+                
+                Toggle("Afficher / masquer la barre de balisage flottante", isOn: $typography.isFormattingBarVisible)
+                                    .keyboardShortcut("b", modifiers: [.command, .option])
+
+                Divider()
+               
                 Button("Gras") {
                     postOrApply(.bold, notification: .valentineFormatBold)
                 }
