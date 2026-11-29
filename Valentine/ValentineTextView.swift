@@ -11,6 +11,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             if abs(oldValue - maxColumnWidth) > 0.5 {
                 updateCenteredColumnInset()
                 updateImageResizeHandles()
+                updateTableCellHandle()
                 needsDisplay = true
             }
         }
@@ -39,6 +40,29 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     private var columnOriginX: CGFloat = 48
     private var cachedDefaultSelectedTextAttributes: [NSAttributedString.Key: Any]?
     private var quickLookImageURL: URL?
+
+    // Poignée contextuelle de cellule active/survolée dans les tableaux
+    private var hoveredTableCellContext: ActiveTableCellContext?
+    private lazy var tableCellHandleView: ValentineTableCellHandleView = {
+            let view = ValentineTableCellHandleView()
+            view.onWillOpenMenu = { [weak self] context in
+                guard let self else { return }
+                self.window?.makeFirstResponder(self)
+                self.setSelectedRange(NSRange(location: context.insertionLocation, length: 0))
+                self.updateNativeInsertionIndicatorVisibility()
+                self.needsDisplay = true
+            }
+            view.onRequestMutation = { [weak self] mutation in
+                self?.performTableMutation(mutation)
+            }
+            view.onCopyMarkdown = { [weak self] context in
+                self?.copyTableAsMarkdown(at: context.insertionLocation)
+            }
+            view.onExportMarkdown = { [weak self] context in
+                self?.exportTableAsMarkdownFile(at: context.insertionLocation)
+            }
+            return view
+        }()
 
     // Gestion des poignées Liquid Glass de redimensionnement d'image
     private var imageResizeHandles: [String: ValentineImageResizeHandleView] = [:]
@@ -82,6 +106,9 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         for handleView in imageResizeHandles.values where !handleView.isHidden {
             addCursorRect(handleView.frame, cursor: ValentineImageResizeHandleView.grabHoverCursor)
         }
+        if tableCellHandleView.superview != nil && !tableCellHandleView.isHidden {
+            addCursorRect(tableCellHandleView.frame, cursor: .arrow)
+        }
     }
 
     override func updateTrackingAreas() {
@@ -108,8 +135,25 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             updateImageResizeHandles()
         }
 
+        let isOverHandle = tableCellHandleView.superview != nil
+            && !tableCellHandleView.isHidden
+            && tableCellHandleView.frame.contains(point)
+
+        if !isOverHandle {
+            let newHoveredCell = TableRenderer.cellContext(at: point, in: self)
+            if newHoveredCell != hoveredTableCellContext {
+                hoveredTableCellContext = newHoveredCell
+                updateTableCellHandle()
+            }
+        }
+
         if imageResizeHandles.values.contains(where: { !$0.isHidden && $0.frame.contains(point) }) {
             ValentineImageResizeHandleView.grabHoverCursor.set()
+            return
+        }
+
+        if isOverHandle {
+            NSCursor.arrow.set()
             return
         }
 
@@ -121,6 +165,10 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             hoveredImagePath = nil
             updateImageResizeHandles()
         }
+        if hoveredTableCellContext != nil && !tableCellHandleView.isMenuOpen {
+            hoveredTableCellContext = nil
+            updateTableCellHandle()
+        }
         super.mouseExited(with: event)
     }
 
@@ -129,6 +177,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         super.layout()
         updateNativeInsertionIndicatorVisibility()
         updateImageResizeHandles()
+        updateTableCellHandle()
     }
 
     func updateCenteredColumnInset() {
@@ -168,6 +217,87 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             textContainerInset = NSSize(width: 0, height: targetInsetY)
         }
     }
+
+    // MARK: - Poignée contextuelle de cellule de tableau
+
+    func updateTableCellHandle() {
+        let activeContext = (window?.firstResponder === self) ? TableRenderer.activeCellContext(in: self) : nil
+        guard let context = hoveredTableCellContext ?? activeContext else {
+            if !tableCellHandleView.isHidden {
+                tableCellHandleView.isHidden = true
+                window?.invalidateCursorRects(for: self)
+            }
+            return
+        }
+
+        if tableCellHandleView.superview == nil {
+            addSubview(tableCellHandleView)
+        }
+
+        tableCellHandleView.cellContext = context
+
+        let handleSize = ValentineTableCellHandleView.handleSize
+        let rightMargin: CGFloat = 5
+        let targetX = round(max(context.cellRect.minX + 3, context.cellRect.maxX - handleSize - rightMargin))
+        let targetY = round(context.cellRect.midY - (handleSize / 2))
+        let targetFrame = NSRect(x: targetX, y: targetY, width: handleSize, height: handleSize)
+
+        let wasHidden = tableCellHandleView.isHidden
+        let frameChanged = tableCellHandleView.frame != targetFrame
+        if frameChanged {
+            tableCellHandleView.frame = targetFrame
+        }
+        tableCellHandleView.isHidden = false
+
+        if wasHidden || frameChanged {
+            window?.invalidateCursorRects(for: self)
+        }
+    }
+
+    private func performTableMutation(_ mutation: TableStructureMutation) {
+        window?.makeFirstResponder(self)
+        if TableRenderer.applyMutation(mutation, in: self) {
+            hoveredTableCellContext = nil
+            updateNativeInsertionIndicatorVisibility()
+            updateTableCellHandle()
+            centerCurrentLineIfNeeded(animated: false)
+            needsDisplay = true
+        }
+    }
+    
+    private func copyTableAsMarkdown(at location: Int) {
+            guard let markdown = TableRenderer.markdownString(forTableAt: location, in: self) else { return }
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(markdown, forType: .string)
+        }
+
+        private func exportTableAsMarkdownFile(at location: Int) {
+            guard let markdown = TableRenderer.markdownString(forTableAt: location, in: self) else { return }
+
+            let panel = NSSavePanel()
+            panel.title = "Exporter le tableau en Markdown"
+            panel.prompt = "Exporter"
+            panel.canCreateDirectories = true
+            panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
+
+            let baseName = activeDocumentURL?.deletingPathExtension().lastPathComponent ?? "Tableau"
+            panel.nameFieldStringValue = "\(baseName) - tableau.md"
+
+            let writeFile: (URL) -> Void = { destinationURL in
+                try? (markdown + "\n").write(to: destinationURL, atomically: true, encoding: .utf8)
+            }
+
+            if let window {
+                panel.beginSheetModal(for: window) { response in
+                    if response == .OK, let url = panel.url {
+                        writeFile(url)
+                    }
+                }
+            } else if panel.runModal() == .OK, let url = panel.url {
+                writeFile(url)
+            }
+        }
 
     // MARK: - Poignées Liquid Glass de redimensionnement
 
@@ -294,8 +424,6 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         needsDisplay = true
     }
 
-    /// Met à jour directement l'espacement du paragraphe et invalide la mise en page du `NSLayoutManager`
-    /// pour que le texte sous l'image monte ou descende de façon instantanée et fluide pendant le glisser.
     private func applyLiveImageResizeLayout(_ updatedRendered: ValentineRenderedImage) {
         guard let storage = textStorage,
               let layoutManager = layoutManager else {
@@ -608,6 +736,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             setSelectedRange(hitImage.lineRange)
             updateNativeInsertionIndicatorVisibility()
             updateImageResizeHandles()
+            updateTableCellHandle()
             needsDisplay = true
             if event.clickCount == 2 {
                 openQuickLook(for: hitImage.resolvedURL)
@@ -620,6 +749,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             window?.makeFirstResponder(self)
             setSelectedRange(NSRange(location: targetLocation, length: 0))
             updateNativeInsertionIndicatorVisibility()
+            updateTableCellHandle()
             centerCurrentLineIfNeeded(animated: true)
             needsDisplay = true
             return
@@ -629,6 +759,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             window?.makeFirstResponder(self)
             setSelectedRange(wordRange)
             updateNativeInsertionIndicatorVisibility()
+            updateTableCellHandle()
             needsDisplay = true
             return
         }
@@ -648,7 +779,9 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
 
     override func insertTab(_ sender: Any?) {
         if TableRenderer.handleNavigation(.nextCell, in: self) {
+            hoveredTableCellContext = nil
             updateNativeInsertionIndicatorVisibility()
+            updateTableCellHandle()
             centerCurrentLineIfNeeded(animated: false)
             return
         }
@@ -657,7 +790,9 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
 
     override func insertBacktab(_ sender: Any?) {
         if TableRenderer.handleNavigation(.previousCell, in: self) {
+            hoveredTableCellContext = nil
             updateNativeInsertionIndicatorVisibility()
+            updateTableCellHandle()
             centerCurrentLineIfNeeded(animated: false)
             return
         }
@@ -666,7 +801,9 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
 
     override func insertNewline(_ sender: Any?) {
         if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
+            hoveredTableCellContext = nil
             updateNativeInsertionIndicatorVisibility()
+            updateTableCellHandle()
             centerCurrentLineIfNeeded(animated: false)
             return
         }
@@ -697,6 +834,8 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             selectedTextAttributes = defaults
             cachedDefaultSelectedTextAttributes = nil
         }
+
+        updateTableCellHandle()
     }
 
     // MARK: - Quick Look & actions contextuelles d'image
@@ -894,7 +1033,277 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 }
 
-// MARK: - Bouton poignée Liquid Glass
+// MARK: - Bouton contextuel de cellule de tableau
+
+private final class ValentineTableCellHandleView: NSView {
+    static let handleSize: CGFloat = 20
+
+    var cellContext: ActiveTableCellContext?
+    var onWillOpenMenu: ((ActiveTableCellContext) -> Void)?
+    var onRequestMutation: ((TableStructureMutation) -> Void)?
+    var onCopyMarkdown: ((ActiveTableCellContext) -> Void)?
+    var onExportMarkdown: ((ActiveTableCellContext) -> Void)?
+    private(set) var isMenuOpen = false
+
+    private var trackingArea: NSTrackingArea?
+    private var isHovered = false
+    private var isPressed = false
+    private let button = NSButton()
+    private let olivettiRed = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
+
+    convenience init() {
+        self.init(frame: NSRect(x: 0, y: 0, width: Self.handleSize, height: Self.handleSize))
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setupView()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setupView()
+    }
+
+    private func setupView() {
+        wantsLayer = true
+        isHidden = true
+        toolTip = "Options de ligne, colonne et alignement"
+
+        let cornerRadius = Self.handleSize / 2
+
+        if #available(macOS 26.0, *) {
+            let glassView = NSGlassEffectView(frame: bounds)
+            glassView.autoresizingMask = [.width, .height]
+            glassView.cornerRadius = cornerRadius
+            glassView.style = .regular
+            addSubview(glassView)
+        } else {
+            let visualEffect = NSVisualEffectView(frame: bounds)
+            visualEffect.autoresizingMask = [.width, .height]
+            visualEffect.material = .popover
+            visualEffect.blendingMode = .withinWindow
+            visualEffect.state = .active
+            visualEffect.wantsLayer = true
+            visualEffect.layer?.cornerRadius = cornerRadius
+            visualEffect.layer?.masksToBounds = true
+            addSubview(visualEffect)
+        }
+
+        layer?.cornerRadius = cornerRadius
+        layer?.borderWidth = 0.5
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowOpacity = 0.12
+        layer?.shadowRadius = 2.5
+        layer?.shadowOffset = CGSize(width: 0, height: -1)
+
+        button.frame = bounds
+        button.autoresizingMask = [.width, .height]
+        button.isBordered = false
+        button.bezelStyle = .circular
+        button.title = ""
+        button.imagePosition = .imageOnly
+        button.focusRingType = .none
+
+        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 10, weight: .bold)
+        button.image = NSImage(
+            systemSymbolName: "ellipsis",
+            accessibilityDescription: "Options de cellule"
+        )?.withSymbolConfiguration(symbolConfig)
+        button.contentTintColor = .labelColor
+        button.target = self
+        button.action = #selector(handleButtonClicked(_:))
+        addSubview(button)
+
+        updateAppearance()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateAppearance()
+    }
+
+    private func updateAppearance() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            if isPressed || isMenuOpen {
+                layer?.backgroundColor = olivettiRed.withAlphaComponent(0.18).cgColor
+                layer?.borderColor = olivettiRed.withAlphaComponent(0.65).cgColor
+                button.contentTintColor = olivettiRed
+            } else if isHovered {
+                layer?.backgroundColor = olivettiRed.withAlphaComponent(0.11).cgColor
+                layer?.borderColor = olivettiRed.withAlphaComponent(0.45).cgColor
+                button.contentTintColor = olivettiRed
+            } else {
+                layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.82).cgColor
+                layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.22).cgColor
+                button.contentTintColor = .labelColor
+            }
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea {
+            removeTrackingArea(trackingArea)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: .arrow)
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        NSCursor.arrow.set()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        updateAppearance()
+        NSCursor.arrow.set()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        updateAppearance()
+    }
+
+    @objc private func handleButtonClicked(_ sender: NSButton) {
+        guard let context = cellContext else { return }
+        onWillOpenMenu?(context)
+
+        let menu = buildCellMenu(for: context)
+        isMenuOpen = true
+        isPressed = true
+        updateAppearance()
+
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height + 4), in: self)
+
+        isMenuOpen = false
+        isPressed = false
+        updateAppearance()
+    }
+
+    private func buildCellMenu(for context: ActiveTableCellContext) -> NSMenu {
+        let menu = NSMenu(title: "Tableau")
+        menu.autoenablesItems = false
+
+        menu.addItem(makeMenuItem(
+            title: "Aligner à gauche",
+            systemImage: "text.alignleft",
+            isChecked: context.alignment == .left,
+            action: #selector(handleAlignLeft)
+        ))
+        menu.addItem(makeMenuItem(
+            title: "Centrer",
+            systemImage: "text.aligncenter",
+            isChecked: context.alignment == .center,
+            action: #selector(handleAlignCenter)
+        ))
+        menu.addItem(makeMenuItem(
+            title: "Aligner à droite",
+            systemImage: "text.alignright",
+            isChecked: context.alignment == .right,
+            action: #selector(handleAlignRight)
+        ))
+
+        menu.addItem(.separator())
+
+        menu.addItem(makeMenuItem(
+            title: "Ajouter une ligne au-dessus",
+            systemImage: "arrow.up.to.line",
+            action: #selector(handleInsertRowAbove)
+        ))
+        menu.addItem(makeMenuItem(
+            title: "Ajouter une ligne en dessous",
+            systemImage: "arrow.down.to.line",
+            action: #selector(handleInsertRowBelow)
+        ))
+        menu.addItem(makeMenuItem(
+            title: "Supprimer la ligne",
+            systemImage: "trash",
+            isEnabled: !context.isHeader,
+            action: #selector(handleDeleteRow)
+        ))
+
+        menu.addItem(.separator())
+
+        menu.addItem(makeMenuItem(
+            title: "Ajouter une colonne à gauche",
+            systemImage: "arrow.left.to.line",
+            action: #selector(handleInsertColumnLeft)
+        ))
+        menu.addItem(makeMenuItem(
+            title: "Ajouter une colonne à droite",
+            systemImage: "arrow.right.to.line",
+            action: #selector(handleInsertColumnRight)
+        ))
+        menu.addItem(makeMenuItem(
+            title: "Supprimer la colonne",
+            systemImage: "trash",
+            isEnabled: context.columnCount > 2,
+            action: #selector(handleDeleteColumn)
+        ))
+        menu.addItem(makeMenuItem(
+            title: "Copier en Markdown",
+            systemImage: "doc.on.doc",
+            action: #selector(handleCopyMarkdown)
+        ))
+        menu.addItem(makeMenuItem(
+            title: "Exporter le tableau…",
+            systemImage: "square.and.arrow.up",
+            action: #selector(handleExportMarkdown)
+        ))
+
+        return menu
+    }
+
+    private func makeMenuItem(
+        title: String,
+        systemImage: String,
+        isChecked: Bool = false,
+        isEnabled: Bool = true,
+        action: Selector
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.isEnabled = isEnabled
+        item.state = isChecked ? .on : .off
+        if let image = NSImage(systemSymbolName: systemImage, accessibilityDescription: title) {
+            item.image = image
+        }
+        return item
+    }
+
+    @objc private func handleAlignLeft() { onRequestMutation?(.setColumnAlignment(.left)) }
+    @objc private func handleAlignCenter() { onRequestMutation?(.setColumnAlignment(.center)) }
+    @objc private func handleAlignRight() { onRequestMutation?(.setColumnAlignment(.right)) }
+    @objc private func handleInsertRowAbove() { onRequestMutation?(.insertRowAbove) }
+    @objc private func handleInsertRowBelow() { onRequestMutation?(.insertRowBelow) }
+    @objc private func handleDeleteRow() { onRequestMutation?(.deleteRow) }
+    @objc private func handleInsertColumnLeft() { onRequestMutation?(.insertColumnLeft) }
+    @objc private func handleInsertColumnRight() { onRequestMutation?(.insertColumnRight) }
+    @objc private func handleDeleteColumn() { onRequestMutation?(.deleteColumn) }
+    @objc private func handleCopyMarkdown() {
+            guard let context = cellContext else { return }
+            onCopyMarkdown?(context)
+        }
+
+        @objc private func handleExportMarkdown() {
+            guard let context = cellContext else { return }
+            onExportMarkdown?(context)
+        }
+}
+
+// MARK: - Bouton poignée Liquid Glass (images)
 
 private final class ValentineImageResizeHandleView: NSView {
     var renderedImage: ValentineRenderedImage?
@@ -908,7 +1317,6 @@ private final class ValentineImageResizeHandleView: NSView {
     private let iconView = NSImageView()
     private let olivettiRed = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
 
-    /// Curseur poignée ouverte au survol, fermée pendant le redimensionnement.
     static var grabHoverCursor: NSCursor { .openHand }
     static var grabbingDragCursor: NSCursor { .closedHand }
 
