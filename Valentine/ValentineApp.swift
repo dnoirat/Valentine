@@ -295,172 +295,166 @@ struct ValentineApp: App {
             ValentineMainView()
         }
         .commands {
-            CommandGroup(after: .newItem) {
-                Button("Choisir un dossier racine…") {
-                    ValentineWorkspaceManager.shared.chooseRootFolder()
-                }
-                .keyboardShortcut("o", modifiers: [.command, .shift])
+                    CommandGroup(after: .newItem) {
+                        Button("Choisir un dossier racine…") {
+                            ValentineWorkspaceManager.shared.chooseRootFolder()
+                        }
+                        .keyboardShortcut("o", modifiers: [.command, .shift])
 
-                Divider()
+                        Divider()
 
-                Button("Fermer la fenêtre") {
-                    NSApp.keyWindow?.performClose(nil)
-                }
-                .keyboardShortcut("w", modifiers: [.command])
-            }
+                        Button("Fermer la fenêtre") {
+                            NSApp.keyWindow?.performClose(nil)
+                        }
+                        .keyboardShortcut("w", modifiers: [.command])
+                    }
 
-            CommandGroup(after: .sidebar) {
-                Button("Afficher / Masquer le volet latéral") {
-                    NotificationCenter.default.post(name: .valentineToggleRightSidebar, object: nil)
-                }
-                .keyboardShortcut("i", modifiers: [.command, .option])
+                    CommandGroup(after: .toolbar) {
+                        Divider()
 
-                Divider()
-            }
+                        Toggle("Afficher la barre de balisage", isOn: $typography.isFormattingBarVisible)
+                            .keyboardShortcut("b", modifiers: [.command, .option])
 
-            CommandGroup(after: .toolbar) {
-                Divider()
+                        Toggle(
+                            "Afficher les balises Markdown",
+                            isOn: Binding(
+                                get: { !typography.isMarkdownMarkupHidden },
+                                set: { typography.isMarkdownMarkupHidden = !$0 }
+                            )
+                        )
+                        
+                        Toggle("Défilement machine à écrire", isOn: $typography.isTypewriterScrollingEnabled)
+                            .keyboardShortcut("t", modifiers: [.command, .shift])
+                        
+                        .keyboardShortcut("/", modifiers: [.command])
 
-                Toggle("Défilement machine à écrire", isOn: $typography.isTypewriterScrollingEnabled)
-                    .keyboardShortcut("t", modifiers: [.command, .shift])
+                        Divider()
 
-                Toggle("Masquer le balisage Markdown", isOn: $typography.isMarkdownMarkupHidden)
-                                    .keyboardShortcut("/", modifiers: [.command])
-                
-                Divider()
+                        Button("Agrandir le texte") {
+                            typography.increaseFontSize()
+                        }
+                        .keyboardShortcut("+", modifiers: [.command])
+                        .disabled(typography.sizePreset == ValentineFontSizePreset.allCases.last)
 
-                Button("Agrandir le texte") {
-                    typography.increaseFontSize()
-                }
-                .keyboardShortcut("+", modifiers: [.command])
-                .disabled(typography.sizePreset == ValentineFontSizePreset.allCases.last)
+                        Button("Agrandir le texte (clavier QWERTY)") {
+                            typography.increaseFontSize()
+                        }
+                        .keyboardShortcut("=", modifiers: [.command])
+                        .hidden()
 
-                Button("Agrandir le texte (clavier QWERTY)") {
-                    typography.increaseFontSize()
-                }
-                .keyboardShortcut("=", modifiers: [.command])
-                .hidden()
+                        Button("Réduire le texte") {
+                            typography.decreaseFontSize()
+                        }
+                        .keyboardShortcut("-", modifiers: [.command])
+                        .disabled(typography.sizePreset == ValentineFontSizePreset.allCases.first)
 
-                Button("Réduire le texte") {
-                    typography.decreaseFontSize()
-                }
-                .keyboardShortcut("-", modifiers: [.command])
-                .disabled(typography.sizePreset == ValentineFontSizePreset.allCases.first)
+                        Button("Taille par défaut") {
+                            typography.resetFontSize()
+                        }
+                        .keyboardShortcut("0", modifiers: [.command])
+                        .disabled(typography.sizePreset == .m)
+                    }
 
-                Button("Taille par défaut") {
-                    typography.resetFontSize()
-                }
-                .keyboardShortcut("0", modifiers: [.command])
-                .disabled(typography.sizePreset == .m)
-            }
+                    CommandMenu("Balisage") {
+                        Button("Gras") {
+                            postOrApply(.bold, notification: .valentineFormatBold)
+                        }
+                        .keyboardShortcut("b", modifiers: [.command])
 
-            
-            CommandMenu("Balisage") {
-                
-                Toggle("Afficher / masquer la barre de balisage flottante", isOn: $typography.isFormattingBarVisible)
-                                    .keyboardShortcut("b", modifiers: [.command, .option])
+                        Button("Italique") {
+                            postOrApply(.italic, notification: .valentineFormatItalic)
+                        }
+                        .keyboardShortcut("i", modifiers: [.command])
 
-                Divider()
-               
-                Button("Gras") {
-                    postOrApply(.bold, notification: .valentineFormatBold)
-                }
-                .keyboardShortcut("b", modifiers: [.command])
+                        Button("Biffé") {
+                            postOrApply(.strikethrough, notification: .valentineFormatStrikethrough)
+                        }
+                        .keyboardShortcut("x", modifiers: [.command, .shift])
 
-                Button("Italique") {
-                    postOrApply(.italic, notification: .valentineFormatItalic)
-                }
-                .keyboardShortcut("i", modifiers: [.command])
+                        Button("Surlignage") {
+                            postOrApply(.highlight, notification: .valentineFormatHighlight)
+                        }
+                        .keyboardShortcut("h", modifiers: [.command, .shift])
 
-                Button("Biffé") {
-                    postOrApply(.strikethrough, notification: .valentineFormatStrikethrough)
-                }
-                .keyboardShortcut("x", modifiers: [.command, .shift])
+                        Divider()
 
-                Button("Surlignage") {
-                    postOrApply(.highlight, notification: .valentineFormatHighlight)
-                }
-                .keyboardShortcut("h", modifiers: [.command, .shift])
+                        Button("Code inline") {
+                            postOrApply(.inlineCode, notification: .valentineFormatInlineCode)
+                        }
+                        .keyboardShortcut("e", modifiers: [.command])
 
-                Divider()
+                        Button("Bloc de code") {
+                            postOrApply(.codeBlock, notification: .valentineFormatCodeBlock)
+                        }
+                        .keyboardShortcut("k", modifiers: [.command, .shift])
 
-                Button("Code inline") {
-                    postOrApply(.inlineCode, notification: .valentineFormatInlineCode)
-                }
-                .keyboardShortcut("e", modifiers: [.command])
-
-                Button("Bloc de code") {
-                    postOrApply(.codeBlock, notification: .valentineFormatCodeBlock)
-                }
-                .keyboardShortcut("k", modifiers: [.command, .shift])
-
-                Menu("Titre") {
-                    ForEach(1...6, id: \.self) { level in
-                        Button("Titre \(level)") {
-                            if let textView = targetTextView() {
-                                MarkdownFormatter.apply(.heading(level: level), to: textView)
-                            } else {
-                                NotificationCenter.default.post(
-                                    name: .valentineFormatHeading,
-                                    object: level
-                                )
+                        Menu("Titre") {
+                            ForEach(1...6, id: \.self) { level in
+                                Button("Titre \(level)") {
+                                    if let textView = targetTextView() {
+                                        MarkdownFormatter.apply(.heading(level: level), to: textView)
+                                    } else {
+                                        NotificationCenter.default.post(
+                                            name: .valentineFormatHeading,
+                                            object: level
+                                        )
+                                    }
+                                }
                             }
                         }
+
+                        Divider()
+
+                        Button("Citation") {
+                            postOrApply(.blockquote, notification: .valentineFormatBlockquote)
+                        }
+                        .keyboardShortcut("'", modifiers: [.command])
+
+                        Button("Liste à puces") {
+                            postOrApply(.bulletList, notification: .valentineFormatBulletList)
+                        }
+
+                        Button("Liste numérotée") {
+                            postOrApply(.numberedList, notification: .valentineFormatNumberedList)
+                        }
+
+                        Divider()
+
+                        Button("Lien") {
+                            postOrApply(.link, notification: .valentineFormatLink)
+                        }
+                        .keyboardShortcut("k", modifiers: [.command])
+
+                        Button("Image…") {
+                            if let textView = targetTextView() as? ValentineTextView {
+                                textView.presentImagePickerPanel()
+                            } else {
+                                NotificationCenter.default.post(name: .valentineInsertImage, object: nil)
+                            }
+                        }
+                        .keyboardShortcut("i", modifiers: [.command, .shift])
+
+                        Button("Séparateur") {
+                            postOrApply(.horizontalRule, notification: .valentineFormatHorizontalRule)
+                        }
+
+                        Button("Tableau") {
+                            postOrApply(.table, notification: .valentineFormatTable)
+                        }
+                        .keyboardShortcut("t", modifiers: [.command, .option])
+
+                        Button("Note de bas de page") {
+                            postOrApply(.footnote, notification: .valentineFormatFootnote)
+                        }
+
+                        Divider()
+
+                        Button("Commentaire") {
+                            postOrApply(.comment, notification: .valentineFormatComment)
+                        }
+                        .keyboardShortcut("c", modifiers: [.command, .shift])
                     }
                 }
-
-                Divider()
-
-                Button("Citation") {
-                    postOrApply(.blockquote, notification: .valentineFormatBlockquote)
-                }
-                .keyboardShortcut("'", modifiers: [.command])
-
-                Button("Liste à puces") {
-                    postOrApply(.bulletList, notification: .valentineFormatBulletList)
-                }
-
-                Button("Liste numérotée") {
-                    postOrApply(.numberedList, notification: .valentineFormatNumberedList)
-                }
-
-                Divider()
-
-                Button("Lien") {
-                    postOrApply(.link, notification: .valentineFormatLink)
-                }
-                .keyboardShortcut("k", modifiers: [.command])
-
-                Button("Image…") {
-                    if let textView = targetTextView() as? ValentineTextView {
-                        textView.presentImagePickerPanel()
-                    } else {
-                        NotificationCenter.default.post(name: .valentineInsertImage, object: nil)
-                    }
-                }
-                .keyboardShortcut("i", modifiers: [.command, .shift])
-
-                Button("Séparateur") {
-                    postOrApply(.horizontalRule, notification: .valentineFormatHorizontalRule)
-                }
-
-                Button("Tableau") {
-                    postOrApply(.table, notification: .valentineFormatTable)
-                }
-                .keyboardShortcut("t", modifiers: [.command, .option])
-
-                Button("Note de bas de page") {
-                    postOrApply(.footnote, notification: .valentineFormatFootnote)
-                }
-
-                Divider()
-
-                Button("Commentaire") {
-                    postOrApply(.comment, notification: .valentineFormatComment)
-                }
-                .keyboardShortcut("c", modifiers: [.command, .shift])
-            }
-        }
 
         Settings {
             ValentineSettingsView()

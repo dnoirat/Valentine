@@ -66,7 +66,7 @@
         "INFOPLIST_FILE": "Valentine/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Valentine",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity",
-        "INFOPLIST_KEY_NSHumanReadableCopyright": "(c) 2026 - The French Frog - Tous droits réservés.",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "(c) 2026 - David Noirat - Tous droits réservés.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",
