@@ -1262,8 +1262,14 @@ private final class ValentineTableCellHandleView: NSView {
             systemImage: "square.and.arrow.up",
             action: #selector(handleExportMarkdown)
         ))
+        menu.addItem(.separator())
+                menu.addItem(makeMenuItem(
+                    title: "Supprimer le tableau",
+                    systemImage: "trash",
+                    action: #selector(handleDeleteTable)
+                ))
 
-        return menu
+                return menu
     }
 
     private func makeMenuItem(
@@ -1301,6 +1307,8 @@ private final class ValentineTableCellHandleView: NSView {
             guard let context = cellContext else { return }
             onExportMarkdown?(context)
         }
+    
+    @objc private func handleDeleteTable() { onRequestMutation?(.deleteTable) }
 }
 
 // MARK: - Bouton poignée Liquid Glass (images)

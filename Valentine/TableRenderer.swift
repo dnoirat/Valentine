@@ -18,6 +18,7 @@ enum TableStructureMutation {
     case insertColumnRight
     case deleteColumn
     case setColumnAlignment(MarkdownTableBlock.ColumnAlignment)
+    case deleteTable
 }
 
 struct ActiveTableCellContext: Equatable {
@@ -448,21 +449,39 @@ enum TableRenderer {
         }
 
         var targetBodyRow: Int? = bodyRowIndex
-        var targetIsHeader = isHeader
-        var targetCol = colIdx
+                var targetIsHeader = isHeader
+                var targetCol = colIdx
 
-        switch mutation {
-        case .insertRowAbove:
-            let emptyRow = Array(repeating: "", count: table.columnCount)
-            if isHeader {
-                rows.insert(emptyRow, at: 0)
-                targetIsHeader = false
-                targetBodyRow = 0
-            } else if let rIdx = bodyRowIndex {
-                rows.insert(emptyRow, at: rIdx)
-                targetIsHeader = false
-                targetBodyRow = rIdx
-            }
+                switch mutation {
+                case .deleteTable:
+                    var removalRange = table.fullRange
+                    let afterTable = NSMaxRange(removalRange)
+                    if afterTable < nsString.length, nsString.character(at: afterTable) == 10 {
+                        removalRange.length += 1
+                    }
+
+                    guard textView.shouldChangeText(in: removalRange, replacementString: "") else {
+                        return false
+                    }
+                    textStorage.replaceCharacters(in: removalRange, with: "")
+                    textView.didChangeText()
+
+                    let finalCaret = min(removalRange.location, (textView.string as NSString).length)
+                    moveCaret(to: finalCaret, in: textView)
+                    return true
+
+                case .insertRowAbove:
+                            let emptyRow = Array(repeating: "", count: table.columnCount)
+                            if isHeader {
+                                rows.insert(headers, at: 0)
+                                headers = emptyRow
+                                targetIsHeader = true
+                                targetBodyRow = nil
+                            } else if let rIdx = bodyRowIndex {
+                                rows.insert(emptyRow, at: rIdx)
+                                targetIsHeader = false
+                                targetBodyRow = rIdx
+                            }
 
         case .insertRowBelow:
             let emptyRow = Array(repeating: "", count: table.columnCount)
