@@ -44,25 +44,25 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     // Poignée contextuelle de cellule active/survolée dans les tableaux
     private var hoveredTableCellContext: ActiveTableCellContext?
     private lazy var tableCellHandleView: ValentineTableCellHandleView = {
-            let view = ValentineTableCellHandleView()
-            view.onWillOpenMenu = { [weak self] context in
-                guard let self else { return }
-                self.window?.makeFirstResponder(self)
-                self.setSelectedRange(NSRange(location: context.insertionLocation, length: 0))
-                self.updateNativeInsertionIndicatorVisibility()
-                self.needsDisplay = true
-            }
-            view.onRequestMutation = { [weak self] mutation in
-                self?.performTableMutation(mutation)
-            }
-            view.onCopyMarkdown = { [weak self] context in
-                self?.copyTableAsMarkdown(at: context.insertionLocation)
-            }
-            view.onExportMarkdown = { [weak self] context in
-                self?.exportTableAsMarkdownFile(at: context.insertionLocation)
-            }
-            return view
-        }()
+        let view = ValentineTableCellHandleView()
+        view.onWillOpenMenu = { [weak self] context in
+            guard let self else { return }
+            self.window?.makeFirstResponder(self)
+            self.setSelectedRange(NSRange(location: context.insertionLocation, length: 0))
+            self.updateNativeInsertionIndicatorVisibility()
+            self.needsDisplay = true
+        }
+        view.onRequestMutation = { [weak self] mutation in
+            self?.performTableMutation(mutation)
+        }
+        view.onCopyMarkdown = { [weak self] context in
+            self?.copyTableAsMarkdown(at: context.insertionLocation)
+        }
+        view.onExportMarkdown = { [weak self] context in
+            self?.exportTableAsMarkdownFile(at: context.insertionLocation)
+        }
+        return view
+    }()
 
     // Gestion des poignées Liquid Glass de redimensionnement d'image
     private var imageResizeHandles: [String: ValentineImageResizeHandleView] = [:]
@@ -247,6 +247,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         if frameChanged {
             tableCellHandleView.frame = targetFrame
         }
+        tableCellHandleView.updateAppearance()
         tableCellHandleView.isHidden = false
 
         if wasHidden || frameChanged {
@@ -264,40 +265,40 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             needsDisplay = true
         }
     }
-    
+
     private func copyTableAsMarkdown(at location: Int) {
-            guard let markdown = TableRenderer.markdownString(forTableAt: location, in: self) else { return }
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.setString(markdown, forType: .string)
+        guard let markdown = TableRenderer.markdownString(forTableAt: location, in: self) else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(markdown, forType: .string)
+    }
+
+    private func exportTableAsMarkdownFile(at location: Int) {
+        guard let markdown = TableRenderer.markdownString(forTableAt: location, in: self) else { return }
+
+        let panel = NSSavePanel()
+        panel.title = "Exporter le tableau en Markdown"
+        panel.prompt = "Exporter"
+        panel.canCreateDirectories = true
+        panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
+
+        let baseName = activeDocumentURL?.deletingPathExtension().lastPathComponent ?? "Tableau"
+        panel.nameFieldStringValue = "\(baseName) - tableau.md"
+
+        let writeFile: (URL) -> Void = { destinationURL in
+            try? (markdown + "\n").write(to: destinationURL, atomically: true, encoding: .utf8)
         }
 
-        private func exportTableAsMarkdownFile(at location: Int) {
-            guard let markdown = TableRenderer.markdownString(forTableAt: location, in: self) else { return }
-
-            let panel = NSSavePanel()
-            panel.title = "Exporter le tableau en Markdown"
-            panel.prompt = "Exporter"
-            panel.canCreateDirectories = true
-            panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
-
-            let baseName = activeDocumentURL?.deletingPathExtension().lastPathComponent ?? "Tableau"
-            panel.nameFieldStringValue = "\(baseName) - tableau.md"
-
-            let writeFile: (URL) -> Void = { destinationURL in
-                try? (markdown + "\n").write(to: destinationURL, atomically: true, encoding: .utf8)
-            }
-
-            if let window {
-                panel.beginSheetModal(for: window) { response in
-                    if response == .OK, let url = panel.url {
-                        writeFile(url)
-                    }
+        if let window {
+            panel.beginSheetModal(for: window) { response in
+                if response == .OK, let url = panel.url {
+                    writeFile(url)
                 }
-            } else if panel.runModal() == .OK, let url = panel.url {
-                writeFile(url)
             }
+        } else if panel.runModal() == .OK, let url = panel.url {
+            writeFile(url)
         }
+    }
 
     // MARK: - Poignées Liquid Glass de redimensionnement
 
@@ -1049,7 +1050,15 @@ private final class ValentineTableCellHandleView: NSView {
     private var isHovered = false
     private var isPressed = false
     private let button = NSButton()
-    private let olivettiRed = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
+    private var glassEffectView: NSView?
+
+    private var activeAccentColor: NSColor {
+        ValentineTypographySettings.shared.snapshot.accentColor
+    }
+
+    private var isDosBlue: Bool {
+        ValentineTypographySettings.shared.backgroundPreset == .dosBlue
+    }
 
     convenience init() {
         self.init(frame: NSRect(x: 0, y: 0, width: Self.handleSize, height: Self.handleSize))
@@ -1078,6 +1087,7 @@ private final class ValentineTableCellHandleView: NSView {
             glassView.cornerRadius = cornerRadius
             glassView.style = .regular
             addSubview(glassView)
+            glassEffectView = glassView
         } else {
             let visualEffect = NSVisualEffectView(frame: bounds)
             visualEffect.autoresizingMask = [.width, .height]
@@ -1123,20 +1133,54 @@ private final class ValentineTableCellHandleView: NSView {
         updateAppearance()
     }
 
-    private func updateAppearance() {
+    func updateAppearance() {
+        let accent = activeAccentColor
+        let dosBlue = isDosBlue
+        let dosNavy = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.45, alpha: 1.0)
+        let dosBg = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
+
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            if isPressed || isMenuOpen {
-                layer?.backgroundColor = olivettiRed.withAlphaComponent(0.18).cgColor
-                layer?.borderColor = olivettiRed.withAlphaComponent(0.65).cgColor
-                button.contentTintColor = olivettiRed
-            } else if isHovered {
-                layer?.backgroundColor = olivettiRed.withAlphaComponent(0.11).cgColor
-                layer?.borderColor = olivettiRed.withAlphaComponent(0.45).cgColor
-                button.contentTintColor = olivettiRed
+            if dosBlue {
+                if isPressed || isMenuOpen {
+                    let yellowHighlight = NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0)
+                    layer?.backgroundColor = yellowHighlight.cgColor
+                    layer?.borderColor = yellowHighlight.cgColor
+                    button.contentTintColor = dosBg
+                    if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                        glass.tintColor = yellowHighlight
+                    }
+                } else if isHovered {
+                    layer?.backgroundColor = accent.cgColor
+                    layer?.borderColor = NSColor.white.cgColor
+                    button.contentTintColor = dosBg
+                    if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                        glass.tintColor = accent
+                    }
+                } else {
+                    layer?.backgroundColor = dosNavy.withAlphaComponent(0.92).cgColor
+                    layer?.borderColor = accent.withAlphaComponent(0.65).cgColor
+                    button.contentTintColor = accent
+                    if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                        glass.tintColor = dosNavy
+                    }
+                }
             } else {
-                layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.82).cgColor
-                layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.22).cgColor
-                button.contentTintColor = .labelColor
+                if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                    glass.tintColor = nil
+                }
+                if isPressed || isMenuOpen {
+                    layer?.backgroundColor = accent.withAlphaComponent(0.18).cgColor
+                    layer?.borderColor = accent.withAlphaComponent(0.65).cgColor
+                    button.contentTintColor = accent
+                } else if isHovered {
+                    layer?.backgroundColor = accent.withAlphaComponent(0.11).cgColor
+                    layer?.borderColor = accent.withAlphaComponent(0.45).cgColor
+                    button.contentTintColor = accent
+                } else {
+                    layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.82).cgColor
+                    layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.22).cgColor
+                    button.contentTintColor = .labelColor
+                }
             }
         }
     }
@@ -1252,6 +1296,9 @@ private final class ValentineTableCellHandleView: NSView {
             isEnabled: context.columnCount > 2,
             action: #selector(handleDeleteColumn)
         ))
+
+        menu.addItem(.separator())
+
         menu.addItem(makeMenuItem(
             title: "Copier en Markdown",
             systemImage: "doc.on.doc",
@@ -1262,14 +1309,16 @@ private final class ValentineTableCellHandleView: NSView {
             systemImage: "square.and.arrow.up",
             action: #selector(handleExportMarkdown)
         ))
-        menu.addItem(.separator())
-                menu.addItem(makeMenuItem(
-                    title: "Supprimer le tableau",
-                    systemImage: "trash",
-                    action: #selector(handleDeleteTable)
-                ))
 
-                return menu
+        menu.addItem(.separator())
+
+        menu.addItem(makeMenuItem(
+            title: "Supprimer le tableau",
+            systemImage: "trash",
+            action: #selector(handleDeleteTable)
+        ))
+
+        return menu
     }
 
     private func makeMenuItem(
@@ -1299,16 +1348,16 @@ private final class ValentineTableCellHandleView: NSView {
     @objc private func handleInsertColumnRight() { onRequestMutation?(.insertColumnRight) }
     @objc private func handleDeleteColumn() { onRequestMutation?(.deleteColumn) }
     @objc private func handleCopyMarkdown() {
-            guard let context = cellContext else { return }
-            onCopyMarkdown?(context)
-        }
-
-        @objc private func handleExportMarkdown() {
-            guard let context = cellContext else { return }
-            onExportMarkdown?(context)
-        }
-    
-    @objc private func handleDeleteTable() { onRequestMutation?(.deleteTable) }
+        guard let context = cellContext else { return }
+        onCopyMarkdown?(context)
+    }
+    @objc private func handleExportMarkdown() {
+        guard let context = cellContext else { return }
+        onExportMarkdown?(context)
+    }
+    @objc private func handleDeleteTable() {
+        onRequestMutation?(.deleteTable)
+    }
 }
 
 // MARK: - Bouton poignée Liquid Glass (images)

@@ -96,6 +96,8 @@ struct ValentineEmptyEditorView: View {
     @ObservedObject private var typography = ValentineTypographySettings.shared
     @State private var isKeyHovered = false
 
+    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
+
     private var keycapNSImage: NSImage? {
         NSImage(named: "ValentineKeyIcon")
             ?? NSImage(named: "icon_1024")
@@ -104,7 +106,6 @@ struct ValentineEmptyEditorView: View {
 
     var body: some View {
         let snapshot = typography.snapshot
-        let activeAccent = Color(nsColor: snapshot.accentColor)
 
         ZStack {
             Color(nsColor: snapshot.backgroundColor)
@@ -137,7 +138,7 @@ struct ValentineEmptyEditorView: View {
                     Text("VALENTINE")
                         .font(Font(snapshot.fontFamily.makeFont(size: 28, weight: .bold)))
                         .tracking(6)
-                        .foregroundStyle(activeAccent)
+                        .foregroundStyle(olivettiRed)
                         .accessibilityLabel("Valentine")
 
                     Text("L’éditeur markdown «\u{00A0}made in France\u{00A0}»")
@@ -151,7 +152,6 @@ struct ValentineEmptyEditorView: View {
         .background(ValentineWindowChromeConfigurator(snapshot: snapshot))
     }
 }
-
 struct ValentineWindowChromeConfigurator: NSViewRepresentable {
     let snapshot: ValentineTypographySnapshot
 
@@ -349,8 +349,29 @@ private struct ValentineHeadingHoverButton: View {
         isHoveringButton || isHoveringMenu
     }
 
+    private func scheduleCloseCheck() {
+        closeTask?.cancel()
+        closeTask = Task {
+            try? await Task.sleep(nanoseconds: 140_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                withAnimation(.easeOut(duration: 0.14)) {
+                    isHoveringButton = false
+                    isHoveringMenu = false
+                }
+            }
+        }
+    }
+
+    private func closeImmediately() {
+        closeTask?.cancel()
+        isHoveringButton = false
+        isHoveringMenu = false
+    }
+
     var body: some View {
         Button {
+            closeImmediately()
             onSelectLevel(1)
         } label: {
             Image(systemName: "textformat.size")
@@ -366,77 +387,80 @@ private struct ValentineHeadingHoverButton: View {
         .buttonStyle(.plain)
         .help("Titre (survoler pour choisir le niveau)")
         .onHover { hovering in
-            closeTask?.cancel()
             if hovering {
+                closeTask?.cancel()
                 withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
                     isHoveringButton = true
                 }
             } else {
-                closeTask = Task {
-                    try? await Task.sleep(nanoseconds: 140_000_000)
-                    guard !Task.isCancelled else { return }
-                    await MainActor.run {
-                        withAnimation(.easeOut(duration: 0.16)) {
-                            isHoveringButton = false
-                        }
-                    }
+                isHoveringButton = false
+                if !isHoveringMenu {
+                    scheduleCloseCheck()
                 }
             }
         }
         .overlay(alignment: .bottom) {
             if isMenuVisible {
-                HStack(spacing: 2) {
-                    ForEach(1...6, id: \.self) { level in
-                        ValentineHeadingLevelPill(
-                            level: level,
-                            accentColor: accentColor
-                        ) {
-                            closeTask?.cancel()
-                            isHoveringButton = false
-                            isHoveringMenu = false
-                            onSelectLevel(level)
+                VStack(spacing: 0) {
+                    HStack(spacing: 2) {
+                        ForEach(1...6, id: \.self) { level in
+                            ValentineHeadingLevelPill(
+                                level: level,
+                                accentColor: accentColor
+                            ) {
+                                closeImmediately()
+                                onSelectLevel(level)
+                            }
                         }
                     }
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
-                .background {
-                    if isDosBlue {
-                        Capsule()
-                            .fill(ValentineTypographySettings.shared.snapshot.floatingBarBackgroundColor)
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(ValentineTypographySettings.shared.snapshot.floatingBarBorderColor, lineWidth: 1)
-                            )
-                    } else {
-                        GlassEffectContainer(spacing: 2) {
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .background {
+                        if isDosBlue {
                             Capsule()
-                                .fill(.clear)
-                                .glassEffect(.regular.interactive(), in: .capsule)
+                                .fill(ValentineTypographySettings.shared.snapshot.floatingBarBackgroundColor)
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(ValentineTypographySettings.shared.snapshot.floatingBarBorderColor, lineWidth: 1)
+                                )
+                        } else {
+                            GlassEffectContainer(spacing: 2) {
+                                Capsule()
+                                    .fill(.clear)
+                                    .glassEffect(.regular.interactive(), in: .capsule)
+                            }
+                            .allowsHitTesting(false)
                         }
-                        .allowsHitTesting(false)
                     }
+                    .shadow(color: Color.black.opacity(isDosBlue ? 0.35 : 0.12), radius: 10, x: 0, y: 4)
+
+                    // Pont transparent de 8 pt reliant la capsule au bouton pour éviter toute perte de survol
+                    Color.clear
+                        .frame(height: 8)
                 }
-                .shadow(color: Color.black.opacity(isDosBlue ? 0.35 : 0.12), radius: 10, x: 0, y: 4)
+                .contentShape(Rectangle())
                 .fixedSize()
-                .offset(y: -36)
+                .offset(y: -28)
                 .onHover { hovering in
-                    closeTask?.cancel()
                     if hovering {
+                        closeTask?.cancel()
                         isHoveringMenu = true
                     } else {
-                        closeTask = Task {
-                            try? await Task.sleep(nanoseconds: 140_000_000)
-                            guard !Task.isCancelled else { return }
-                            await MainActor.run {
-                                withAnimation(.easeOut(duration: 0.16)) {
-                                    isHoveringMenu = false
-                                }
-                            }
+                        isHoveringMenu = false
+                        if !isHoveringButton {
+                            scheduleCloseCheck()
                         }
                     }
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            closeImmediately()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification)) { _ in
+            if isMenuVisible {
+                closeImmediately()
             }
         }
     }

@@ -24,6 +24,7 @@ enum MarkdownFormatter {
     private static let bulletPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+"#)
     private static let numberedPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)\d+\.[ \t]+"#)
     private static let listContinuationRegex = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+]|(\d+)\.)([ \t]+)(.*)$"#)
+    private static let blockquoteContinuationRegex = try! NSRegularExpression(pattern: #"^([ \t]*>)([ \t]*)(.*)$"#)
     private static let hrLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
     private static let footnoteNumberRegex = try! NSRegularExpression(pattern: #"\[\^(\d+)\]"#)
 
@@ -135,8 +136,6 @@ enum MarkdownFormatter {
             return trimmedLine.hasPrefix("|")
         }
 
-        // MARK: - Continuation et sortie de liste (Entrée / double Entrée)
-
     // MARK: - Continuation et sortie de liste (Entrée / double Entrée)
 
     static func handleNewline(in textView: NSTextView) -> Bool {
@@ -162,7 +161,45 @@ enum MarkdownFormatter {
             in: cleanLine,
             range: NSRange(location: 0, length: cleanLineNS.length)
         ) else {
-            return false
+        
+        // Continuation et sortie de citation (> ) sur double Entrée
+                if let quoteMatch = blockquoteContinuationRegex.firstMatch(
+                    in: cleanLine,
+                    range: NSRange(location: 0, length: cleanLineNS.length)
+                ) {
+                    let prefix = cleanLineNS.substring(with: quoteMatch.range(at: 1))
+                    let rawSpacing = cleanLineNS.substring(with: quoteMatch.range(at: 2))
+                    let spacing = rawSpacing.isEmpty ? " " : rawSpacing
+                    let body = cleanLineNS.substring(with: quoteMatch.range(at: 3))
+
+                    // Second appui sur Entrée sur une ligne de citation vide -> sortir de la citation
+                    if body.trimmingCharacters(in: .whitespaces).isEmpty {
+                        let replacement = hasTrailingNewline ? "\n" : ""
+                        replace(
+                            range: lineRange,
+                            with: replacement,
+                            in: textView,
+                            storage: textStorage,
+                            newSelection: NSRange(location: lineRange.location, length: 0)
+                        )
+                        return true
+                    }
+
+                    // Premier appui sur Entrée -> continuer la citation sur la ligne suivante
+                    let insertion = "\n\(prefix)\(spacing)"
+                    let newCaret = caret + (insertion as NSString).length
+                    replace(
+                        range: selectedRange,
+                        with: insertion,
+                        in: textView,
+                        storage: textStorage,
+                        newSelection: NSRange(location: newCaret, length: 0)
+                    )
+                    return true
+                }
+
+                return false
+        
         }
 
         let indent = cleanLineNS.substring(with: match.range(at: 1))

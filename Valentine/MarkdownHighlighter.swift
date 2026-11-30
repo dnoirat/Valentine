@@ -252,10 +252,10 @@ final class MarkdownHighlighter {
                 ], range: sepBodyRange)
             }
 
-            TableRenderer.applyRowLayout(table.headerRow, table: table, to: textStorage, hiddenMarkerFont: hiddenMarkerFont)
-            for bodyRow in table.bodyRows {
-                TableRenderer.applyRowLayout(bodyRow, table: table, to: textStorage, hiddenMarkerFont: hiddenMarkerFont)
-            }
+            TableRenderer.applyRowLayout(table.headerRow, table: table, to: textStorage)
+                        for bodyRow in table.bodyRows {
+                            TableRenderer.applyRowLayout(bodyRow, table: table, to: textStorage)
+                        }
         }
 
         // 2 ter. Images Markdown autonomes `![alt](img/...)`

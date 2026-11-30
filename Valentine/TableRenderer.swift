@@ -203,7 +203,6 @@ enum TableRenderer {
         _ row: MarkdownTableBlock.RowLayout,
         table: MarkdownTableBlock,
         to textStorage: NSTextStorage,
-        hiddenMarkerFont: NSFont
     ) {
         let clampedRange = NSIntersectionRange(row.lineRange, NSRange(location: 0, length: textStorage.length))
         guard clampedRange.length > 0 else { return }
