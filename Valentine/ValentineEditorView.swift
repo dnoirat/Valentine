@@ -119,33 +119,39 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
     }
 
     private func applyTypography(
-        _ snapshot: ValentineTypographySnapshot,
-        to textView: ValentineTextView,
-        in scrollView: NSScrollView
-    ) {
-        let paragraphStyle = makeDefaultParagraphStyle(for: snapshot)
-        textView.maxColumnWidth = snapshot.maxColumnWidth
-        textView.editorBackgroundColor = snapshot.backgroundColor
-        textView.defaultParagraphStyle = paragraphStyle
+            _ snapshot: ValentineTypographySnapshot,
+            to textView: ValentineTextView,
+            in scrollView: NSScrollView
+        ) {
+            let paragraphStyle = makeDefaultParagraphStyle(for: snapshot)
+            textView.maxColumnWidth = snapshot.maxColumnWidth
+            textView.editorBackgroundColor = snapshot.backgroundColor
+            textView.defaultParagraphStyle = paragraphStyle
+            textView.insertionPointColor = snapshot.insertionPointColor
+            textView.linkTextAttributes = [
+                .foregroundColor: snapshot.accentColor,
+                .underlineStyle: NSUnderlineStyle.single.rawValue,
+                .cursor: NSCursor.pointingHand
+            ]
 
-        scrollView.appearance = snapshot.appearance
-        scrollView.drawsBackground = true
-        scrollView.backgroundColor = snapshot.backgroundColor
+            scrollView.appearance = snapshot.appearance
+            scrollView.drawsBackground = true
+            scrollView.backgroundColor = snapshot.backgroundColor
 
-        var typing = textView.typingAttributes
-        typing[.paragraphStyle] = paragraphStyle
-        typing[.font] = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
-        typing[.foregroundColor] = snapshot.textColor
-        textView.typingAttributes = typing
+            var typing = textView.typingAttributes
+            typing[.paragraphStyle] = paragraphStyle
+            typing[.font] = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+            typing[.foregroundColor] = snapshot.textColor
+            textView.typingAttributes = typing
 
-        textView.isTypewriterScrollingEnabled = snapshot.isTypewriterScrollingEnabled
+            textView.isTypewriterScrollingEnabled = snapshot.isTypewriterScrollingEnabled
 
-        if let storage = textView.textStorage, storage.length > 0 {
-            storage.edited(.editedAttributes, range: NSRange(location: 0, length: storage.length), changeInLength: 0)
+            if let storage = textView.textStorage, storage.length > 0 {
+                storage.edited(.editedAttributes, range: NSRange(location: 0, length: storage.length), changeInLength: 0)
+            }
+            textView.needsLayout = true
+            textView.needsDisplay = true
         }
-        textView.needsLayout = true
-        textView.needsDisplay = true
-    }
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSTextView.scrollableTextView()

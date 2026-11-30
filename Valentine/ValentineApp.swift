@@ -296,24 +296,19 @@ struct ValentineApp: App {
                         .keyboardShortcut("w", modifiers: [.command])
                     }
 
-                    CommandGroup(after: .toolbar) {
-                        Divider()
+            CommandGroup(after: .toolbar) {
+                                    Divider()
 
-                        Toggle("Afficher la barre de balisage", isOn: $typography.isFormattingBarVisible)
-                            .keyboardShortcut("b", modifiers: [.command, .option])
+                                    Toggle("Barre de balisage flottante", isOn: $typography.isFormattingBarVisible)
+                                        .keyboardShortcut("b", modifiers: [.command, .option])
 
-                        Toggle(
-                            "Afficher les balises Markdown",
-                            isOn: Binding(
-                                get: { !typography.isMarkdownMarkupHidden },
-                                set: { typography.isMarkdownMarkupHidden = !$0 }
-                            )
-                        )
-                        
-                        Toggle("Défilement machine à écrire", isOn: $typography.isTypewriterScrollingEnabled)
-                            .keyboardShortcut("t", modifiers: [.command, .shift])
-                        
-                        .keyboardShortcut("/", modifiers: [.command])
+                                    Toggle("Masquer les balises Markdown", isOn: $typography.isMarkdownMarkupHidden)
+                                        .keyboardShortcut("/", modifiers: [.command])
+
+                                    Toggle("Défilement machine à écrire", isOn: $typography.isTypewriterScrollingEnabled)
+                                        .keyboardShortcut("t", modifiers: [.command, .shift])
+
+                                    Divider()
 
                         Divider()
 

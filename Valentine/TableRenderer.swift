@@ -1059,121 +1059,124 @@ enum TableRenderer {
     }
 
     static func drawTables(in textView: NSTextView, dirtyRect: NSRect) {
-        let selectedRange = textView.selectedRange()
-        let isEditorFocused = textView.window?.firstResponder === textView
-        let activeCaretLocation: Int? = (isEditorFocused && selectedRange.length == 0) ? selectedRange.location : nil
-        let caretColor = textView.insertionPointColor ?? NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
+            let selectedRange = textView.selectedRange()
+            let isEditorFocused = textView.window?.firstResponder === textView
+            let activeCaretLocation: Int? = (isEditorFocused && selectedRange.length == 0) ? selectedRange.location : nil
+            let snapshot = ValentineTypographySettings.shared.snapshot
+            let caretColor = textView.insertionPointColor ?? snapshot.insertionPointColor
+            let headerDividerColor = snapshot.ruleColor
+            let borderColor = snapshot.borderColor
 
-        textView.effectiveAppearance.performAsCurrentDrawingAppearance {
-            let labelColor = NSColor.labelColor
+            textView.effectiveAppearance.performAsCurrentDrawingAppearance {
+                let labelColor = NSColor.labelColor
 
-            forEachTableGeometry(in: textView, dirtyRect: dirtyRect) { table, tableRect, lineRects, origin, equalColWidth in
-                NSGraphicsContext.saveGraphicsState()
-                let clipPath = NSBezierPath(roundedRect: tableRect, xRadius: cornerRadius, yRadius: cornerRadius)
-                clipPath.addClip()
+                forEachTableGeometry(in: textView, dirtyRect: dirtyRect) { table, tableRect, lineRects, origin, equalColWidth in
+                    NSGraphicsContext.saveGraphicsState()
+                    let clipPath = NSBezierPath(roundedRect: tableRect, xRadius: cornerRadius, yRadius: cornerRadius)
+                    clipPath.addClip()
 
-                let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
-                let visibleBodyRects = Array(lineRects.dropFirst(2))
+                    let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
+                    let visibleBodyRects = Array(lineRects.dropFirst(2))
 
-                // 1. Fonds, zébrage et séparateurs verticaux
-                for colIdx in 0..<table.columnCount {
-                    let colStartX = tableRect.minX + (CGFloat(colIdx) * equalColWidth)
-                    let colRect = NSRect(
-                        x: colStartX,
-                        y: tableRect.minY,
-                        width: equalColWidth,
-                        height: tableRect.height
-                    )
-
-                    if headerBottomY > colRect.minY {
-                        let colHeaderRect = NSRect(
-                            x: colRect.minX,
-                            y: colRect.minY,
-                            width: colRect.width,
-                            height: headerBottomY - colRect.minY
+                    // 1. Fonds, zébrage et séparateurs verticaux
+                    for colIdx in 0..<table.columnCount {
+                        let colStartX = tableRect.minX + (CGFloat(colIdx) * equalColWidth)
+                        let colRect = NSRect(
+                            x: colStartX,
+                            y: tableRect.minY,
+                            width: equalColWidth,
+                            height: tableRect.height
                         )
-                        headerBackgroundColor.setFill()
-                        colHeaderRect.fill()
+
+                        if headerBottomY > colRect.minY {
+                            let colHeaderRect = NSRect(
+                                x: colRect.minX,
+                                y: colRect.minY,
+                                width: colRect.width,
+                                height: headerBottomY - colRect.minY
+                            )
+                            headerBackgroundColor.setFill()
+                            colHeaderRect.fill()
+                        }
+
+                        for (rowIdx, rect) in visibleBodyRects.enumerated() where rowIdx % 2 == 1 {
+                            let cellStripeRect = NSRect(
+                                x: colRect.minX,
+                                y: rect.minY + origin.y,
+                                width: colRect.width,
+                                height: rect.height
+                            )
+                            alternatingRowColor.setFill()
+                            cellStripeRect.fill()
+                        }
+
+                        if colIdx < table.columnCount - 1 {
+                            let rightEdgeX = colRect.maxX
+                            innerGridColor.setFill()
+                            let vLine = NSRect(x: round(rightEdgeX), y: colRect.minY, width: 0.5, height: colRect.height)
+                            vLine.fill()
+                        }
                     }
 
-                    for (rowIdx, rect) in visibleBodyRects.enumerated() where rowIdx % 2 == 1 {
-                        let cellStripeRect = NSRect(
-                            x: colRect.minX,
-                            y: rect.minY + origin.y,
-                            width: colRect.width,
-                            height: rect.height
+                    // 2. Filet horizontal sous l'en-tête
+                    if headerBottomY > tableRect.minY {
+                        let dividerRect = NSRect(
+                            x: tableRect.minX,
+                            y: headerBottomY - 0.5,
+                            width: tableRect.width,
+                            height: 1.0
                         )
-                        alternatingRowColor.setFill()
-                        cellStripeRect.fill()
+                        headerDividerColor.setFill()
+                        dividerRect.fill()
+
+                        drawRowCells(
+                            table.headerRow,
+                            bandTopY: tableRect.minY,
+                            bandHeight: headerBottomY - tableRect.minY,
+                            tableStartX: tableRect.minX,
+                            equalColWidth: equalColWidth,
+                            columnCount: table.columnCount,
+                            alignments: table.alignments,
+                            font: table.headerFont,
+                            textColor: labelColor,
+                            selectedRange: selectedRange,
+                            caretLocation: activeCaretLocation,
+                            caretColor: caretColor
+                        )
                     }
 
-                    if colIdx < table.columnCount - 1 {
-                        let rightEdgeX = colRect.maxX
-                        innerGridColor.setFill()
-                        let vLine = NSRect(x: round(rightEdgeX), y: colRect.minY, width: 0.5, height: colRect.height)
-                        vLine.fill()
+                    // 3. Texte des lignes du corps selon l'alignement de chaque colonne
+                    for (rowIdx, bodyRow) in table.bodyRows.enumerated() {
+                        guard rowIdx < visibleBodyRects.count else { break }
+                        let rect = visibleBodyRects[rowIdx]
+                        drawRowCells(
+                            bodyRow,
+                            bandTopY: rect.minY + origin.y,
+                            bandHeight: rect.height,
+                            tableStartX: tableRect.minX,
+                            equalColWidth: equalColWidth,
+                            columnCount: table.columnCount,
+                            alignments: table.alignments,
+                            font: table.regularFont,
+                            textColor: labelColor,
+                            selectedRange: selectedRange,
+                            caretLocation: activeCaretLocation,
+                            caretColor: caretColor
+                        )
                     }
+
+                    NSGraphicsContext.restoreGraphicsState()
+
+                    // 4. Bordure extérieure arrondie légère (0.5 pt)
+                    let insetRect = tableRect.insetBy(dx: borderWidth / 2, dy: borderWidth / 2)
+                    let innerRadius = max(0, cornerRadius - (borderWidth / 2))
+                    let borderPath = NSBezierPath(roundedRect: insetRect, xRadius: innerRadius, yRadius: innerRadius)
+                    borderPath.lineWidth = borderWidth
+                    borderColor.setStroke()
+                    borderPath.stroke()
                 }
-
-                // 2. Filet horizontal rouge Olivetti sous l'en-tête
-                if headerBottomY > tableRect.minY {
-                    let dividerRect = NSRect(
-                        x: tableRect.minX,
-                        y: headerBottomY - 0.5,
-                        width: tableRect.width,
-                        height: 1.0
-                    )
-                    headerDividerColor.setFill()
-                    dividerRect.fill()
-
-                    drawRowCells(
-                        table.headerRow,
-                        bandTopY: tableRect.minY,
-                        bandHeight: headerBottomY - tableRect.minY,
-                        tableStartX: tableRect.minX,
-                        equalColWidth: equalColWidth,
-                        columnCount: table.columnCount,
-                        alignments: table.alignments,
-                        font: table.headerFont,
-                        textColor: labelColor,
-                        selectedRange: selectedRange,
-                        caretLocation: activeCaretLocation,
-                        caretColor: caretColor
-                    )
-                }
-
-                // 3. Texte des lignes du corps selon l'alignement de chaque colonne
-                for (rowIdx, bodyRow) in table.bodyRows.enumerated() {
-                    guard rowIdx < visibleBodyRects.count else { break }
-                    let rect = visibleBodyRects[rowIdx]
-                    drawRowCells(
-                        bodyRow,
-                        bandTopY: rect.minY + origin.y,
-                        bandHeight: rect.height,
-                        tableStartX: tableRect.minX,
-                        equalColWidth: equalColWidth,
-                        columnCount: table.columnCount,
-                        alignments: table.alignments,
-                        font: table.regularFont,
-                        textColor: labelColor,
-                        selectedRange: selectedRange,
-                        caretLocation: activeCaretLocation,
-                        caretColor: caretColor
-                    )
-                }
-
-                NSGraphicsContext.restoreGraphicsState()
-
-                // 4. Bordure extérieure arrondie légère (0.5 pt)
-                let insetRect = tableRect.insetBy(dx: borderWidth / 2, dy: borderWidth / 2)
-                let innerRadius = max(0, cornerRadius - (borderWidth / 2))
-                let borderPath = NSBezierPath(roundedRect: insetRect, xRadius: innerRadius, yRadius: innerRadius)
-                borderPath.lineWidth = borderWidth
-                borderColor.setStroke()
-                borderPath.stroke()
             }
         }
-    }
 
     static func drawTableText(in textView: NSTextView, dirtyRect: NSRect) {}
 

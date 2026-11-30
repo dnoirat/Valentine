@@ -6,7 +6,6 @@ extension NSAttributedString.Key {
 
 enum CodeBlockRenderer {
     static let backgroundColor = NSColor.labelColor.withAlphaComponent(0.055)
-    static let borderColor = NSColor.labelColor.withAlphaComponent(0.16)
     static let borderWidth: CGFloat = 0.5
     static let verticalPadding: CGFloat = 5
     static let cornerRadius: CGFloat = 6
@@ -36,6 +35,7 @@ enum CodeBlockRenderer {
         let origin = textView.textContainerOrigin
         let insetX = origin.x
         let blockWidth = textView.textContainer?.size.width ?? max(0, textView.bounds.width - (insetX * 2))
+        let borderColor = ValentineTypographySettings.shared.snapshot.borderColor
 
         textView.effectiveAppearance.performAsCurrentDrawingAppearance {
             textStorage.enumerateAttribute(.valentineCodeBlock, in: fullCharRange, options: []) { value, attrRange, _ in
@@ -58,14 +58,14 @@ enum CodeBlockRenderer {
                     if lineRect.height > 1.0 {
                         if topY < minY { minY = topY }
                         if bottomY > maxY { maxY = bottomY }
-                                    }
-                                }
+                    }
+                }
 
-                                if minY >= maxY {
-                                    minY = fallbackMinY
-                                    maxY = fallbackMaxY
-                                }
-                                guard minY < maxY else { return }
+                if minY >= maxY {
+                    minY = fallbackMinY
+                    maxY = fallbackMaxY
+                }
+                guard minY < maxY else { return }
 
                 layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, _, _, _, _ in
                     let topY = lineRect.minY + origin.y

@@ -5,12 +5,11 @@ extension NSAttributedString.Key {
 }
 
 enum BlockquoteRenderer {
-    static let barColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.85)
     static let barWidth: CGFloat = 2.5
     static let barInsetFromMargin: CGFloat = 2
     static let verticalPadding: CGFloat = 1
 
-    /// Dessine une barre verticale rouge Olivetti sur toute la hauteur de chaque bloc de citation visible.
+    /// Dessine une barre verticale accentuée sur toute la hauteur de chaque bloc de citation visible.
     static func drawBars(in textView: NSTextView, dirtyRect: NSRect) {
         guard let textStorage = textView.textStorage,
               let layoutManager = textView.layoutManager else {
@@ -23,6 +22,7 @@ enum BlockquoteRenderer {
         let nsString = textStorage.string as NSString
         let origin = textView.textContainerOrigin
         let insetX = origin.x
+        let barColor = ValentineTypographySettings.shared.snapshot.accentColor.withAlphaComponent(0.85)
 
         var quoteRanges: [NSRange] = []
         textStorage.enumerateAttribute(.valentineBlockquote, in: fullCharRange, options: []) { value, attrRange, _ in

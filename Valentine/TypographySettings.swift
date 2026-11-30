@@ -58,8 +58,9 @@ enum ValentineFirstLineIndentPreset: Int, CaseIterable, Identifiable {
 
 enum ValentineColumnWidthPreset: Int, CaseIterable, Identifiable {
     case forty = 40
-    case fifty = 50
-    case sixtyFive = 65
+    case fortyEight = 48
+    case sixtyFour = 64
+    case seventyTwo = 72
     case eighty = 80
 
     var id: Int { rawValue }
@@ -262,6 +263,64 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         }
     }
 
+    var accentColor: NSColor {
+        switch self {
+        case .dosBlue:
+            // VGA Bright Cyan (#55FFFF)
+            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 1.0)
+        default:
+            // Rouge Olivetti
+            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
+        }
+    }
+
+    var insertionPointColor: NSColor {
+        switch self {
+        case .dosBlue:
+            // VGA Bright Yellow (#FFFF55)
+            return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0)
+        default:
+            return accentColor
+        }
+    }
+
+    var highlightFillColor: NSColor {
+        switch self {
+        case .dosBlue:
+            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.24)
+        default:
+            return accentColor.withAlphaComponent(0.16)
+        }
+    }
+
+    var highlightTextColor: NSColor {
+        switch self {
+        case .dosBlue:
+            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
+        default:
+            return accentColor
+        }
+    }
+
+    var borderColor: NSColor {
+        switch self {
+        case .dosBlue:
+            // VGA Light Gray (#AAAAAA) semi-transparent
+            return NSColor(calibratedWhite: 0.667, alpha: 0.45)
+        default:
+            return NSColor.labelColor.withAlphaComponent(0.16)
+        }
+    }
+
+    var ruleColor: NSColor {
+        switch self {
+        case .dosBlue:
+            return accentColor.withAlphaComponent(0.85)
+        default:
+            return accentColor.withAlphaComponent(0.75)
+        }
+    }
+
     var swatchColor: Color {
         switch self {
         case .system:        return .white
@@ -326,6 +385,12 @@ struct ValentineTypographySnapshot: Equatable {
     var secondaryTextColor: NSColor { backgroundPreset.secondaryTextColor }
     var syntaxColor: NSColor { backgroundPreset.syntaxColor }
     var codeFillColor: NSColor { backgroundPreset.codeFillColor }
+    var accentColor: NSColor { backgroundPreset.accentColor }
+    var insertionPointColor: NSColor { backgroundPreset.insertionPointColor }
+    var highlightFillColor: NSColor { backgroundPreset.highlightFillColor }
+    var highlightTextColor: NSColor { backgroundPreset.highlightTextColor }
+    var borderColor: NSColor { backgroundPreset.borderColor }
+    var ruleColor: NSColor { backgroundPreset.ruleColor }
     var appearance: NSAppearance? { backgroundPreset.appearance }
 
     static let `default`: ValentineTypographySnapshot = {
@@ -334,7 +399,7 @@ struct ValentineTypographySnapshot: Equatable {
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
         let spacing = max(0, round(lineHeight * (ValentineLineSpacingPreset.oneHalf.multiplier - 1.0)))
         let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
-        let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFive.rawValue)) + 10
+        let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
         return ValentineTypographySnapshot(
             fontFamily: .courierPrime,
             fontSize: size,
@@ -471,7 +536,7 @@ final class ValentineTypographySettings: ObservableObject {
            let savedWidth = ValentineColumnWidthPreset(rawValue: defaults.integer(forKey: Keys.columnWidthPreset)) {
             self.columnWidthPreset = savedWidth
         } else {
-            self.columnWidthPreset = .sixtyFive
+            self.columnWidthPreset = .sixtyFour
         }
 
         if let rawBg = defaults.string(forKey: Keys.backgroundPreset),
@@ -556,12 +621,12 @@ final class ValentineTypographySettings: ObservableObject {
         sizePreset = .m
         lineSpacingPreset = .oneHalf
         firstLineIndentPreset = .none
-        columnWidthPreset = .sixtyFive
+        columnWidthPreset = .sixtyFour
         backgroundPreset = .system
-        isFormattingBarVisible = false
     }
 
     func resetWritingToDefaults() {
+        isFormattingBarVisible = false
         isTypewriterScrollingEnabled = false
         isMarkdownMarkupHidden = true
         isFrenchQuotesEnabled = false

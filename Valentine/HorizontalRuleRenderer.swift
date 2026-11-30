@@ -5,10 +5,9 @@ extension NSAttributedString.Key {
 }
 
 enum HorizontalRuleRenderer {
-    static let ruleColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.75)
     static let lineHeight: CGFloat = 1.5
 
-    /// Dessine une barre horizontale rouge Olivetti sur toute la largeur de la colonne pour chaque séparateur visible.
+    /// Dessine une barre horizontale accentuée sur toute la largeur de la colonne pour chaque séparateur visible.
     static func drawRules(in textView: NSTextView, dirtyRect: NSRect) {
         guard let textStorage = textView.textStorage,
               let layoutManager = textView.layoutManager else {
@@ -22,6 +21,8 @@ enum HorizontalRuleRenderer {
         let insetX = origin.x
         let ruleWidth = textView.textContainer?.size.width ?? max(0, textView.bounds.width - (insetX * 2))
         guard ruleWidth > 0 else { return }
+
+        let ruleColor = ValentineTypographySettings.shared.snapshot.ruleColor
 
         textStorage.enumerateAttribute(.valentineHorizontalRule, in: fullCharRange, options: []) { value, attrRange, _ in
             guard value as? Bool == true else { return }

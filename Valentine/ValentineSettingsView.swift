@@ -89,10 +89,9 @@ private struct ValentineAppearanceSettingsTab: View {
     private var isDefaultAppearance: Bool {
         typography.sizePreset == .m
             && typography.lineSpacingPreset == .oneHalf
-            && typography.columnWidthPreset == .sixtyFive
+            && typography.columnWidthPreset == .sixtyFour
             && typography.firstLineIndentPreset == .none
             && typography.backgroundPreset == .system
-            && !typography.isFormattingBarVisible
     }
 
     private var sizeIndex: Int {
@@ -163,61 +162,67 @@ private struct ValentineAppearanceSettingsTab: View {
         let indentCount = typography.firstLineIndentCharacters
 
         VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Thème")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Text(typography.backgroundPreset.title)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                        .contentTransition(.numericText())
-                        .animation(tactileSpring, value: typography.backgroundPreset)
-                }
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader("PAPIER")
 
-                HStack(spacing: 12) {
-                    ForEach(backgroundPresets) { preset in
-                        let isSelected = typography.backgroundPreset == preset
-
-                        Button {
-                            withAnimation(tactileSpring) {
-                                typography.backgroundPreset = preset
-                            }
-                        } label: {
-                            ZStack {
-                                backgroundSwatch(for: preset)
-                                    .frame(width: 24, height: 24)
-                                    .scaleEffect(isSelected ? 1.0 : 0.94)
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
-                                            .scaleEffect(isSelected ? 1.0 : 0.94)
-                                    )
-
-                                if isSelected {
-                                    Circle()
-                                        .strokeBorder(olivettiRed, lineWidth: 2)
-                                        .frame(width: 30, height: 30)
-                                        .matchedGeometryEffect(
-                                            id: "backgroundSelectionRing",
-                                            in: swatchSelectionNamespace
-                                        )
-                                }
-                            }
-                            .frame(width: 32, height: 32)
-                            .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .help(preset.title)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Thème")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text(typography.backgroundPreset.title)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .contentTransition(.numericText())
+                            .animation(tactileSpring, value: typography.backgroundPreset)
                     }
-                    Spacer()
+
+                    HStack(spacing: 12) {
+                        ForEach(backgroundPresets) { preset in
+                            let isSelected = typography.backgroundPreset == preset
+
+                            Button {
+                                withAnimation(tactileSpring) {
+                                    typography.backgroundPreset = preset
+                                }
+                            } label: {
+                                ZStack {
+                                    backgroundSwatch(for: preset)
+                                        .frame(width: 24, height: 24)
+                                        .scaleEffect(isSelected ? 1.0 : 0.94)
+                                        .overlay(
+                                            Circle()
+                                                .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
+                                                .scaleEffect(isSelected ? 1.0 : 0.94)
+                                        )
+
+                                    if isSelected {
+                                        Circle()
+                                            .strokeBorder(olivettiRed, lineWidth: 2)
+                                            .frame(width: 30, height: 30)
+                                            .matchedGeometryEffect(
+                                                id: "backgroundSelectionRing",
+                                                in: swatchSelectionNamespace
+                                            )
+                                    }
+                                }
+                                .frame(width: 32, height: 32)
+                                .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .help(preset.title)
+                        }
+                        Spacer()
+                    }
                 }
             }
 
             Divider()
 
             VStack(alignment: .leading, spacing: 14) {
+                sectionHeader("TYPOGRAPHIE")
+
                 settingBlock(
                     title: "Taille de police",
                     value: "\(typography.sizePreset.rawValue) · \(Int(typography.fontSize)) pt"
@@ -285,27 +290,6 @@ private struct ValentineAppearanceSettingsTab: View {
 
             Divider()
 
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Barre de balisage flottante")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.primary)
-                    Text("Afficher la barre de mise en forme en bas de l'éditeur")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Toggle("", isOn: $typography.isFormattingBarVisible)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .tint(olivettiRed)
-            }
-
-            Divider()
-
             HStack {
                 Spacer()
                 Button {
@@ -321,10 +305,18 @@ private struct ValentineAppearanceSettingsTab: View {
                     }
                 }
                 .disabled(isDefaultAppearance)
-                .help("Rétablir les réglages par défaut")
+                .help("Rétablir les réglages d'apparence par défaut")
             }
         }
         .padding(24)
+    }
+
+    @ViewBuilder
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 10.5, weight: .semibold))
+            .tracking(0.6)
+            .foregroundStyle(.secondary)
     }
 
     @ViewBuilder
@@ -419,7 +411,8 @@ private struct ValentineWritingSettingsTab: View {
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
 
     private var isDefaultWriting: Bool {
-        !typography.isTypewriterScrollingEnabled
+        !typography.isFormattingBarVisible
+            && !typography.isTypewriterScrollingEnabled
             && typography.isMarkdownMarkupHidden
             && !typography.isFrenchQuotesEnabled
             && !typography.isTypographicApostropheEnabled
@@ -433,21 +426,27 @@ private struct ValentineWritingSettingsTab: View {
                 sectionHeader("NAVIGATION")
 
                 toggleRow(
-                    title: "Mode machine à écrire",
-                    subtitle: "Maintenir la ligne active centrée (⌘⇧T)",
+                    title: "Défilement machine à écrire",
+                    subtitle: "Maintenir la ligne active centrée à l’écran (⌘⇧T)",
                     isOn: $typography.isTypewriterScrollingEnabled
                 )
             }
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 sectionHeader("BALISAGE MARKDOWN")
 
                 toggleRow(
-                    title: "Masquer le balisage Markdown",
-                    subtitle: "Masquer les balises Markdown (#, **, ==, …) dans tout le document",
+                    title: "Masquer les balises Markdown",
+                    subtitle: "Masquer les marqueurs (#, **, ==, …) dans tout le document (⌘/)",
                     isOn: $typography.isMarkdownMarkupHidden
+                )
+
+                toggleRow(
+                    title: "Barre de balisage flottante",
+                    subtitle: "Afficher la palette de mise en forme en bas de l’éditeur (⌥⌘B)",
+                    isOn: $typography.isFormattingBarVisible
                 )
             }
 
@@ -458,7 +457,7 @@ private struct ValentineWritingSettingsTab: View {
 
                 toggleRow(
                     title: "Guillemets français",
-                    subtitle: "Convertir \"\" en «\u{00A0}…\u{00A0}»",
+                    subtitle: "Convertir \" en «\u{00A0}…\u{00A0}»",
                     isOn: $typography.isFrenchQuotesEnabled
                 )
 
@@ -476,7 +475,7 @@ private struct ValentineWritingSettingsTab: View {
 
                 toggleRow(
                     title: "Tiret cadratin",
-                    subtitle: "Convertir -- suivi d'une espace en —",
+                    subtitle: "Convertir -- suivi d’une espace en —",
                     isOn: $typography.isSmartEmDashEnabled
                 )
             }

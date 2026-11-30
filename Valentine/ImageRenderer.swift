@@ -50,7 +50,6 @@ enum ImageRenderer {
     static let minDisplayWidth: CGFloat = 120
     static let maxDisplayHeight: CGFloat = 460
     static let handleSize: CGFloat = 24
-    static let borderColor = NSColor.labelColor.withAlphaComponent(0.16)
     static let selectionBorderColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.90)
 
     private static let standaloneImageRegex = try! NSRegularExpression(
@@ -217,118 +216,120 @@ enum ImageRenderer {
     }
 
     /// Dessine les images rendues alignées à gauche dans la colonne de l'éditeur.
-    static func drawImages(in textView: NSTextView, dirtyRect: NSRect, activeResizeOverride: (rawPath: String, size: CGSize)? = nil) {
-        guard let textStorage = textView.textStorage,
-              let layoutManager = textView.layoutManager else {
-            return
-        }
+        static func drawImages(in textView: NSTextView, dirtyRect: NSRect, activeResizeOverride: (rawPath: String, size: CGSize)? = nil) {
+            guard let textStorage = textView.textStorage,
+                  let layoutManager = textView.layoutManager else {
+                return
+            }
 
-        let fullRange = NSRange(location: 0, length: textStorage.length)
-        guard fullRange.length > 0 else { return }
+            let fullRange = NSRange(location: 0, length: textStorage.length)
+            guard fullRange.length > 0 else { return }
 
-        let origin = textView.textContainerOrigin
-        let columnX = origin.x
-        let columnWidth = textView.textContainer?.size.width ?? max(0, textView.bounds.width - (columnX * 2))
-        let selection = textView.selectedRange()
-        let snapshot = ValentineTypographySettings.shared.snapshot
-        let captionColor = snapshot.secondaryTextColor
-        let isMarkupHidden = snapshot.isMarkdownMarkupHidden
+            let origin = textView.textContainerOrigin
+            let columnX = origin.x
+            let columnWidth = textView.textContainer?.size.width ?? max(0, textView.bounds.width - (columnX * 2))
+            let selection = textView.selectedRange()
+            let snapshot = ValentineTypographySettings.shared.snapshot
+            let captionColor = snapshot.secondaryTextColor
+            let isMarkupHidden = snapshot.isMarkdownMarkupHidden
+            let imageBorderColor = snapshot.borderColor
+            let activeSelectionBorderColor = snapshot.accentColor.withAlphaComponent(0.90)
 
-        textView.effectiveAppearance.performAsCurrentDrawingAppearance {
-            textStorage.enumerateAttribute(.valentineImage, in: fullRange, options: []) { value, attrRange, _ in
-                guard let rendered = value as? ValentineRenderedImage else { return }
+            textView.effectiveAppearance.performAsCurrentDrawingAppearance {
+                textStorage.enumerateAttribute(.valentineImage, in: fullRange, options: []) { value, attrRange, _ in
+                    guard let rendered = value as? ValentineRenderedImage else { return }
 
-                let glyphRange = layoutManager.glyphRange(forCharacterRange: attrRange, actualCharacterRange: nil)
-                guard glyphRange.length > 0 else { return }
+                    let glyphRange = layoutManager.glyphRange(forCharacterRange: attrRange, actualCharacterRange: nil)
+                    guard glyphRange.length > 0 else { return }
 
-                var resolvedAnchorY: CGFloat?
-                layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, _, _, _, stop in
-                    resolvedAnchorY = blockTopY(
-                        for: lineRect,
-                        originY: origin.y,
-                        rendered: rendered,
-                        isMarkupHidden: isMarkupHidden
-                    )
-                    stop.pointee = true
-                }
+                    var resolvedAnchorY: CGFloat?
+                    layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, _, _, _, stop in
+                        resolvedAnchorY = blockTopY(
+                            for: lineRect,
+                            originY: origin.y,
+                            rendered: rendered,
+                            isMarkupHidden: isMarkupHidden
+                        )
+                        stop.pointee = true
+                    }
 
-                guard let anchorY = resolvedAnchorY else { return }
+                    guard let anchorY = resolvedAnchorY else { return }
 
-                let effectiveSize: CGSize
-                if let override = activeResizeOverride, override.rawPath == rendered.rawPath {
-                    effectiveSize = override.size
-                } else {
-                    effectiveSize = rendered.imageSize
-                }
+                    let effectiveSize: CGSize
+                    if let override = activeResizeOverride, override.rawPath == rendered.rawPath {
+                        effectiveSize = override.size
+                    } else {
+                        effectiveSize = rendered.imageSize
+                    }
 
-                let imageX = columnX
-                let imageY = anchorY + verticalPadding
-                let imageRect = NSRect(
-                    x: imageX,
-                    y: imageY,
-                    width: effectiveSize.width,
-                    height: effectiveSize.height
-                )
-
-                let totalRect = NSRect(
-                    x: columnX,
-                    y: anchorY,
-                    width: columnWidth,
-                    height: max(rendered.totalBlockHeight, effectiveSize.height + rendered.captionHeight + verticalPadding * 2)
-                )
-                guard totalRect.insetBy(dx: -14, dy: -14).intersects(dirtyRect) else { return }
-
-                if let image = ValentineImageStore.shared.cachedOrSynchronouslyLoadedImage(at: rendered.resolvedURL) {
-                    NSGraphicsContext.saveGraphicsState()
-                    let clipPath = NSBezierPath(roundedRect: imageRect, xRadius: cornerRadius, yRadius: cornerRadius)
-                    clipPath.addClip()
-                    image.draw(
-                        in: imageRect,
-                        from: NSRect(origin: .zero, size: image.size),
-                        operation: .sourceOver,
-                        fraction: 1.0,
-                        respectFlipped: true,
-                        hints: [.interpolation: NSImageInterpolation.high]
-                    )
-                    NSGraphicsContext.restoreGraphicsState()
-                } else {
-                    let placeholderPath = NSBezierPath(roundedRect: imageRect, xRadius: cornerRadius, yRadius: cornerRadius)
-                    NSColor.labelColor.withAlphaComponent(0.05).setFill()
-                    placeholderPath.fill()
-                }
-
-                let isResizingThis = activeResizeOverride?.rawPath == rendered.rawPath
-                let isSelected = isResizingThis || (selection.length > 0 && NSIntersectionRange(selection, rendered.lineRange).length > 0)
-                let activeBorderWidth: CGFloat = isSelected ? 2.0 : borderWidth
-                let insetRect = imageRect.insetBy(dx: activeBorderWidth / 2, dy: activeBorderWidth / 2)
-                let innerRadius = max(0, cornerRadius - (activeBorderWidth / 2))
-                let strokePath = NSBezierPath(roundedRect: insetRect, xRadius: innerRadius, yRadius: innerRadius)
-                strokePath.lineWidth = activeBorderWidth
-                (isSelected ? selectionBorderColor : borderColor).setStroke()
-                strokePath.stroke()
-
-                if !rendered.altText.isEmpty {
-                    let paragraph = NSMutableParagraphStyle()
-                    paragraph.alignment = .left
-                    paragraph.lineBreakMode = .byTruncatingTail
-
-                    let attrs: [NSAttributedString.Key: Any] = [
-                        .font: captionFont,
-                        .foregroundColor: captionColor,
-                        .paragraphStyle: paragraph
-                    ]
-                    let captionRect = NSRect(
+                    let imageX = columnX
+                    let imageY = anchorY + verticalPadding
+                    let imageRect = NSRect(
                         x: imageX,
-                        y: imageRect.maxY + captionSpacing,
-                        width: max(0, columnWidth),
-                        height: rendered.captionHeight
+                        y: imageY,
+                        width: effectiveSize.width,
+                        height: effectiveSize.height
                     )
-                    (rendered.altText as NSString).draw(in: captionRect, withAttributes: attrs)
+
+                    let totalRect = NSRect(
+                        x: columnX,
+                        y: anchorY,
+                        width: columnWidth,
+                        height: max(rendered.totalBlockHeight, effectiveSize.height + rendered.captionHeight + verticalPadding * 2)
+                    )
+                    guard totalRect.insetBy(dx: -14, dy: -14).intersects(dirtyRect) else { return }
+
+                    if let image = ValentineImageStore.shared.cachedOrSynchronouslyLoadedImage(at: rendered.resolvedURL) {
+                        NSGraphicsContext.saveGraphicsState()
+                        let clipPath = NSBezierPath(roundedRect: imageRect, xRadius: cornerRadius, yRadius: cornerRadius)
+                        clipPath.addClip()
+                        image.draw(
+                            in: imageRect,
+                            from: NSRect(origin: .zero, size: image.size),
+                            operation: .sourceOver,
+                            fraction: 1.0,
+                            respectFlipped: true,
+                            hints: [.interpolation: NSImageInterpolation.high]
+                        )
+                        NSGraphicsContext.restoreGraphicsState()
+                    } else {
+                        let placeholderPath = NSBezierPath(roundedRect: imageRect, xRadius: cornerRadius, yRadius: cornerRadius)
+                        NSColor.labelColor.withAlphaComponent(0.05).setFill()
+                        placeholderPath.fill()
+                    }
+
+                    let isResizingThis = activeResizeOverride?.rawPath == rendered.rawPath
+                    let isSelected = isResizingThis || (selection.length > 0 && NSIntersectionRange(selection, rendered.lineRange).length > 0)
+                    let activeBorderWidth: CGFloat = isSelected ? 2.0 : borderWidth
+                    let insetRect = imageRect.insetBy(dx: activeBorderWidth / 2, dy: activeBorderWidth / 2)
+                    let innerRadius = max(0, cornerRadius - (activeBorderWidth / 2))
+                    let strokePath = NSBezierPath(roundedRect: insetRect, xRadius: innerRadius, yRadius: innerRadius)
+                    strokePath.lineWidth = activeBorderWidth
+                    (isSelected ? activeSelectionBorderColor : imageBorderColor).setStroke()
+                    strokePath.stroke()
+
+                    if !rendered.altText.isEmpty {
+                        let paragraph = NSMutableParagraphStyle()
+                        paragraph.alignment = .left
+                        paragraph.lineBreakMode = .byTruncatingTail
+
+                        let attrs: [NSAttributedString.Key: Any] = [
+                            .font: captionFont,
+                            .foregroundColor: captionColor,
+                            .paragraphStyle: paragraph
+                        ]
+                        let captionRect = NSRect(
+                            x: imageX,
+                            y: imageRect.maxY + captionSpacing,
+                            width: max(0, columnWidth),
+                            height: rendered.captionHeight
+                        )
+                        (rendered.altText as NSString).draw(in: captionRect, withAttributes: attrs)
+                    }
                 }
             }
         }
-    }
-
+    
     // MARK: - Détection de clic et sélection
 
     static func renderedImage(at point: NSPoint, in textView: NSTextView) -> ValentineRenderedImage? {
