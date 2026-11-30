@@ -285,22 +285,24 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
     }
 
     var highlightFillColor: NSColor {
-        switch self {
-        case .dosBlue:
-            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.24)
-        default:
-            return accentColor.withAlphaComponent(0.16)
+            switch self {
+            case .dosBlue:
+                // Fond Stabilo jaune VGA (#FFFF55)
+                return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 0.90)
+            default:
+                return accentColor.withAlphaComponent(0.16)
+            }
         }
-    }
 
-    var highlightTextColor: NSColor {
-        switch self {
-        case .dosBlue:
-            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
-        default:
-            return accentColor
+        var highlightTextColor: NSColor {
+            switch self {
+            case .dosBlue:
+                // Texte bleu foncé (ou gris anthracite) bien lisible sur le jaune
+                return NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.45, alpha: 1.0)
+            default:
+                return accentColor
+            }
         }
-    }
 
     var borderColor: NSColor {
         switch self {
