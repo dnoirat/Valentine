@@ -1066,10 +1066,12 @@ enum TableRenderer {
             let caretColor = textView.insertionPointColor ?? snapshot.insertionPointColor
             let headerDividerColor = snapshot.ruleColor
             let borderColor = snapshot.borderColor
+            let headerBgColor = snapshot.tableHeaderFillColor
+            let altRowColor = snapshot.tableAlternatingRowColor
+            let gridColor = snapshot.tableInnerGridColor
+            let cellTextColor = snapshot.textColor
 
             textView.effectiveAppearance.performAsCurrentDrawingAppearance {
-                let labelColor = NSColor.labelColor
-
                 forEachTableGeometry(in: textView, dirtyRect: dirtyRect) { table, tableRect, lineRects, origin, equalColWidth in
                     NSGraphicsContext.saveGraphicsState()
                     let clipPath = NSBezierPath(roundedRect: tableRect, xRadius: cornerRadius, yRadius: cornerRadius)
@@ -1095,7 +1097,7 @@ enum TableRenderer {
                                 width: colRect.width,
                                 height: headerBottomY - colRect.minY
                             )
-                            headerBackgroundColor.setFill()
+                            headerBgColor.setFill()
                             colHeaderRect.fill()
                         }
 
@@ -1106,13 +1108,13 @@ enum TableRenderer {
                                 width: colRect.width,
                                 height: rect.height
                             )
-                            alternatingRowColor.setFill()
+                            altRowColor.setFill()
                             cellStripeRect.fill()
                         }
 
                         if colIdx < table.columnCount - 1 {
                             let rightEdgeX = colRect.maxX
-                            innerGridColor.setFill()
+                            gridColor.setFill()
                             let vLine = NSRect(x: round(rightEdgeX), y: colRect.minY, width: 0.5, height: colRect.height)
                             vLine.fill()
                         }
@@ -1138,7 +1140,7 @@ enum TableRenderer {
                             columnCount: table.columnCount,
                             alignments: table.alignments,
                             font: table.headerFont,
-                            textColor: labelColor,
+                            textColor: cellTextColor,
                             selectedRange: selectedRange,
                             caretLocation: activeCaretLocation,
                             caretColor: caretColor
@@ -1158,7 +1160,7 @@ enum TableRenderer {
                             columnCount: table.columnCount,
                             alignments: table.alignments,
                             font: table.regularFont,
-                            textColor: labelColor,
+                            textColor: cellTextColor,
                             selectedRange: selectedRange,
                             caretLocation: activeCaretLocation,
                             caretColor: caretColor

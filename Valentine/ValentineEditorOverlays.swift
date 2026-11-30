@@ -96,8 +96,6 @@ struct ValentineEmptyEditorView: View {
     @ObservedObject private var typography = ValentineTypographySettings.shared
     @State private var isKeyHovered = false
 
-    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
-
     private var keycapNSImage: NSImage? {
         NSImage(named: "ValentineKeyIcon")
             ?? NSImage(named: "icon_1024")
@@ -106,6 +104,7 @@ struct ValentineEmptyEditorView: View {
 
     var body: some View {
         let snapshot = typography.snapshot
+        let activeAccent = Color(nsColor: snapshot.accentColor)
 
         ZStack {
             Color(nsColor: snapshot.backgroundColor)
@@ -138,7 +137,7 @@ struct ValentineEmptyEditorView: View {
                     Text("VALENTINE")
                         .font(Font(snapshot.fontFamily.makeFont(size: 28, weight: .bold)))
                         .tracking(6)
-                        .foregroundStyle(olivettiRed)
+                        .foregroundStyle(activeAccent)
                         .accessibilityLabel("Valentine")
 
                     Text("L’éditeur markdown «\u{00A0}made in France\u{00A0}»")
@@ -227,8 +226,15 @@ struct ValentineTitlebarGlassOverlay: View {
 
 struct ValentineBottomFormattingPalette: View {
     @ObservedObject var overlay: ValentineSelectionOverlayState
+    @ObservedObject private var typography = ValentineTypographySettings.shared
 
-    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
+    private var activeAccent: Color {
+        Color(nsColor: typography.snapshot.accentColor)
+    }
+
+    private var isDosBlue: Bool {
+        typography.backgroundPreset == .dosBlue
+    }
 
     private struct PaletteItem: Identifiable {
         let id: String
@@ -261,6 +267,8 @@ struct ValentineBottomFormattingPalette: View {
     }
 
     var body: some View {
+        let accent = activeAccent
+
         HStack(spacing: 2) {
             ForEach(inlineItems) { item in
                 ValentinePaletteButton(
@@ -268,7 +276,7 @@ struct ValentineBottomFormattingPalette: View {
                     help: item.help,
                     isActive: item.isActive,
                     isDisabled: item.isDisabled,
-                    accentColor: olivettiRed
+                    accentColor: accent
                 ) {
                     overlay.apply(item.action)
                 }
@@ -276,10 +284,10 @@ struct ValentineBottomFormattingPalette: View {
 
             Divider()
                 .frame(height: 16)
-                .opacity(0.35)
+                .opacity(isDosBlue ? 0.55 : 0.35)
                 .padding(.horizontal, 4)
 
-            ValentineHeadingHoverButton(accentColor: olivettiRed) { level in
+            ValentineHeadingHoverButton(accentColor: accent, isDosBlue: isDosBlue) { level in
                 overlay.apply(.heading(level: level))
             }
 
@@ -289,7 +297,7 @@ struct ValentineBottomFormattingPalette: View {
                     help: item.help,
                     isActive: item.isActive,
                     isDisabled: item.isDisabled,
-                    accentColor: olivettiRed
+                    accentColor: accent
                 ) {
                     overlay.apply(item.action)
                 }
@@ -300,7 +308,7 @@ struct ValentineBottomFormattingPalette: View {
                 help: "Insérer une image (⇧⌘I)",
                 isActive: false,
                 isDisabled: false,
-                accentColor: olivettiRed
+                accentColor: accent
             ) {
                 overlay.insertImage()
             }
@@ -308,19 +316,29 @@ struct ValentineBottomFormattingPalette: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background {
-            GlassEffectContainer(spacing: 4) {
+            if isDosBlue {
                 Capsule()
-                    .fill(.clear)
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .fill(typography.snapshot.floatingBarBackgroundColor)
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(typography.snapshot.floatingBarBorderColor, lineWidth: 1)
+                    )
+            } else {
+                GlassEffectContainer(spacing: 4) {
+                    Capsule()
+                        .fill(.clear)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                }
+                .allowsHitTesting(false)
             }
-            .allowsHitTesting(false)
         }
-        .shadow(color: Color.black.opacity(0.10), radius: 12, x: 0, y: 4)
+        .shadow(color: Color.black.opacity(isDosBlue ? 0.35 : 0.10), radius: 12, x: 0, y: 4)
     }
 }
 
 private struct ValentineHeadingHoverButton: View {
     let accentColor: Color
+    let isDosBlue: Bool
     let onSelectLevel: (Int) -> Void
 
     @State private var isHoveringButton = false
@@ -341,7 +359,7 @@ private struct ValentineHeadingHoverButton: View {
                 .frame(width: 30, height: 28)
                 .background {
                     Circle()
-                        .fill(accentColor.opacity(isMenuVisible ? 0.12 : 0.0))
+                        .fill(accentColor.opacity(isMenuVisible ? 0.16 : 0.0))
                 }
                 .contentShape(Circle())
         }
@@ -383,14 +401,23 @@ private struct ValentineHeadingHoverButton: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 4)
                 .background {
-                    GlassEffectContainer(spacing: 2) {
+                    if isDosBlue {
                         Capsule()
-                            .fill(.clear)
-                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .fill(ValentineTypographySettings.shared.snapshot.floatingBarBackgroundColor)
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(ValentineTypographySettings.shared.snapshot.floatingBarBorderColor, lineWidth: 1)
+                            )
+                    } else {
+                        GlassEffectContainer(spacing: 2) {
+                            Capsule()
+                                .fill(.clear)
+                                .glassEffect(.regular.interactive(), in: .capsule)
+                        }
+                        .allowsHitTesting(false)
                     }
-                    .allowsHitTesting(false)
                 }
-                .shadow(color: Color.black.opacity(0.12), radius: 10, x: 0, y: 4)
+                .shadow(color: Color.black.opacity(isDosBlue ? 0.35 : 0.12), radius: 10, x: 0, y: 4)
                 .fixedSize()
                 .offset(y: -36)
                 .onHover { hovering in
@@ -430,7 +457,7 @@ private struct ValentineHeadingLevelPill: View {
                 .frame(width: 26, height: 24)
                 .background {
                     Circle()
-                        .fill(accentColor.opacity(isHovered ? 0.14 : 0.0))
+                        .fill(accentColor.opacity(isHovered ? 0.18 : 0.0))
                 }
                 .contentShape(Circle())
         }
@@ -469,9 +496,9 @@ private struct ValentinePaletteButton: View {
             return 0.0
         }
         if isActive {
-            return isHovered ? 0.20 : 0.14
+            return isHovered ? 0.24 : 0.16
         }
-        return isHovered ? 0.09 : 0.0
+        return isHovered ? 0.12 : 0.0
     }
 
     var body: some View {

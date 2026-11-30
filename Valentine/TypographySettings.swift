@@ -223,6 +223,56 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         }
     }
 
+        var tableHeaderFillColor: NSColor {
+            switch self {
+            case .dosBlue:
+                return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.16)
+            default:
+                return NSColor.labelColor.withAlphaComponent(0.055)
+            }
+        }
+
+        var tableAlternatingRowColor: NSColor {
+            switch self {
+            case .dosBlue:
+                return NSColor(calibratedWhite: 0.0, alpha: 0.18)
+            default:
+                return NSColor.labelColor.withAlphaComponent(0.025)
+            }
+        }
+
+        var tableInnerGridColor: NSColor {
+            switch self {
+            case .dosBlue:
+                return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.32)
+            default:
+                return NSColor.labelColor.withAlphaComponent(0.11)
+            }
+        }
+
+        var floatingBarBackgroundColor: Color {
+            switch self {
+            case .dosBlue:
+                // Bleu DOS soutenu façon boîte de dialogue Word 5.5
+                return Color(red: 0.0, green: 0.0, blue: 0.45)
+            case .solarized:
+                return Color(red: 0.933, green: 0.910, blue: 0.835)
+            case .solarizedDark:
+                return Color(red: 0.027, green: 0.212, blue: 0.259)
+            default:
+                return Color(nsColor: .windowBackgroundColor)
+            }
+        }
+
+        var floatingBarBorderColor: Color {
+            switch self {
+            case .dosBlue:
+                return Color(red: 0.333, green: 1.0, blue: 1.0).opacity(0.65)
+            default:
+                return Color.primary.opacity(0.14)
+            }
+        }
+    
     var syntaxColor: NSColor {
         switch self {
         case .system:
@@ -285,24 +335,23 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
     }
 
     var highlightFillColor: NSColor {
-            switch self {
-            case .dosBlue:
-                // Fond Stabilo jaune VGA (#FFFF55)
-                return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 0.90)
-            default:
-                return accentColor.withAlphaComponent(0.16)
-            }
+        switch self {
+        case .dosBlue:
+            // Fond Stabilo jaune VGA (#FFFF55)
+            return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 0.90)
+        default:
+            return accentColor.withAlphaComponent(0.16)
         }
+    }
 
-        var highlightTextColor: NSColor {
-            switch self {
-            case .dosBlue:
-                // Texte bleu foncé (ou gris anthracite) bien lisible sur le jaune
-                return NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.45, alpha: 1.0)
-            default:
-                return accentColor
-            }
+    var highlightTextColor: NSColor {
+        switch self {
+        case .dosBlue:
+            return NSColor(calibratedWhite: 0.12, alpha: 1.0)
+        default:
+            return accentColor
         }
+    }
 
     var borderColor: NSColor {
         switch self {
@@ -376,7 +425,6 @@ struct ValentineTypographySnapshot: Equatable {
     let backgroundPreset: ValentineBackgroundPreset
     let isFormattingBarVisible: Bool
     let isTypewriterScrollingEnabled: Bool
-    let isMarkdownMarkupHidden: Bool
     let isFrenchQuotesEnabled: Bool
     let isTypographicApostropheEnabled: Bool
     let isSmartEllipsisEnabled: Bool
@@ -394,6 +442,11 @@ struct ValentineTypographySnapshot: Equatable {
     var borderColor: NSColor { backgroundPreset.borderColor }
     var ruleColor: NSColor { backgroundPreset.ruleColor }
     var appearance: NSAppearance? { backgroundPreset.appearance }
+    var tableHeaderFillColor: NSColor { backgroundPreset.tableHeaderFillColor }
+    var tableAlternatingRowColor: NSColor { backgroundPreset.tableAlternatingRowColor }
+    var tableInnerGridColor: NSColor { backgroundPreset.tableInnerGridColor }
+    var floatingBarBackgroundColor: Color { backgroundPreset.floatingBarBackgroundColor }
+    var floatingBarBorderColor: Color { backgroundPreset.floatingBarBorderColor }
 
     static let `default`: ValentineTypographySnapshot = {
         let size = ValentineFontSizePreset.m.points
@@ -411,7 +464,6 @@ struct ValentineTypographySnapshot: Equatable {
             backgroundPreset: .system,
             isFormattingBarVisible: false,
             isTypewriterScrollingEnabled: false,
-            isMarkdownMarkupHidden: true,
             isFrenchQuotesEnabled: false,
             isTypographicApostropheEnabled: false,
             isSmartEllipsisEnabled: true,
@@ -431,7 +483,6 @@ final class ValentineTypographySettings: ObservableObject {
         static let backgroundPreset = "valentine.typography.backgroundPreset"
         static let formattingBarVisible = "valentine.typography.formattingBarVisible"
         static let typewriterScrolling = "valentine.typography.typewriterScrolling"
-        static let markdownMarkupHidden = "valentine.typography.markdownMarkupHidden"
         static let frenchQuotes = "valentine.typography.frenchQuotes"
         static let typographicApostrophe = "valentine.typography.typographicApostrophe"
         static let smartEllipsis = "valentine.typography.smartEllipsis"
@@ -477,12 +528,6 @@ final class ValentineTypographySettings: ObservableObject {
     @Published var isTypewriterScrollingEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isTypewriterScrollingEnabled, forKey: Keys.typewriterScrolling)
-        }
-    }
-
-    @Published var isMarkdownMarkupHidden: Bool {
-        didSet {
-            UserDefaults.standard.set(isMarkdownMarkupHidden, forKey: Keys.markdownMarkupHidden)
         }
     }
 
@@ -550,9 +595,6 @@ final class ValentineTypographySettings: ObservableObject {
 
         self.isFormattingBarVisible = defaults.bool(forKey: Keys.formattingBarVisible)
         self.isTypewriterScrollingEnabled = defaults.bool(forKey: Keys.typewriterScrolling)
-        self.isMarkdownMarkupHidden = defaults.object(forKey: Keys.markdownMarkupHidden) != nil
-            ? defaults.bool(forKey: Keys.markdownMarkupHidden)
-            : true
         self.isFrenchQuotesEnabled = defaults.bool(forKey: Keys.frenchQuotes)
         self.isTypographicApostropheEnabled = defaults.bool(forKey: Keys.typographicApostrophe)
         self.isSmartEllipsisEnabled = defaults.object(forKey: Keys.smartEllipsis) != nil
@@ -593,7 +635,6 @@ final class ValentineTypographySettings: ObservableObject {
             backgroundPreset: backgroundPreset,
             isFormattingBarVisible: isFormattingBarVisible,
             isTypewriterScrollingEnabled: isTypewriterScrollingEnabled,
-            isMarkdownMarkupHidden: isMarkdownMarkupHidden,
             isFrenchQuotesEnabled: isFrenchQuotesEnabled,
             isTypographicApostropheEnabled: isTypographicApostropheEnabled,
             isSmartEllipsisEnabled: isSmartEllipsisEnabled,
@@ -630,7 +671,6 @@ final class ValentineTypographySettings: ObservableObject {
     func resetWritingToDefaults() {
         isFormattingBarVisible = false
         isTypewriterScrollingEnabled = false
-        isMarkdownMarkupHidden = true
         isFrenchQuotesEnabled = false
         isTypographicApostropheEnabled = false
         isSmartEllipsisEnabled = true

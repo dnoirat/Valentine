@@ -413,7 +413,6 @@ private struct ValentineWritingSettingsTab: View {
     private var isDefaultWriting: Bool {
         !typography.isFormattingBarVisible
             && !typography.isTypewriterScrollingEnabled
-            && typography.isMarkdownMarkupHidden
             && !typography.isFrenchQuotesEnabled
             && !typography.isTypographicApostropheEnabled
             && typography.isSmartEllipsisEnabled
@@ -436,12 +435,6 @@ private struct ValentineWritingSettingsTab: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 sectionHeader("BALISAGE MARKDOWN")
-
-                toggleRow(
-                    title: "Masquer les balises Markdown",
-                    subtitle: "Masquer les marqueurs (#, **, ==, …) dans tout le document (⌘/)",
-                    isOn: $typography.isMarkdownMarkupHidden
-                )
 
                 toggleRow(
                     title: "Barre de balisage flottante",
@@ -474,8 +467,8 @@ private struct ValentineWritingSettingsTab: View {
                 )
 
                 toggleRow(
-                    title: "Tiret cadratin",
-                    subtitle: "Convertir -- suivi d’une espace en —",
+                    title: "Cadratin et demi-cadratin",
+                    subtitle: "Espace après -- (–), --- (—) ou ---- (séparateur)",
                     isOn: $typography.isSmartEmDashEnabled
                 )
             }
