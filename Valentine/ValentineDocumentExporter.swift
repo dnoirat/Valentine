@@ -135,6 +135,7 @@ enum ValentineCoreGraphicsPDFRenderer {
     // Expressions régulières
     private static let headingRegex = try! NSRegularExpression(pattern: #"^(#{1,6})[ \t]+(.*)$"#)
     private static let hrRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
+    private static let taskRegex = try! NSRegularExpression(pattern: #"^[ \t]*[-*+][ \t]+\[([ xX])\][ \t]+(.*)$"#)
     private static let bulletRegex = try! NSRegularExpression(pattern: #"^[ \t]*[-*+][ \t]+(.*)$"#)
     private static let numberedRegex = try! NSRegularExpression(pattern: #"^[ \t]*(\d+\.)[ \t]+(.*)$"#)
     private static let blockquoteRegex = try! NSRegularExpression(pattern: #"^[ \t]*>[ \t]+(.*)$"#)
@@ -187,6 +188,7 @@ enum ValentineCoreGraphicsPDFRenderer {
         case heading(level: Int, text: String)
         case paragraph(text: String)
         case blockquote(text: String)
+        case taskItem(isChecked: Bool, text: String)
         case bulletItem(text: String)
         case numberedItem(marker: String, text: String)
         case codeBlock(code: String)
@@ -317,6 +319,74 @@ enum ValentineCoreGraphicsPDFRenderer {
                 ctx.restoreGState()
 
                 drawText(attr, in: CGRect(x: leftMargin + indent, y: cursor.y - textHeight, width: quoteWidth, height: textHeight), context: ctx)
+                cursor.y -= (textHeight + spaceAfter)
+
+            case .taskItem(let isChecked, let rawText):
+                let textIndent: CGFloat = 20
+                let itemWidth = contentWidth - textIndent
+                let isNextTask: Bool = {
+                    guard index + 1 < elements.count else { return false }
+                    if case .taskItem = elements[index + 1] { return true }
+                    return false
+                }()
+                let spaceAfter: CGFloat = isNextTask ? 4.5 : 10
+
+                let attr = makeStyledText(
+                    rawText,
+                    baseFont: regularFont,
+                    boldFont: boldFont,
+                    italicFont: italicFont,
+                    boldItalicFont: boldItalicFont,
+                    codeFont: codeFont,
+                    baseColor: isChecked ? secondaryColor : inkColor,
+                    lineSpacing: 4,
+                    footnoteNumbers: footnoteNumbers
+                )
+                let finalAttr: NSAttributedString
+                if isChecked {
+                    let mutable = NSMutableAttributedString(attributedString: attr)
+                    mutable.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(location: 0, length: mutable.length))
+                    finalAttr = mutable
+                } else {
+                    finalAttr = attr
+                }
+
+                let textHeight = measureTextHeight(finalAttr, width: itemWidth)
+                cursor.ensureVerticalSpace(textHeight + spaceAfter)
+
+                let boxSize: CGFloat = 9.5
+                let firstLineCenterY = cursor.y - (regularFont.ascender * 0.62)
+                let boxRect = CGRect(
+                    x: leftMargin + 3,
+                    y: firstLineCenterY - (boxSize / 2),
+                    width: boxSize,
+                    height: boxSize
+                )
+                let boxPath = CGPath(roundedRect: boxRect, cornerWidth: 2, cornerHeight: 2, transform: nil)
+
+                ctx.saveGState()
+                if isChecked {
+                    ctx.setFillColor(olivettiRed.cgColor)
+                    ctx.addPath(boxPath)
+                    ctx.fillPath()
+
+                    ctx.setStrokeColor(NSColor.white.cgColor)
+                    ctx.setLineWidth(1.3)
+                    ctx.setLineCap(.round)
+                    ctx.setLineJoin(.round)
+                    ctx.move(to: CGPoint(x: boxRect.minX + boxSize * 0.24, y: boxRect.midY))
+                    ctx.addLine(to: CGPoint(x: boxRect.minX + boxSize * 0.44, y: boxRect.minY + boxSize * 0.28))
+                    ctx.addLine(to: CGPoint(x: boxRect.minX + boxSize * 0.78, y: boxRect.maxY - boxSize * 0.26))
+                    ctx.strokePath()
+                } else {
+                    ctx.setStrokeColor(secondaryColor.cgColor)
+                    ctx.setLineWidth(1.0)
+                    ctx.addPath(boxPath)
+                    ctx.strokePath()
+                }
+                ctx.restoreGState()
+
+                drawText(finalAttr, in: CGRect(x: leftMargin + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)
                 cursor.y -= (textHeight + spaceAfter)
 
             case .bulletItem(let rawText):
@@ -1034,6 +1104,21 @@ enum ValentineCoreGraphicsPDFRenderer {
                 continue
             }
 
+            if taskRegex.firstMatch(in: line, range: lineRange) != nil {
+                while index < bodyLines.count {
+                    let cand = bodyLines[index]
+                    let nsCand = cand as NSString
+                    guard let tMatch = taskRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
+                        break
+                    }
+                    let state = nsCand.substring(with: tMatch.range(at: 1))
+                    let body = nsCand.substring(with: tMatch.range(at: 2))
+                    elements.append(.taskItem(isChecked: state == "x" || state == "X", text: body))
+                    index += 1
+                }
+                continue
+            }
+
             if bulletRegex.firstMatch(in: line, range: lineRange) != nil {
                 while index < bodyLines.count {
                     let cand = bodyLines[index]
@@ -1111,6 +1196,7 @@ enum ValentineCoreGraphicsPDFRenderer {
         let range = NSRange(location: 0, length: ns.length)
         if headingRegex.firstMatch(in: line, range: range) != nil { return true }
         if hrRegex.firstMatch(in: line, range: range) != nil { return true }
+        if taskRegex.firstMatch(in: line, range: range) != nil { return true }
         if bulletRegex.firstMatch(in: line, range: range) != nil { return true }
         if numberedRegex.firstMatch(in: line, range: range) != nil { return true }
         if blockquoteRegex.firstMatch(in: line, range: range) != nil { return true }
@@ -1166,6 +1252,7 @@ enum ValentineMarkdownHTMLConverter {
     private static let commentRegex = try! NSRegularExpression(pattern: #"%%[\s\S]*?%%"#)
     private static let headingRegex = try! NSRegularExpression(pattern: #"^(#{1,6})[ \t]+(.*)$"#)
     private static let hrRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
+    private static let taskRegex = try! NSRegularExpression(pattern: #"^[ \t]*[-*+][ \t]+\[([ xX])\][ \t]+(.*)$"#)
     private static let bulletRegex = try! NSRegularExpression(pattern: #"^[ \t]*[-*+][ \t]+(.*)$"#)
     private static let numberedRegex = try! NSRegularExpression(pattern: #"^[ \t]*\d+\.[ \t]+(.*)$"#)
     private static let blockquoteRegex = try! NSRegularExpression(pattern: #"^[ \t]*>[ \t]+(.*)$"#)
@@ -1338,6 +1425,26 @@ enum ValentineMarkdownHTMLConverter {
                 continue
             }
 
+            if taskRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) != nil {
+                var itemsHTML: [String] = []
+                while index < bodyLines.count {
+                    let candidate = bodyLines[index]
+                    let nsCand = candidate as NSString
+                    guard let tMatch = taskRegex.firstMatch(in: candidate, range: NSRange(location: 0, length: nsCand.length)) else {
+                        break
+                    }
+                    let state = nsCand.substring(with: tMatch.range(at: 1))
+                    let isChecked = (state == "x" || state == "X")
+                    let labelHTML = formatInline(nsCand.substring(with: tMatch.range(at: 2)), footnoteNumbers: footnoteNumbers)
+                    let checkedAttr = isChecked ? " checked" : ""
+                    let itemClass = isChecked ? "task-item is-checked" : "task-item"
+                    itemsHTML.append("<li class=\"\(itemClass)\"><input type=\"checkbox\" disabled\(checkedAttr)><span class=\"task-label\">\(labelHTML)</span></li>")
+                    index += 1
+                }
+                htmlBlocks.append("<ul class=\"task-list\">\n\(itemsHTML.joined(separator: "\n"))\n</ul>")
+                continue
+            }
+
             if bulletRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) != nil {
                 var items: [String] = []
                 while index < bodyLines.count {
@@ -1431,6 +1538,7 @@ enum ValentineMarkdownHTMLConverter {
         let range = NSRange(location: 0, length: ns.length)
         if headingRegex.firstMatch(in: line, range: range) != nil { return true }
         if hrRegex.firstMatch(in: line, range: range) != nil { return true }
+        if taskRegex.firstMatch(in: line, range: range) != nil { return true }
         if bulletRegex.firstMatch(in: line, range: range) != nil { return true }
         if numberedRegex.firstMatch(in: line, range: range) != nil { return true }
         if blockquoteRegex.firstMatch(in: line, range: range) != nil { return true }
@@ -1623,16 +1731,16 @@ enum ValentineMarkdownHTMLConverter {
           * {
             box-sizing: border-box;
           }
-        body {
-                    margin: 0;
-                    padding: 48px 28px 64px;
-                    background: #FFFFFF;
-                    color: var(--text);
-                    font-family: Arial, "Helvetica Neue", Helvetica, -apple-system, sans-serif;
-                    font-size: 16px;
-                    line-height: 1.68;
-                    -webkit-font-smoothing: antialiased;
-                  }
+          body {
+            margin: 0;
+            padding: 48px 28px 64px;
+            background: #FFFFFF;
+            color: var(--text);
+            font-family: Arial, "Helvetica Neue", Helvetica, -apple-system, sans-serif;
+            font-size: 16px;
+            line-height: 1.68;
+            -webkit-font-smoothing: antialiased;
+          }
           main {
             max-width: 68ch;
             margin: 0 auto;
@@ -1666,13 +1774,13 @@ enum ValentineMarkdownHTMLConverter {
             color: var(--secondary);
           }
           code {
-                      font-family: "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
-                      font-size: 0.90em;
-                      color: var(--accent);
-                      background: rgba(0, 0, 0, 0.055);
-                      padding: 2px 5px;
-                      border-radius: 4px;
-                    }
+            font-family: "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
+            font-size: 0.90em;
+            color: var(--accent);
+            background: rgba(0, 0, 0, 0.055);
+            padding: 2px 5px;
+            border-radius: 4px;
+          }
           pre {
             background: var(--surface);
             border: 1px solid var(--border);
@@ -1702,6 +1810,27 @@ enum ValentineMarkdownHTMLConverter {
           }
           li {
             margin-bottom: 0.35em;
+          }
+          ul.task-list {
+            list-style: none;
+            padding-left: 0.35em;
+          }
+          li.task-item {
+            display: flex;
+            align-items: baseline;
+            gap: 0.55em;
+          }
+          li.task-item input[type="checkbox"] {
+            accent-color: var(--accent);
+            width: 1em;
+            height: 1em;
+            margin: 0;
+            flex-shrink: 0;
+            transform: translateY(0.13em);
+          }
+          li.task-item.is-checked .task-label {
+            text-decoration: line-through;
+            color: var(--secondary);
           }
           hr {
             border: none;

@@ -1,0 +1,159 @@
+import AppKit
+
+struct ValentineTaskItem {
+    let lineRange: NSRange
+    let checkboxRange: NSRange
+    let contentRange: NSRange
+    let isChecked: Bool
+}
+
+enum TaskListRenderer {
+    private static let taskLineRegex = try! NSRegularExpression(
+        pattern: #"^([ \t]*[-*+][ \t]+)(\[([ xX])\])([ \t]*.*)$"#,
+        options: [.anchorsMatchLines]
+    )
+
+    static func findTaskItems(in text: String, within range: NSRange? = nil) -> [ValentineTaskItem] {
+        let nsText = text as NSString
+        guard nsText.length > 0 else { return [] }
+
+        let targetRange = range ?? NSRange(location: 0, length: nsText.length)
+        let codeBlocks = CodeBlockRenderer.findCodeBlockRanges(in: text)
+        let matches = taskLineRegex.matches(in: text, options: [], range: targetRange)
+
+        var items: [ValentineTaskItem] = []
+        for match in matches {
+            let lineRange = match.range
+            if codeBlocks.contains(where: { NSIntersectionRange($0, lineRange).length > 0 }) {
+                continue
+            }
+
+            let checkboxRange = match.range(at: 2)
+            let stateChar = nsText.substring(with: match.range(at: 3))
+            let contentRange = match.range(at: 4)
+            let isChecked = (stateChar == "x" || stateChar == "X")
+
+            items.append(
+                ValentineTaskItem(
+                    lineRange: lineRange,
+                    checkboxRange: checkboxRange,
+                    contentRange: contentRange,
+                    isChecked: isChecked
+                )
+            )
+        }
+        return items
+    }
+
+    static func drawCheckboxes(in textView: NSTextView, dirtyRect: NSRect) {
+        guard let storage = textView.textStorage,
+              let layoutManager = textView.layoutManager,
+              let textContainer = textView.textContainer,
+              storage.length > 0 else { return }
+
+        let fullText = storage.string
+        let origin = textView.textContainerOrigin
+        let visibleContainerRect = dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y)
+        let visibleGlyphRange = layoutManager.glyphRange(forBoundingRectWithoutAdditionalLayout: visibleContainerRect, in: textContainer)
+        let visibleCharRange = layoutManager.characterRange(forGlyphRange: visibleGlyphRange, actualGlyphRange: nil)
+        guard visibleCharRange.length > 0 else { return }
+
+        let nsText = fullText as NSString
+        let expandedRange = nsText.lineRange(for: visibleCharRange)
+        let items = findTaskItems(in: fullText, within: expandedRange)
+        guard !items.isEmpty else { return }
+
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let accentColor = snapshot.accentColor
+        let boxSize: CGFloat = max(13, round(snapshot.fontSize * 0.86))
+        let baseFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+        let charWidth = baseFont.advancement(forGlyph: NSGlyph(32)).width
+        let tokenWidth = charWidth * 3
+
+        for item in items {
+            let glyphIndex = layoutManager.glyphIndexForCharacter(at: item.checkboxRange.location)
+            guard glyphIndex < layoutManager.numberOfGlyphs else { continue }
+
+            let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil, withoutAdditionalLayout: true)
+            let charLocation = layoutManager.location(forGlyphAt: glyphIndex)
+
+            let boxX = origin.x + lineRect.minX + charLocation.x + max(0, (tokenWidth - boxSize) / 2)
+            let boxY = origin.y + lineRect.midY - (boxSize / 2)
+            let boxRect = NSRect(x: round(boxX), y: round(boxY), width: boxSize, height: boxSize)
+            guard boxRect.intersects(dirtyRect) else { continue }
+
+            let path = NSBezierPath(roundedRect: boxRect, xRadius: 3.5, yRadius: 3.5)
+            if item.isChecked {
+                accentColor.setFill()
+                path.fill()
+
+                let checkPath = NSBezierPath()
+                checkPath.lineWidth = 1.65
+                checkPath.lineCapStyle = .round
+                checkPath.lineJoinStyle = .round
+                checkPath.move(to: NSPoint(x: boxRect.minX + boxSize * 0.24, y: boxRect.midY + boxSize * 0.02))
+                checkPath.line(to: NSPoint(x: boxRect.minX + boxSize * 0.43, y: boxRect.minY + boxSize * 0.72))
+                checkPath.line(to: NSPoint(x: boxRect.minX + boxSize * 0.77, y: boxRect.minY + boxSize * 0.28))
+
+                let checkColor: NSColor = (ValentineTypographySettings.shared.backgroundPreset == .dosBlue)
+                    ? NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
+                    : .white
+                checkColor.setStroke()
+                checkPath.stroke()
+            } else {
+                snapshot.textColor.withAlphaComponent(0.45).setStroke()
+                path.lineWidth = 1.25
+                path.stroke()
+            }
+        }
+    }
+
+    static func taskItemForCheckboxClick(at point: NSPoint, in textView: NSTextView) -> ValentineTaskItem? {
+        guard let storage = textView.textStorage,
+              let layoutManager = textView.layoutManager,
+              storage.length > 0 else { return nil }
+
+        let origin = textView.textContainerOrigin
+        let fullText = storage.string
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let boxSize: CGFloat = max(13, round(snapshot.fontSize * 0.86))
+        let baseFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+        let charWidth = baseFont.advancement(forGlyph: NSGlyph(32)).width
+        let tokenWidth = charWidth * 3
+
+        for item in findTaskItems(in: fullText) {
+            let glyphIndex = layoutManager.glyphIndexForCharacter(at: item.checkboxRange.location)
+            guard glyphIndex < layoutManager.numberOfGlyphs else { continue }
+
+            let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil, withoutAdditionalLayout: true)
+            let charLocation = layoutManager.location(forGlyphAt: glyphIndex)
+
+            let boxX = origin.x + lineRect.minX + charLocation.x + max(0, (tokenWidth - boxSize) / 2)
+            let hitRect = NSRect(
+                x: boxX - 4,
+                y: origin.y + lineRect.midY - (boxSize / 2) - 4,
+                width: boxSize + 8,
+                height: boxSize + 8
+            )
+            if hitRect.contains(point) {
+                return item
+            }
+        }
+        return nil
+    }
+
+    @discardableResult
+    static func toggleTaskItem(_ item: ValentineTaskItem, in textView: NSTextView) -> Bool {
+        guard let storage = textView.textStorage,
+              NSMaxRange(item.checkboxRange) <= storage.length else { return false }
+
+        let replacement = item.isChecked ? "[ ]" : "[x]"
+        if textView.shouldChangeText(in: item.checkboxRange, replacementString: replacement) {
+            storage.replaceCharacters(in: item.checkboxRange, with: replacement)
+            textView.didChangeText()
+            textView.needsDisplay = true
+            return true
+        }
+        return false
+    }
+}

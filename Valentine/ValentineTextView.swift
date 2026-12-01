@@ -134,6 +134,10 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             hoveredImagePath = newHoveredPath
             updateImageResizeHandles()
         }
+        if TaskListRenderer.taskItemForCheckboxClick(at: point, in: self) != nil {
+            NSCursor.pointingHand.set()
+            return
+        }
 
         let isOverHandle = tableCellHandleView.superview != nil
             && !tableCellHandleView.isHidden
@@ -713,21 +717,22 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        editorBackgroundColor.setFill()
-        dirtyRect.fill()
+            editorBackgroundColor.setFill()
+            dirtyRect.fill()
 
-        CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
-        BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
-        HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
-        TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
+            CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
+            BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
+            HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
+            TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
+            TaskListRenderer.drawCheckboxes(in: self, dirtyRect: dirtyRect)
 
-        let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
-            (rawPath: $0.baseRendered.rawPath, size: $0.currentSize)
+            let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
+                (rawPath: $0.baseRendered.rawPath, size: $0.currentSize)
+            }
+            ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
+
+            super.draw(dirtyRect)
         }
-        ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
-
-        super.draw(dirtyRect)
-    }
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
@@ -745,6 +750,13 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             return
         }
 
+        if event.clickCount == 1,
+           let clickedTask = TaskListRenderer.taskItemForCheckboxClick(at: point, in: self) {
+            window?.makeFirstResponder(self)
+            TaskListRenderer.toggleTaskItem(clickedTask, in: self)
+            return
+        }
+        
         if event.clickCount == 1,
            let targetLocation = TableRenderer.insertionLocation(forClickAt: point, in: self) {
             window?.makeFirstResponder(self)

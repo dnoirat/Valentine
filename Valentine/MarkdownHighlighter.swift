@@ -7,6 +7,7 @@ final class MarkdownHighlighter {
             options: [.anchorsMatchLines]
         )
     private static let bulletListRegex = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+])([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
+    private static let taskListRegex = try! NSRegularExpression(pattern: #"^([ \t]*[-*+][ \t]+)(\[([ xX])\])([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
     private static let numberedListRegex = try! NSRegularExpression(pattern: #"^([ \t]*\d+\.)([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
     private static let blockquoteRegex = try! NSRegularExpression(pattern: #"^(>)([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
     private static let footnoteDefRegex = try! NSRegularExpression(pattern: #"^(\[\^[^\]]+\]:)(.*)$"#, options: [.anchorsMatchLines])
@@ -188,13 +189,11 @@ final class MarkdownHighlighter {
             let closeAnchor = max(blockRange.location, NSMaxRange(blockRange) - 1)
             let closeLineRange = nsText.lineRange(for: NSRange(location: closeAnchor, length: 0))
 
-            // Masque la ligne d'ouverture (```langage\n)
             let openHide = NSIntersectionRange(openLineRange, targetRange)
             if openHide.length > 0 {
                 hideRange(openHide, in: textStorage)
             }
 
-            // Masque la ligne de fermeture (``` + éventuel \n)
             if closeLineRange.location > openLineRange.location {
                 let closeHide = NSIntersectionRange(closeLineRange, targetRange)
                 if closeHide.length > 0 {
@@ -253,9 +252,9 @@ final class MarkdownHighlighter {
             }
 
             TableRenderer.applyRowLayout(table.headerRow, table: table, to: textStorage)
-                        for bodyRow in table.bodyRows {
-                            TableRenderer.applyRowLayout(bodyRow, table: table, to: textStorage)
-                        }
+            for bodyRow in table.bodyRows {
+                TableRenderer.applyRowLayout(bodyRow, table: table, to: textStorage)
+            }
         }
 
         // 2 ter. Images Markdown autonomes `![alt](img/...)`
@@ -281,55 +280,73 @@ final class MarkdownHighlighter {
 
         let excludedRanges = codeBlockRanges + renderedTableRanges + renderedImageRanges
 
-            // 3. Titres (# Titre) — sans alinéa
-                    applyRegex(Self.headingRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-                        let hashesRange = match.range(at: 1)
-                        let titleTextRange = match.range(at: 3)
+        // 3. Titres (# Titre) — sans alinéa
+        applyRegex(Self.headingRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let hashesRange = match.range(at: 1)
+            let titleTextRange = match.range(at: 3)
 
-                        let level = hashesRange.length
-                        let headingFont = self.headingFonts[level] ?? self.boldFont
+            let level = hashesRange.length
+            let headingFont = self.headingFonts[level] ?? self.boldFont
 
-                        textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
-                        textStorage.addAttribute(.font, value: headingFont, range: match.range)
-                        textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: hashesRange)
-                        textStorage.addAttribute(.foregroundColor, value: self.textColor, range: titleTextRange)
-                    }
+            textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
+            textStorage.addAttribute(.font, value: headingFont, range: match.range)
+            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: hashesRange)
+            textStorage.addAttribute(.foregroundColor, value: self.textColor, range: titleTextRange)
+        }
 
-            // 4. Règles horizontales (---- , ***, ___) — filet graphique, éditable au curseur
-                    applyRegex(Self.hrRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-                        let lineRange = nsText.lineRange(for: match.range)
-                        let isCaretOnLine: Bool
-                        if let selectedRange {
-                            if selectedRange.length == 0 {
-                                isCaretOnLine = selectedRange.location >= lineRange.location
-                                    && selectedRange.location <= NSMaxRange(lineRange)
-                                    && (selectedRange.location < NSMaxRange(lineRange) || NSMaxRange(lineRange) == nsText.length)
-                            } else {
-                                isCaretOnLine = NSIntersectionRange(selectedRange, lineRange).length > 0
-                            }
-                        } else {
-                            isCaretOnLine = false
-                        }
+        // 4. Règles horizontales (---- , ***, ___) — filet graphique, éditable au curseur
+        applyRegex(Self.hrRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let lineRange = nsText.lineRange(for: match.range)
+            let isCaretOnLine: Bool
+            if let selectedRange {
+                if selectedRange.length == 0 {
+                    isCaretOnLine = selectedRange.location >= lineRange.location
+                        && selectedRange.location <= NSMaxRange(lineRange)
+                        && (selectedRange.location < NSMaxRange(lineRange) || NSMaxRange(lineRange) == nsText.length)
+                } else {
+                    isCaretOnLine = NSIntersectionRange(selectedRange, lineRange).length > 0
+                }
+            } else {
+                isCaretOnLine = false
+            }
 
-                        if isCaretOnLine {
-                            textStorage.addAttributes([
-                                .valentineHorizontalRule: false,
-                                .paragraphStyle: self.flatParagraphStyle,
-                                .foregroundColor: self.accentColor
-                            ], range: match.range)
-                        } else {
-                            textStorage.addAttributes([
-                                .valentineHorizontalRule: true,
-                                .paragraphStyle: self.flatParagraphStyle
-                            ], range: match.range)
-                            hideRange(match.range, in: textStorage)
-                        }
-                    }
+            if isCaretOnLine {
+                textStorage.addAttributes([
+                    .valentineHorizontalRule: false,
+                    .paragraphStyle: self.flatParagraphStyle,
+                    .foregroundColor: self.accentColor
+                ], range: match.range)
+            } else {
+                textStorage.addAttributes([
+                    .valentineHorizontalRule: true,
+                    .paragraphStyle: self.flatParagraphStyle
+                ], range: match.range)
+                hideRange(match.range, in: textStorage)
+            }
+        }
 
         // 5. Listes à puces (- / * / +) — sans alinéa
         applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
             textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 2))
+        }
+
+        // 5 bis. Listes de tâches (- [ ] / - [x])
+        applyRegex(Self.taskListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let checkboxRange = match.range(at: 2)
+            let stateChar = nsText.substring(with: match.range(at: 3))
+            let contentRange = match.range(at: 5)
+            let isChecked = (stateChar == "x" || stateChar == "X")
+
+            textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
+            textStorage.addAttribute(.foregroundColor, value: NSColor.clear, range: checkboxRange)
+
+            if isChecked && contentRange.length > 0 {
+                textStorage.addAttributes([
+                    .strikethroughStyle: NSUnderlineStyle.single.rawValue,
+                    .foregroundColor: self.secondaryColor
+                ], range: contentRange)
+            }
         }
 
         // 6. Listes numérotées (1. ) — sans alinéa
@@ -426,7 +443,6 @@ final class MarkdownHighlighter {
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
 
-            // Ignore les *** déjà traités par boldItalicRegex
             let hasLeadingStar = openMarker.location > 0 && nsText.character(at: openMarker.location - 1) == 42
             let hasTrailingStar = NSMaxRange(closeMarker) < nsText.length && nsText.character(at: NSMaxRange(closeMarker)) == 42
             guard !(hasLeadingStar && hasTrailingStar) else { return }

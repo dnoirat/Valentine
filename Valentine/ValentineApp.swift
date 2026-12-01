@@ -26,6 +26,7 @@ extension Notification.Name {
     static let valentineEditorSelectionDidChange = Notification.Name("valentineEditorSelectionDidChange")
     static let valentineExportHTML = Notification.Name("valentineExportHTML")
     static let valentineExportPDF = Notification.Name("valentineExportPDF")
+    static let valentineFormatTaskList = Notification.Name("valentineFormatTaskList")
 }
 
 final class ValentineWorkspaceDocumentState: ObservableObject {
@@ -587,6 +588,11 @@ struct ValentineApp: App {
                 Button("Liste numérotée") {
                     postOrApply(.numberedList, notification: .valentineFormatNumberedList)
                 }
+                
+                Button("Liste de tâches") {
+                    postOrApply(.taskList, notification: .valentineFormatTaskList)
+                }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
 
                 Divider()
 

@@ -11,6 +11,7 @@ enum MarkdownFormattingAction {
     case blockquote
     case bulletList
     case numberedList
+    case taskList
     case link
     case horizontalRule
     case table
@@ -21,8 +22,12 @@ enum MarkdownFormattingAction {
 enum MarkdownFormatter {
     private static let headingPrefixRegex = try! NSRegularExpression(pattern: #"^(#{1,6})([ \t]+)"#)
     private static let blockquotePrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*>[ \t]?)"#)
+    private static let taskPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+[[ xX]][ \t]+"#)
     private static let bulletPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+"#)
     private static let numberedPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)\d+\.[ \t]+"#)
+    private static let taskContinuationRegex = try! NSRegularExpression(
+            pattern: #"^([ \t]*)([-*+])([ \t]+)\[[ xX]\]([ \t]*)(.*)$"#
+        )
     private static let listContinuationRegex = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+]|(\d+)\.)([ \t]+)(.*)$"#)
     private static let blockquoteContinuationRegex = try! NSRegularExpression(pattern: #"^([ \t]*>)([ \t]*)(.*)$"#)
     private static let hrLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
@@ -32,7 +37,7 @@ enum MarkdownFormatter {
         guard let textStorage = textView.textStorage else { return }
         let selectedRange = textView.selectedRange()
         let nsString = textView.string as NSString
-    
+
         switch action {
         case .bold:
             toggleInlinePair(open: "**", close: "**", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
@@ -67,6 +72,9 @@ enum MarkdownFormatter {
         case .numberedList:
             toggleNumberedList(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
+        case .taskList:
+            toggleTaskList(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
+
         case .link:
             toggleLink(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
@@ -74,31 +82,32 @@ enum MarkdownFormatter {
             toggleHorizontalRule(in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
 
         case .table:
-                    guard !isCursorInsideTable(in: textView) else { return }
+            guard !isCursorInsideTable(in: textView) else { return }
 
-                    let needsLeadingNewline: Bool = {
-                        guard selectedRange.location > 0 else { return false }
-                        let prevChar = nsString.character(at: selectedRange.location - 1)
-                        return prevChar != 10 && prevChar != 13
-                    }()
-                    let leading = needsLeadingNewline ? "\n\n" : ""
+            let needsLeadingNewline: Bool = {
+                guard selectedRange.location > 0 else { return false }
+                let prevChar = nsString.character(at: selectedRange.location - 1)
+                return prevChar != 10 && prevChar != 13
+            }()
+            let leading = needsLeadingNewline ? "\n\n" : ""
 
-                    let endIndex = NSMaxRange(selectedRange)
-                    let needsTrailingNewline: Bool = {
-                        guard endIndex < nsString.length else { return true }
-                        let nextChar = nsString.character(at: endIndex)
-                        return nextChar != 10 && nextChar != 13
-                    }()
-                    let trailing = needsTrailingNewline ? "\n" : ""
+            let endIndex = NSMaxRange(selectedRange)
+            let needsTrailingNewline: Bool = {
+                guard endIndex < nsString.length else { return true }
+                let nextChar = nsString.character(at: endIndex)
+                return nextChar != 10 && nextChar != 13
+            }()
+            let trailing = needsTrailingNewline ? "\n" : ""
 
-                    let template = """
-                    |  |  |  |
-                    | --- | --- | --- |
-                    |  |  |  |
-                    """
-                    let replacement = leading + template + trailing
-                    let cursorOffset = (leading as NSString).length + 2
-                    replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, newSelection: NSRange(location: selectedRange.location + cursorOffset, length: 0))
+            let template = """
+            |  |  |  |
+            | --- | --- | --- |
+            |  |  |  |
+            """
+            let replacement = leading + template + trailing
+            let cursorOffset = (leading as NSString).length + 2
+            replace(range: selectedRange, with: replacement, in: textView, storage: textStorage, newSelection: NSRange(location: selectedRange.location + cursorOffset, length: 0))
+
         case .footnote:
             let existingNumbers = extractFootnoteNumbers(from: textStorage.string)
             let nextNumber = (existingNumbers.max() ?? 0) + 1
@@ -119,24 +128,24 @@ enum MarkdownFormatter {
         }
     }
 
-        static func isCursorInsideTable(in textView: NSTextView) -> Bool {
-            let selectedRange = textView.selectedRange()
-            if TableRenderer.isLocationInsideTable(selectedRange.location, in: textView) {
-                return true
-            }
-            if selectedRange.length > 0,
-               TableRenderer.isLocationInsideTable(max(0, NSMaxRange(selectedRange) - 1), in: textView) {
-                return true
-            }
-            let nsString = textView.string as NSString
-            guard nsString.length > 0 else { return false }
-            let safeLoc = min(selectedRange.location, nsString.length)
-            let lineRange = nsString.lineRange(for: NSRange(location: safeLoc, length: 0))
-            let trimmedLine = nsString.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmedLine.hasPrefix("|")
+    static func isCursorInsideTable(in textView: NSTextView) -> Bool {
+        let selectedRange = textView.selectedRange()
+        if TableRenderer.isLocationInsideTable(selectedRange.location, in: textView) {
+            return true
         }
+        if selectedRange.length > 0,
+           TableRenderer.isLocationInsideTable(max(0, NSMaxRange(selectedRange) - 1), in: textView) {
+            return true
+        }
+        let nsString = textView.string as NSString
+        guard nsString.length > 0 else { return false }
+        let safeLoc = min(selectedRange.location, nsString.length)
+        let lineRange = nsString.lineRange(for: NSRange(location: safeLoc, length: 0))
+        let trimmedLine = nsString.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedLine.hasPrefix("|")
+    }
 
-    // MARK: - Continuation et sortie de liste (Entrée / double Entrée)
+    // MARK: - Continuation et sortie de liste / tâche / citation (Entrée / double Entrée)
 
     static func handleNewline(in textView: NSTextView) -> Bool {
         guard let textStorage = textView.textStorage else { return false }
@@ -157,22 +166,18 @@ enum MarkdownFormatter {
         let cleanLine = rawLine.trimmingCharacters(in: .newlines)
         let cleanLineNS = cleanLine as NSString
 
-        guard let match = listContinuationRegex.firstMatch(
-            in: cleanLine,
-            range: NSRange(location: 0, length: cleanLineNS.length)
-        ) else {
-        
-        // Continuation et sortie de citation (> ) sur double Entrée
-                if let quoteMatch = blockquoteContinuationRegex.firstMatch(
+        // 1. Continuation et sortie de liste de tâches (- [ ] / - [x])
+                if let taskMatch = taskContinuationRegex.firstMatch(
                     in: cleanLine,
                     range: NSRange(location: 0, length: cleanLineNS.length)
                 ) {
-                    let prefix = cleanLineNS.substring(with: quoteMatch.range(at: 1))
-                    let rawSpacing = cleanLineNS.substring(with: quoteMatch.range(at: 2))
-                    let spacing = rawSpacing.isEmpty ? " " : rawSpacing
-                    let body = cleanLineNS.substring(with: quoteMatch.range(at: 3))
+                    let indent = cleanLineNS.substring(with: taskMatch.range(at: 1))
+                    let marker = cleanLineNS.substring(with: taskMatch.range(at: 2))
+                    let beforeBoxSpacing = cleanLineNS.substring(with: taskMatch.range(at: 3))
+                    let rawAfterBoxSpacing = cleanLineNS.substring(with: taskMatch.range(at: 4))
+                    let afterBoxSpacing = rawAfterBoxSpacing.isEmpty ? " " : rawAfterBoxSpacing
+                    let body = cleanLineNS.substring(with: taskMatch.range(at: 5))
 
-                    // Second appui sur Entrée sur une ligne de citation vide -> sortir de la citation
                     if body.trimmingCharacters(in: .whitespaces).isEmpty {
                         let replacement = hasTrailingNewline ? "\n" : ""
                         replace(
@@ -185,8 +190,7 @@ enum MarkdownFormatter {
                         return true
                     }
 
-                    // Premier appui sur Entrée -> continuer la citation sur la ligne suivante
-                    let insertion = "\n\(prefix)\(spacing)"
+                    let insertion = "\n\(indent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)"
                     let newCaret = caret + (insertion as NSString).length
                     replace(
                         range: selectedRange,
@@ -197,9 +201,46 @@ enum MarkdownFormatter {
                     )
                     return true
                 }
+        // 2. Continuation et sortie de liste à puces ou numérotée
+        guard let match = listContinuationRegex.firstMatch(
+            in: cleanLine,
+            range: NSRange(location: 0, length: cleanLineNS.length)
+        ) else {
+            // 3. Continuation et sortie de citation (> ) sur double Entrée
+            if let quoteMatch = blockquoteContinuationRegex.firstMatch(
+                in: cleanLine,
+                range: NSRange(location: 0, length: cleanLineNS.length)
+            ) {
+                let prefix = cleanLineNS.substring(with: quoteMatch.range(at: 1))
+                let rawSpacing = cleanLineNS.substring(with: quoteMatch.range(at: 2))
+                let spacing = rawSpacing.isEmpty ? " " : rawSpacing
+                let body = cleanLineNS.substring(with: quoteMatch.range(at: 3))
 
-                return false
-        
+                if body.trimmingCharacters(in: .whitespaces).isEmpty {
+                    let replacement = hasTrailingNewline ? "\n" : ""
+                    replace(
+                        range: lineRange,
+                        with: replacement,
+                        in: textView,
+                        storage: textStorage,
+                        newSelection: NSRange(location: lineRange.location, length: 0)
+                    )
+                    return true
+                }
+
+                let insertion = "\n\(prefix)\(spacing)"
+                let newCaret = caret + (insertion as NSString).length
+                replace(
+                    range: selectedRange,
+                    with: insertion,
+                    in: textView,
+                    storage: textStorage,
+                    newSelection: NSRange(location: newCaret, length: 0)
+                )
+                return true
+            }
+
+            return false
         }
 
         let indent = cleanLineNS.substring(with: match.range(at: 1))
@@ -256,11 +297,11 @@ enum MarkdownFormatter {
     ) {
         let openLen = (open as NSString).length
         let closeLen = (close as NSString).length
-        
+
         // 1. Cas avec texte sélectionné
         if selectedRange.length > 0 {
             let selectedText = nsString.substring(with: selectedRange)
-            
+
             // Cas spécifique : sélection incluant "***mot***" lors d'un toggle Italique -> repasser à "**mot**"
             if open == "*",
                selectedRange.length > 6,
@@ -556,175 +597,171 @@ enum MarkdownFormatter {
 
     // MARK: - Lien (ON/OFF)
 
-        private static func toggleLink(
-            in textView: NSTextView,
-            storage: NSTextStorage,
-            nsString: NSString,
-            selectedRange: NSRange
-        ) {
-            let linkRegex = try! NSRegularExpression(pattern: #"^\[([^\]]*)\]\(([^)]*)\)$"#)
+    private static func toggleLink(
+        in textView: NSTextView,
+        storage: NSTextStorage,
+        nsString: NSString,
+        selectedRange: NSRange
+    ) {
+        let linkRegex = try! NSRegularExpression(pattern: #"^\[([^\]]*)\]\(([^)]*)\)$"#)
 
-            if selectedRange.length > 0 {
-                let selectedText = nsString.substring(with: selectedRange)
-                let fullMatchRange = NSRange(location: 0, length: (selectedText as NSString).length)
+        if selectedRange.length > 0 {
+            let selectedText = nsString.substring(with: selectedRange)
+            let fullMatchRange = NSRange(location: 0, length: (selectedText as NSString).length)
 
-                // 1. La sélection est déjà un lien complet "[texte](url)" -> retirer le lien (OFF)
-                if let match = linkRegex.firstMatch(in: selectedText, range: fullMatchRange) {
-                    let label = (selectedText as NSString).substring(with: match.range(at: 1))
-                    replace(range: selectedRange, with: label, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location, length: (label as NSString).length))
-                    return
-                }
+            if let match = linkRegex.firstMatch(in: selectedText, range: fullMatchRange) {
+                let label = (selectedText as NSString).substring(with: match.range(at: 1))
+                replace(range: selectedRange, with: label, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location, length: (label as NSString).length))
+                return
+            }
 
-                // 2. La sélection est le libellé à l'intérieur de "[sélection](url)" -> retirer le lien (OFF)
-                if selectedRange.location >= 1,
-                   nsString.character(at: selectedRange.location - 1) == 91 { // '['
-                    let afterStart = NSMaxRange(selectedRange)
-                    let tailRange = NSRange(location: afterStart, length: nsString.length - afterStart)
-                    let tail = nsString.substring(with: tailRange)
-                    if tail.hasPrefix("]("), let closeParen = tail.firstIndex(of: ")") {
-                        let suffixLen = tail.distance(from: tail.startIndex, to: closeParen) + 1
-                        let fullLinkRange = NSRange(location: selectedRange.location - 1, length: 1 + selectedRange.length + suffixLen)
-                        replace(range: fullLinkRange, with: selectedText, in: textView, storage: storage, newSelection: NSRange(location: fullLinkRange.location, length: selectedRange.length))
-                        return
-                    }
-                }
-            } else {
-                // 3. Curseur vide dans un lien vide "[](https://)" ou "[]()" -> supprimer (OFF)
-                if let emptyDefaultLink = matchingSurroundingRange(
-                    around: selectedRange,
-                    open: "[",
-                    close: "](https://)",
-                    in: nsString,
-                    disallowAdjacentAsterisk: false,
-                    disallowAdjacentBacktick: false
-                ) {
-                    replace(range: emptyDefaultLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyDefaultLink.location, length: 0))
-                    return
-                }
-
-                if let emptyLink = matchingSurroundingRange(
-                    around: selectedRange,
-                    open: "[",
-                    close: "]()",
-                    in: nsString,
-                    disallowAdjacentAsterisk: false,
-                    disallowAdjacentBacktick: false
-                ) {
-                    replace(range: emptyLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyLink.location, length: 0))
+            if selectedRange.location >= 1,
+               nsString.character(at: selectedRange.location - 1) == 91 { // '['
+                let afterStart = NSMaxRange(selectedRange)
+                let tailRange = NSRange(location: afterStart, length: nsString.length - afterStart)
+                let tail = nsString.substring(with: tailRange)
+                if tail.hasPrefix("]("), let closeParen = tail.firstIndex(of: ")") {
+                    let suffixLen = tail.distance(from: tail.startIndex, to: closeParen) + 1
+                    let fullLinkRange = NSRange(location: selectedRange.location - 1, length: 1 + selectedRange.length + suffixLen)
+                    replace(range: fullLinkRange, with: selectedText, in: textView, storage: storage, newSelection: NSRange(location: fullLinkRange.location, length: selectedRange.length))
                     return
                 }
             }
+        } else {
+            if let emptyDefaultLink = matchingSurroundingRange(
+                around: selectedRange,
+                open: "[",
+                close: "](https://)",
+                in: nsString,
+                disallowAdjacentAsterisk: false,
+                disallowAdjacentBacktick: false
+            ) {
+                replace(range: emptyDefaultLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyDefaultLink.location, length: 0))
+                return
+            }
 
-            // 4. Création d'un nouveau lien
-            let hasSelection = selectedRange.length > 0
-            promptForLink(in: textView, askForLabel: !hasSelection) { labelInput, rawURL in
-                guard let activeStorage = textView.textStorage else { return }
-                let currentSelection = textView.selectedRange()
-                let currentNSString = textView.string as NSString
-                let normalizedURL = normalizeLinkURL(rawURL)
-
-                let finalLabel: String
-                if currentSelection.length > 0 {
-                    finalLabel = currentNSString.substring(with: currentSelection)
-                } else {
-                    let trimmedLabel = labelInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                    finalLabel = trimmedLabel.isEmpty ? rawURL : trimmedLabel
-                }
-
-                let replacement = "[\(finalLabel)](\(normalizedURL))"
-                let endCaret = currentSelection.location + (replacement as NSString).length
-                replace(
-                    range: currentSelection,
-                    with: replacement,
-                    in: textView,
-                    storage: activeStorage,
-                    newSelection: NSRange(location: endCaret, length: 0)
-                )
+            if let emptyLink = matchingSurroundingRange(
+                around: selectedRange,
+                open: "[",
+                close: "]()",
+                in: nsString,
+                disallowAdjacentAsterisk: false,
+                disallowAdjacentBacktick: false
+            ) {
+                replace(range: emptyLink, with: "", in: textView, storage: storage, newSelection: NSRange(location: emptyLink.location, length: 0))
+                return
             }
         }
 
-        private static func promptForLink(
-            in textView: NSTextView,
-            askForLabel: Bool,
-            completion: @escaping (_ label: String, _ url: String) -> Void
-        ) {
-            let alert = NSAlert()
-            alert.messageText = "Insérer un lien"
-            alert.informativeText = askForLabel
-                ? "Renseignez le texte du lien et son adresse web :"
-                : "Collez ou saisissez uniquement l’adresse web de destination :"
-            alert.alertStyle = .informational
-            alert.addButton(withTitle: "Insérer")
-            alert.addButton(withTitle: "Annuler")
+        let hasSelection = selectedRange.length > 0
+        promptForLink(in: textView, askForLabel: !hasSelection) { labelInput, rawURL in
+            guard let activeStorage = textView.textStorage else { return }
+            let currentSelection = textView.selectedRange()
+            let currentNSString = textView.string as NSString
+            let normalizedURL = normalizeLinkURL(rawURL)
 
-            let urlField = NSTextField()
-            urlField.placeholderString = "apple.com"
-            urlField.bezelStyle = .roundedBezel
-            urlField.usesSingleLineMode = true
-            urlField.lineBreakMode = .byTruncatingTail
-
-            if let pasteboardString = NSPasteboard.general.string(forType: .string)?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-               let candidateURL = URL(string: pasteboardString),
-               let scheme = candidateURL.scheme?.lowercased(),
-               ["http", "https", "mailto"].contains(scheme) {
-                urlField.stringValue = pasteboardString
-            }
-
-            let labelField = NSTextField()
-            labelField.placeholderString = "Mon lien"
-            labelField.bezelStyle = .roundedBezel
-            labelField.usesSingleLineMode = true
-            labelField.lineBreakMode = .byTruncatingTail
-
-            if askForLabel {
-                let stack = NSStackView()
-                stack.orientation = .vertical
-                stack.alignment = .leading
-                stack.spacing = 6
-                stack.frame = NSRect(x: 0, y: 0, width: 320, height: 96)
-
-                let labelCaption = NSTextField(labelWithString: "Texte affiché :")
-                labelCaption.font = .systemFont(ofSize: 12, weight: .medium)
-                labelField.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
-
-                let urlCaption = NSTextField(labelWithString: "Adresse URL :")
-                urlCaption.font = .systemFont(ofSize: 12, weight: .medium)
-                urlField.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
-
-                stack.addArrangedSubview(labelCaption)
-                stack.addArrangedSubview(labelField)
-                stack.addArrangedSubview(urlCaption)
-                stack.addArrangedSubview(urlField)
-
-                alert.accessoryView = stack
-                alert.window.initialFirstResponder = labelField
+            let finalLabel: String
+            if currentSelection.length > 0 {
+                finalLabel = currentNSString.substring(with: currentSelection)
             } else {
-                urlField.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
-                alert.accessoryView = urlField
-                alert.window.initialFirstResponder = urlField
+                let trimmedLabel = labelInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                finalLabel = trimmedLabel.isEmpty ? rawURL : trimmedLabel
             }
 
-            let handleResponse: (NSApplication.ModalResponse) -> Void = { response in
-                guard response == .alertFirstButtonReturn else { return }
-                let trimmedURL = urlField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmedURL.isEmpty else { return }
-                completion(labelField.stringValue, trimmedURL)
-            }
+            let replacement = "[\(finalLabel)](\(normalizedURL))"
+            let endCaret = currentSelection.location + (replacement as NSString).length
+            replace(
+                range: currentSelection,
+                with: replacement,
+                in: textView,
+                storage: activeStorage,
+                newSelection: NSRange(location: endCaret, length: 0)
+            )
+        }
+    }
 
-            if let window = textView.window {
-                alert.beginSheetModal(for: window, completionHandler: handleResponse)
-            } else {
-                handleResponse(alert.runModal())
-            }
+    private static func promptForLink(
+        in textView: NSTextView,
+        askForLabel: Bool,
+        completion: @escaping (_ label: String, _ url: String) -> Void
+    ) {
+        let alert = NSAlert()
+        alert.messageText = "Insérer un lien"
+        alert.informativeText = askForLabel
+            ? "Renseignez le texte du lien et son adresse web :"
+            : "Collez ou saisissez uniquement l’adresse web de destination :"
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "Insérer")
+        alert.addButton(withTitle: "Annuler")
+
+        let urlField = NSTextField()
+        urlField.placeholderString = "apple.com"
+        urlField.bezelStyle = .roundedBezel
+        urlField.usesSingleLineMode = true
+        urlField.lineBreakMode = .byTruncatingTail
+
+        if let pasteboardString = NSPasteboard.general.string(forType: .string)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           let candidateURL = URL(string: pasteboardString),
+           let scheme = candidateURL.scheme?.lowercased(),
+           ["http", "https", "mailto"].contains(scheme) {
+            urlField.stringValue = pasteboardString
         }
 
-        private static func normalizeLinkURL(_ rawURL: String) -> String {
-            if rawURL.contains("://") || rawURL.hasPrefix("mailto:") || rawURL.hasPrefix("#") || rawURL.hasPrefix("/") {
-                return rawURL
-            }
-            return "https://\(rawURL)"
+        let labelField = NSTextField()
+        labelField.placeholderString = "Mon lien"
+        labelField.bezelStyle = .roundedBezel
+        labelField.usesSingleLineMode = true
+        labelField.lineBreakMode = .byTruncatingTail
+
+        if askForLabel {
+            let stack = NSStackView()
+            stack.orientation = .vertical
+            stack.alignment = .leading
+            stack.spacing = 6
+            stack.frame = NSRect(x: 0, y: 0, width: 320, height: 96)
+
+            let labelCaption = NSTextField(labelWithString: "Texte affiché :")
+            labelCaption.font = .systemFont(ofSize: 12, weight: .medium)
+            labelField.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
+
+            let urlCaption = NSTextField(labelWithString: "Adresse URL :")
+            urlCaption.font = .systemFont(ofSize: 12, weight: .medium)
+            urlField.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
+
+            stack.addArrangedSubview(labelCaption)
+            stack.addArrangedSubview(labelField)
+            stack.addArrangedSubview(urlCaption)
+            stack.addArrangedSubview(urlField)
+
+            alert.accessoryView = stack
+            alert.window.initialFirstResponder = labelField
+        } else {
+            urlField.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
+            alert.accessoryView = urlField
+            alert.window.initialFirstResponder = urlField
         }
+
+        let handleResponse: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .alertFirstButtonReturn else { return }
+            let trimmedURL = urlField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedURL.isEmpty else { return }
+            completion(labelField.stringValue, trimmedURL)
+        }
+
+        if let window = textView.window {
+            alert.beginSheetModal(for: window, completionHandler: handleResponse)
+        } else {
+            handleResponse(alert.runModal())
+        }
+    }
+
+    private static func normalizeLinkURL(_ rawURL: String) -> String {
+        if rawURL.contains("://") || rawURL.hasPrefix("mailto:") || rawURL.hasPrefix("#") || rawURL.hasPrefix("/") {
+            return rawURL
+        }
+        return "https://\(rawURL)"
+    }
 
     // MARK: - Titres, citations, listes et règle horizontale (ON/OFF)
 
@@ -834,6 +871,36 @@ enum MarkdownFormatter {
         )
     }
 
+    private static func toggleTaskList(
+        in textView: NSTextView,
+        storage: NSTextStorage,
+        nsString: NSString,
+        selectedRange: NSRange
+    ) {
+        toggleLinePrefixes(
+            in: textView,
+            storage: storage,
+            nsString: nsString,
+            selectedRange: selectedRange,
+            matchesExisting: { line in
+                let ns = line as NSString
+                return taskPrefixRegex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) != nil
+            },
+            stripExisting: { line in
+                let ns = line as NSString
+                return taskPrefixRegex.stringByReplacingMatches(in: line, range: NSRange(location: 0, length: ns.length), withTemplate: "$1")
+            },
+            addPrefix: { _, line in
+                let ns = line as NSString
+                let range = NSRange(location: 0, length: ns.length)
+                if bulletPrefixRegex.firstMatch(in: line, range: range) != nil {
+                    return bulletPrefixRegex.stringByReplacingMatches(in: line, range: range, withTemplate: "$1- [ ] ")
+                }
+                return "- [ ] \(line)"
+            }
+        )
+    }
+
     private static func toggleLinePrefixes(
         in textView: NSTextView,
         storage: NSTextStorage,
@@ -925,19 +992,20 @@ enum MarkdownFormatter {
     }
 
     private static func replace(
-        range: NSRange,
-        with string: String,
-        in textView: NSTextView,
-        storage: NSTextStorage,
-        newSelection: NSRange
-    ) {
-        guard textView.shouldChangeText(in: range, replacementString: string) else { return }
-        storage.replaceCharacters(in: range, with: string)
-        textView.didChangeText()
+            range: NSRange,
+            with string: String,
+            in textView: NSTextView,
+            storage: NSTextStorage,
+            newSelection: NSRange
+        ) {
+            guard textView.shouldChangeText(in: range, replacementString: string) else { return }
+            storage.replaceCharacters(in: range, with: string)
+            textView.didChangeText()
 
-        let maxLen = storage.length
-        let safeLoc = max(0, min(newSelection.location, maxLen))
-        let safeLen = max(0, min(newSelection.length, maxLen - safeLoc))
-        textView.setSelectedRange(NSRange(location: safeLoc, length: safeLen))
-    }
+            let maxLen = storage.length
+            let safeLoc = max(0, min(newSelection.location, maxLen))
+            let safeLen = max(0, min(newSelection.length, maxLen - safeLoc))
+            textView.setSelectedRange(NSRange(location: safeLoc, length: safeLen))
+            textView.needsDisplay = true
+        }
 }
