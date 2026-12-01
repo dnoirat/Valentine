@@ -7,12 +7,13 @@ struct ValentineEditorView: View {
     @Binding var isModified: Bool
     var fileURL: URL? = nil
     var isFocusModeEnabled: Bool = false
+    var isPreviewModeEnabled: Bool = false
 
     @StateObject private var selectionOverlay = ValentineSelectionOverlayState()
     @ObservedObject private var typography = ValentineTypographySettings.shared
 
     var body: some View {
-            let isBarVisible = typography.isFormattingBarVisible
+            let isBarVisible = typography.isFormattingBarVisible && !isPreviewModeEnabled
 
             ZStack(alignment: .topLeading) {
                 ValentineEditorRepresentable(
@@ -22,7 +23,7 @@ struct ValentineEditorView: View {
                     selectionOverlay: selectionOverlay
                 )
 
-                if !isFocusModeEnabled && selectionOverlay.titlebarHeight > 0 && selectionOverlay.titlebarGlassOpacity > 0.001 {
+                if !isFocusModeEnabled && !isPreviewModeEnabled && selectionOverlay.titlebarHeight > 0 && selectionOverlay.titlebarGlassOpacity > 0.001 {
                     ValentineTitlebarGlassOverlay(
                         height: selectionOverlay.titlebarHeight,
                         opacity: selectionOverlay.titlebarGlassOpacity

@@ -21,6 +21,7 @@ extension Notification.Name {
     static let valentineInsertImage = Notification.Name("valentineInsertImage")
     static let valentineToggleRightSidebar = Notification.Name("valentineToggleRightSidebar")
     static let valentineToggleFocusMode = Notification.Name("valentineToggleFocusMode")
+    static let valentineTogglePreview = Notification.Name("valentineTogglePreview")
     static let valentineNavigateToRange = Notification.Name("valentineNavigateToRange")
     static let valentineEditorSelectionDidChange = Notification.Name("valentineEditorSelectionDidChange")
     static let valentineExportHTML = Notification.Name("valentineExportHTML")
@@ -190,6 +191,7 @@ final class ValentineWorkspaceDocumentState: ObservableObject {
 private struct ValentineEditorPaneContainer: View {
     @ObservedObject var documentState: ValentineWorkspaceDocumentState
     let isFocusModeEnabled: Bool
+    let isPreviewModeEnabled: Bool
     let onExitFocusMode: () -> Void
 
     private var activeTextBinding: Binding<String> {
@@ -209,12 +211,24 @@ private struct ValentineEditorPaneContainer: View {
                 text: activeTextBinding,
                 isModified: $documentState.isModified,
                 fileURL: isTextDocumentActive ? documentState.activeFileURL : nil,
-                isFocusModeEnabled: isFocusModeEnabled
+                isFocusModeEnabled: isFocusModeEnabled,
+                isPreviewModeEnabled: isPreviewModeEnabled
             )
             .ignoresSafeArea(.container, edges: .top)
             .scrollEdgeEffectStyle(isFocusModeEnabled ? .hard : .soft, for: .top)
-            .opacity(isTextDocumentActive ? 1 : 0)
-            .allowsHitTesting(isTextDocumentActive)
+            .opacity(isTextDocumentActive && !isPreviewModeEnabled ? 1 : 0)
+            .allowsHitTesting(isTextDocumentActive && !isPreviewModeEnabled)
+
+            if isTextDocumentActive && isPreviewModeEnabled {
+                ValentineMarkdownPreviewView(
+                    markdown: documentState.editorText,
+                    documentTitle: documentState.activeFileURL?.deletingPathExtension().lastPathComponent ?? "Document",
+                    sourceFileURL: documentState.activeFileURL
+                )
+                .ignoresSafeArea(.container, edges: .top)
+                .transition(.opacity)
+                .zIndex(15)
+            }
 
             if let imageURL = documentState.activeFileURL, documentState.isActiveFileImage {
                 ValentineImagePreviewView(imageURL: imageURL)
@@ -249,10 +263,15 @@ struct ValentineMainView: View {
     @State private var isRightSidebarPresented: Bool = true
     @State private var savedFormattingBarVisible: Bool = true
     @State private var isFocusModeEnabled: Bool = false
+    @State private var isPreviewModeEnabled: Bool = false
     @State private var savedColumnVisibility: NavigationSplitViewVisibility = .all
     @State private var savedRightSidebarPresented: Bool = true
     @State private var hostedWindow: NSWindow?
     @ObservedObject private var typography = ValentineTypographySettings.shared
+
+    private var canPreviewActiveFile: Bool {
+        documentState.activeFileURL != nil && !documentState.isActiveFileImage
+    }
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -266,6 +285,7 @@ struct ValentineMainView: View {
             ValentineEditorPaneContainer(
                 documentState: documentState,
                 isFocusModeEnabled: isFocusModeEnabled,
+                isPreviewModeEnabled: isPreviewModeEnabled,
                 onExitFocusMode: { setFocusMode(false) }
             )
         }
@@ -275,6 +295,17 @@ struct ValentineMainView: View {
         }
         .toolbar {
             if !isFocusModeEnabled {
+                ToolbarItem(placement: .automatic) {
+                    Button {
+                        togglePreviewMode()
+                    } label: {
+                        Image(systemName: isPreviewModeEnabled ? "pencil" : "play.fill")
+                            .foregroundStyle(isPreviewModeEnabled ? Color(nsColor: typography.snapshot.accentColor) : .primary)
+                    }
+                    .disabled(!canPreviewActiveFile)
+                    .help(isPreviewModeEnabled ? "Revenir à l'éditeur (⌘R)" : "Aperçu du document interprété (⌘R)")
+                }
+
                 ToolbarItem(placement: .automatic) {
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) {
@@ -294,6 +325,24 @@ struct ValentineMainView: View {
                 }
             }
         )
+        .onChange(of: documentState.activeFileURL) { _, newURL in
+            if newURL == nil || documentState.isActiveFileImage {
+                isPreviewModeEnabled = false
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .valentineTogglePreview)) { _ in
+            guard let targetWindow = hostedWindow ?? NSApp.keyWindow,
+                  targetWindow == hostedWindow || hostedWindow == nil,
+                  canPreviewActiveFile else { return }
+            togglePreviewMode()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .valentineNavigateToRange)) { _ in
+            if isPreviewModeEnabled {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    isPreviewModeEnabled = false
+                }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .valentineToggleFocusMode)) { _ in
             guard let targetWindow = hostedWindow ?? NSApp.keyWindow,
                   targetWindow == hostedWindow || hostedWindow == nil else { return }
@@ -336,6 +385,13 @@ struct ValentineMainView: View {
             documentState.flushFileSave(synchronous: true)
         }
         .preferredColorScheme(typography.backgroundPreset.colorScheme)
+    }
+
+    private func togglePreviewMode() {
+        guard canPreviewActiveFile else { return }
+        withAnimation(.easeInOut(duration: 0.18)) {
+            isPreviewModeEnabled.toggle()
+        }
     }
 
     private func setFocusMode(_ enabled: Bool) {
@@ -423,6 +479,11 @@ struct ValentineApp: App {
 
             CommandGroup(after: .toolbar) {
                 Divider()
+
+                Button("Aperçu du document") {
+                    NotificationCenter.default.post(name: .valentineTogglePreview, object: nil)
+                }
+                .keyboardShortcut("r", modifiers: [.command])
 
                 Button("Mode Concentration") {
                     NotificationCenter.default.post(name: .valentineToggleFocusMode, object: nil)
