@@ -1623,16 +1623,16 @@ enum ValentineMarkdownHTMLConverter {
           * {
             box-sizing: border-box;
           }
-          body {
-            margin: 0;
-            padding: 48px 28px 64px;
-            background: #FFFFFF;
-            color: var(--text);
-            font-family: "Courier Prime", "IBM Plex Mono", "Courier New", monospace;
-            font-size: 15px;
-            line-height: 1.65;
-            -webkit-font-smoothing: antialiased;
-          }
+        body {
+                    margin: 0;
+                    padding: 48px 28px 64px;
+                    background: #FFFFFF;
+                    color: var(--text);
+                    font-family: Arial, "Helvetica Neue", Helvetica, -apple-system, sans-serif;
+                    font-size: 16px;
+                    line-height: 1.68;
+                    -webkit-font-smoothing: antialiased;
+                  }
           main {
             max-width: 68ch;
             margin: 0 auto;
@@ -1666,13 +1666,13 @@ enum ValentineMarkdownHTMLConverter {
             color: var(--secondary);
           }
           code {
-            font-family: inherit;
-            font-size: 0.92em;
-            color: var(--accent);
-            background: rgba(0, 0, 0, 0.055);
-            padding: 1px 5px;
-            border-radius: 4px;
-          }
+                      font-family: "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
+                      font-size: 0.90em;
+                      color: var(--accent);
+                      background: rgba(0, 0, 0, 0.055);
+                      padding: 2px 5px;
+                      border-radius: 4px;
+                    }
           pre {
             background: var(--surface);
             border: 1px solid var(--border);
