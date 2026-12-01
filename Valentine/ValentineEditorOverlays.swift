@@ -237,6 +237,10 @@ struct ValentineFocusModeExitButton: View {
     private var isDosBlue: Bool {
         typography.backgroundPreset == .dosBlue
     }
+    
+    private var isRetroTheme: Bool {
+        typography.backgroundPreset.isRetroTerminal
+    }
 
     var body: some View {
         Button(action: action) {
@@ -311,6 +315,10 @@ struct ValentineBottomFormattingPalette: View {
 
     private var isDosBlue: Bool {
         typography.backgroundPreset == .dosBlue
+    }
+    
+    private var isRetroTheme: Bool {
+        typography.backgroundPreset.isRetroTerminal
     }
 
     private struct PaletteItem: Identifiable {

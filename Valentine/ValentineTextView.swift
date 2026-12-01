@@ -1133,58 +1133,84 @@ private final class ValentineTableCellHandleView: NSView {
         updateAppearance()
     }
 
-    func updateAppearance() {
-        let accent = activeAccentColor
-        let dosBlue = isDosBlue
-        let dosNavy = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.45, alpha: 1.0)
-        let dosBg = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
+    private var activePreset: ValentineBackgroundPreset {
+            ValentineTypographySettings.shared.backgroundPreset
+        }
 
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            if dosBlue {
-                if isPressed || isMenuOpen {
-                    let yellowHighlight = NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0)
-                    layer?.backgroundColor = yellowHighlight.cgColor
-                    layer?.borderColor = yellowHighlight.cgColor
-                    button.contentTintColor = dosBg
-                    if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
-                        glass.tintColor = yellowHighlight
+        func updateAppearance() {
+            let accent = activeAccentColor
+            let preset = activePreset
+
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                if preset == .dosBlue {
+                    let dosNavy = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.45, alpha: 1.0)
+                    let dosBg = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
+
+                    if isPressed || isMenuOpen {
+                        let yellowHighlight = NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0)
+                        layer?.backgroundColor = yellowHighlight.cgColor
+                        layer?.borderColor = yellowHighlight.cgColor
+                        button.contentTintColor = dosBg
+                        if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                            glass.tintColor = yellowHighlight
+                        }
+                    } else if isHovered {
+                        layer?.backgroundColor = accent.cgColor
+                        layer?.borderColor = NSColor.white.cgColor
+                        button.contentTintColor = dosBg
+                        if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                            glass.tintColor = accent
+                        }
+                    } else {
+                        layer?.backgroundColor = dosNavy.withAlphaComponent(0.92).cgColor
+                        layer?.borderColor = accent.withAlphaComponent(0.65).cgColor
+                        button.contentTintColor = accent
+                        if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                            glass.tintColor = dosNavy
+                        }
                     }
-                } else if isHovered {
-                    layer?.backgroundColor = accent.cgColor
-                    layer?.borderColor = NSColor.white.cgColor
-                    button.contentTintColor = dosBg
+                } else if preset == .wordStar {
+                                let wsBar = NSColor(calibratedWhite: 0.12, alpha: 1.0)
+                                let wsBlack = NSColor(calibratedWhite: 0.0, alpha: 1.0)
+                                let wsLightGray = NSColor(calibratedWhite: 0.667, alpha: 1.0)
+
+                                if isPressed || isMenuOpen || isHovered {
+                                    // Inversion vidéo VGA : fond clair, icône noire
+                                    let activeFill = (isPressed || isMenuOpen) ? accent : NSColor(calibratedWhite: 0.84, alpha: 1.0)
+                                    layer?.backgroundColor = activeFill.cgColor
+                                    layer?.borderColor = accent.cgColor
+                                    button.contentTintColor = wsBlack
+                                    if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                                        glass.tintColor = activeFill
+                                    }
+                                } else {
+                                    layer?.backgroundColor = wsBar.withAlphaComponent(0.94).cgColor
+                                    layer?.borderColor = wsLightGray.withAlphaComponent(0.60).cgColor
+                                    button.contentTintColor = wsLightGray
+                                    if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                                        glass.tintColor = wsBar
+                                    }
+                                }
+                            } else {
                     if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
-                        glass.tintColor = accent
+                        glass.tintColor = nil
                     }
-                } else {
-                    layer?.backgroundColor = dosNavy.withAlphaComponent(0.92).cgColor
-                    layer?.borderColor = accent.withAlphaComponent(0.65).cgColor
-                    button.contentTintColor = accent
-                    if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
-                        glass.tintColor = dosNavy
+                    if isPressed || isMenuOpen {
+                        layer?.backgroundColor = accent.withAlphaComponent(0.18).cgColor
+                        layer?.borderColor = accent.withAlphaComponent(0.65).cgColor
+                        button.contentTintColor = accent
+                    } else if isHovered {
+                        layer?.backgroundColor = accent.withAlphaComponent(0.11).cgColor
+                        layer?.borderColor = accent.withAlphaComponent(0.45).cgColor
+                        button.contentTintColor = accent
+                    } else {
+                        layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.82).cgColor
+                        layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.22).cgColor
+                        button.contentTintColor = .labelColor
                     }
-                }
-            } else {
-                if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
-                    glass.tintColor = nil
-                }
-                if isPressed || isMenuOpen {
-                    layer?.backgroundColor = accent.withAlphaComponent(0.18).cgColor
-                    layer?.borderColor = accent.withAlphaComponent(0.65).cgColor
-                    button.contentTintColor = accent
-                } else if isHovered {
-                    layer?.backgroundColor = accent.withAlphaComponent(0.11).cgColor
-                    layer?.borderColor = accent.withAlphaComponent(0.45).cgColor
-                    button.contentTintColor = accent
-                } else {
-                    layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.82).cgColor
-                    layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.22).cgColor
-                    button.contentTintColor = .labelColor
                 }
             }
         }
-    }
-
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let trackingArea {

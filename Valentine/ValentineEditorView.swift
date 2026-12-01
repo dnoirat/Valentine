@@ -805,46 +805,51 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
-            guard !isUpdatingFromSwiftUI,
-                  let textView = notification.object as? NSTextView else { return }
-            let selectedRange = textView.selectedRange()
+                    guard !isUpdatingFromSwiftUI,
+                          let textView = notification.object as? NSTextView else { return }
+                    let selectedRange = textView.selectedRange()
 
-            if let textStorage = textView.textStorage, textStorage.length > 0 {
-                let nsText = textStorage.string as NSString
-                let safeLoc = min(max(0, selectedRange.location), nsText.length)
-                let currentLineRange = nsText.lineRange(for: NSRange(location: safeLoc, length: 0))
+                    if let textStorage = textView.textStorage, textStorage.length > 0 {
+                        let nsText = textStorage.string as NSString
+                        let safeLoc = min(max(0, selectedRange.location), nsText.length)
+                        let currentLineRange = nsText.lineRange(for: NSRange(location: safeLoc, length: 0))
 
-                if previousCaretLineRange != currentLineRange {
-                    var dirtyLineRange = currentLineRange
-                    if let prev = previousCaretLineRange, NSMaxRange(prev) <= nsText.length {
-                        dirtyLineRange = NSUnionRange(dirtyLineRange, prev)
-                    }
-                    previousCaretLineRange = currentLineRange
+                        if previousCaretLineRange != currentLineRange {
+                            var dirtyLineRange = currentLineRange
+                            if let prev = previousCaretLineRange, NSMaxRange(prev) <= nsText.length {
+                                dirtyLineRange = NSUnionRange(dirtyLineRange, prev)
+                            }
+                            previousCaretLineRange = currentLineRange
 
-                    highlighter.highlight(
-                        textStorage,
-                        editedRange: dirtyLineRange,
-                        selectedRange: selectedRange,
-                        editorColumnWidth: currentColumnWidth(for: textView),
-                        documentURL: fileURL,
-                        onAsyncImageReady: { [weak textView] in
-                            textView?.needsDisplay = true
+                            highlighter.highlight(
+                                textStorage,
+                                editedRange: dirtyLineRange,
+                                selectedRange: selectedRange,
+                                editorColumnWidth: currentColumnWidth(for: textView),
+                                documentURL: fileURL,
+                                onAsyncImageReady: { [weak textView] in
+                                    textView?.needsDisplay = true
+                                }
+                            )
+                            textView.needsDisplay = true
                         }
-                    )
-                    textView.needsDisplay = true
-                }
-            } else {
-                previousCaretLineRange = nil
-            }
+                    } else {
+                        previousCaretLineRange = nil
+                    }
 
-            if let valentineTextView = textView as? ValentineTextView {
-                valentineTextView.updateNativeInsertionIndicatorVisibility()
-                if valentineTextView.isTypewriterScrollingEnabled {
-                    valentineTextView.centerCurrentLineIfNeeded(animated: false)
-                }
-            }
+                    if let valentineTextView = textView as? ValentineTextView {
+                        valentineTextView.updateNativeInsertionIndicatorVisibility()
+                        if valentineTextView.isTypewriterScrollingEnabled {
+                            valentineTextView.centerCurrentLineIfNeeded(animated: false)
+                        }
+                    }
 
-            updateActiveFormats(for: textView)
+                    DispatchQueue.main.async { [weak self, weak textView] in
+                        guard let self, let textView else { return }
+                        self.updateActiveFormats(for: textView)
+                    }
+                    postSelectionChangeThrottled(location: selectedRange.location)
+                
             postSelectionChangeThrottled(location: selectedRange.location)
         }
 

@@ -77,6 +77,7 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
     case solarized = "solarized"
     case lightGray = "lightGray"
     case dosBlue = "dosBlue"
+    case wordStar = "wordStar"
     case darkGray = "darkGray"
     case solarizedDark = "solarizedDark"
     case black = "black"
@@ -90,11 +91,16 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .warmPaper:     return "Crème"
         case .solarized:     return "Solarisé"
         case .lightGray:     return "Gris pâle"
-        case .dosBlue:       return "Bleu MS-DOS"
+        case .dosBlue:       return "Word pour DOS"
+        case .wordStar:      return "WordStar 4.0"
         case .darkGray:      return "Gris foncé"
         case .solarizedDark: return "Solarisé sombre"
         case .black:         return "Noir"
         }
+    }
+
+    var isRetroTerminal: Bool {
+        self == .dosBlue || self == .wordStar
     }
 
     var isDark: Bool {
@@ -104,7 +110,7 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             return match == .darkAqua
         case .white, .warmPaper, .solarized, .lightGray:
             return false
-        case .dosBlue, .darkGray, .solarizedDark, .black:
+        case .dosBlue, .wordStar, .darkGray, .solarizedDark, .black:
             return true
         }
     }
@@ -115,7 +121,7 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             return nil
         case .white, .warmPaper, .solarized, .lightGray:
             return .light
-        case .dosBlue, .darkGray, .solarizedDark, .black:
+        case .dosBlue, .wordStar, .darkGray, .solarizedDark, .black:
             return .dark
         }
     }
@@ -126,7 +132,7 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             return nil
         case .white, .warmPaper, .solarized, .lightGray:
             return NSAppearance(named: .aqua)
-        case .dosBlue, .darkGray, .solarizedDark, .black:
+        case .dosBlue, .wordStar, .darkGray, .solarizedDark, .black:
             return NSAppearance(named: .darkAqua)
         }
     }
@@ -153,6 +159,9 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .dosBlue:
             // VGA Blue (#0000AA)
             return NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
+        case .wordStar:
+            // Noir VGA pur (#000000)
+            return NSColor(calibratedWhite: 0.0, alpha: 1.0)
         case .darkGray:
             return NSColor(calibratedRed: 0.141, green: 0.141, blue: 0.149, alpha: 1.0)
         case .solarizedDark:
@@ -183,6 +192,9 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .dosBlue:
             // VGA Bright White (#FFFFFF)
             return NSColor(calibratedWhite: 1.0, alpha: 1.0)
+        case .wordStar:
+            // Gris clair VGA (#AAAAAA)
+            return NSColor(calibratedWhite: 0.667, alpha: 1.0)
         case .darkGray:
             return NSColor(calibratedRed: 0.898, green: 0.898, blue: 0.886, alpha: 1.0)
         case .solarizedDark:
@@ -213,6 +225,9 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .dosBlue:
             // VGA Light Gray (#AAAAAA)
             return NSColor(calibratedWhite: 0.667, alpha: 1.0)
+        case .wordStar:
+            // Gris moyen VGA (#787878)
+            return NSColor(calibratedWhite: 0.47, alpha: 1.0)
         case .darkGray:
             return NSColor(calibratedRed: 0.620, green: 0.620, blue: 0.604, alpha: 1.0)
         case .solarizedDark:
@@ -223,56 +238,67 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         }
     }
 
-        var tableHeaderFillColor: NSColor {
-            switch self {
-            case .dosBlue:
-                return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.16)
-            default:
-                return NSColor.labelColor.withAlphaComponent(0.055)
-            }
+    var tableHeaderFillColor: NSColor {
+        switch self {
+        case .dosBlue:
+            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.16)
+        case .wordStar:
+            return NSColor(calibratedWhite: 1.0, alpha: 0.12)
+        default:
+            return NSColor.labelColor.withAlphaComponent(0.055)
         }
+    }
 
-        var tableAlternatingRowColor: NSColor {
-            switch self {
-            case .dosBlue:
-                return NSColor(calibratedWhite: 0.0, alpha: 0.18)
-            default:
-                return NSColor.labelColor.withAlphaComponent(0.025)
-            }
+    var tableAlternatingRowColor: NSColor {
+        switch self {
+        case .dosBlue:
+            return NSColor(calibratedWhite: 0.0, alpha: 0.18)
+        case .wordStar:
+            return NSColor(calibratedWhite: 1.0, alpha: 0.04)
+        default:
+            return NSColor.labelColor.withAlphaComponent(0.025)
         }
+    }
 
-        var tableInnerGridColor: NSColor {
-            switch self {
-            case .dosBlue:
-                return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.32)
-            default:
-                return NSColor.labelColor.withAlphaComponent(0.11)
-            }
+    var tableInnerGridColor: NSColor {
+        switch self {
+        case .dosBlue:
+            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.32)
+        case .wordStar:
+            return NSColor(calibratedWhite: 0.667, alpha: 0.34)
+        default:
+            return NSColor.labelColor.withAlphaComponent(0.11)
         }
+    }
 
-        var floatingBarBackgroundColor: Color {
-            switch self {
-            case .dosBlue:
-                // Bleu DOS soutenu façon boîte de dialogue Word 5.5
-                return Color(red: 0.0, green: 0.0, blue: 0.45)
-            case .solarized:
-                return Color(red: 0.933, green: 0.910, blue: 0.835)
-            case .solarizedDark:
-                return Color(red: 0.027, green: 0.212, blue: 0.259)
-            default:
-                return Color(nsColor: .windowBackgroundColor)
-            }
+    var floatingBarBackgroundColor: Color {
+        switch self {
+        case .dosBlue:
+            // Bleu DOS soutenu façon boîte de dialogue Word 5.5
+            return Color(red: 0.0, green: 0.0, blue: 0.45)
+        case .wordStar:
+            // Barre d'état VGA gris foncé (#1F1F1F)
+            return Color(white: 0.12)
+        case .solarized:
+            return Color(red: 0.933, green: 0.910, blue: 0.835)
+        case .solarizedDark:
+            return Color(red: 0.027, green: 0.212, blue: 0.259)
+        default:
+            return Color(nsColor: .windowBackgroundColor)
         }
+    }
 
-        var floatingBarBorderColor: Color {
-            switch self {
-            case .dosBlue:
-                return Color(red: 0.333, green: 1.0, blue: 1.0).opacity(0.65)
-            default:
-                return Color.primary.opacity(0.14)
-            }
+    var floatingBarBorderColor: Color {
+        switch self {
+        case .dosBlue:
+            return Color(red: 0.333, green: 1.0, blue: 1.0).opacity(0.65)
+        case .wordStar:
+            return Color(white: 0.667).opacity(0.60)
+        default:
+            return Color.primary.opacity(0.14)
         }
-    
+    }
+
     var syntaxColor: NSColor {
         switch self {
         case .system:
@@ -284,6 +310,8 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             }
         case .dosBlue:
             return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.72)
+        case .wordStar:
+            return NSColor(calibratedWhite: 0.667, alpha: 0.55)
         case .solarizedDark:
             return NSColor(calibratedRed: 0.345, green: 0.431, blue: 0.459, alpha: 1.0)
         default:
@@ -304,6 +332,8 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             }
         case .dosBlue:
             return NSColor(calibratedWhite: 0.0, alpha: 0.24)
+        case .wordStar:
+            return NSColor(calibratedWhite: 1.0, alpha: 0.08)
         case .solarizedDark:
             return NSColor(calibratedRed: 0.027, green: 0.212, blue: 0.259, alpha: 1.0)
         default:
@@ -318,6 +348,9 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .dosBlue:
             // VGA Bright Cyan (#55FFFF)
             return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 1.0)
+        case .wordStar:
+            // Blanc haute intensité VGA (#FFFFFF)
+            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
         default:
             // Rouge Olivetti
             return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
@@ -329,6 +362,9 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .dosBlue:
             // VGA Bright Yellow (#FFFF55)
             return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0)
+        case .wordStar:
+            // Curseur blanc haute intensité VGA (#FFFFFF)
+            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
         default:
             return accentColor
         }
@@ -339,6 +375,9 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .dosBlue:
             // Fond Stabilo jaune VGA (#FFFF55)
             return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 0.90)
+        case .wordStar:
+            // Inversion vidéo VGA (bloc gris clair/blanc #DCDCDC)
+            return NSColor(calibratedWhite: 0.86, alpha: 0.92)
         default:
             return accentColor.withAlphaComponent(0.16)
         }
@@ -348,6 +387,9 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         switch self {
         case .dosBlue:
             return NSColor(calibratedWhite: 0.12, alpha: 1.0)
+        case .wordStar:
+            // Texte noir sur bloc inversé
+            return NSColor(calibratedWhite: 0.0, alpha: 1.0)
         default:
             return accentColor
         }
@@ -358,6 +400,8 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .dosBlue:
             // VGA Light Gray (#AAAAAA) semi-transparent
             return NSColor(calibratedWhite: 0.667, alpha: 0.45)
+        case .wordStar:
+            return NSColor(calibratedWhite: 0.667, alpha: 0.40)
         default:
             return NSColor.labelColor.withAlphaComponent(0.16)
         }
@@ -365,7 +409,7 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
 
     var ruleColor: NSColor {
         switch self {
-        case .dosBlue:
+        case .dosBlue, .wordStar:
             return accentColor.withAlphaComponent(0.85)
         default:
             return accentColor.withAlphaComponent(0.75)
@@ -380,6 +424,7 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .solarized:     return Color(red: 0.992, green: 0.965, blue: 0.890)
         case .lightGray:     return Color(red: 0.902, green: 0.902, blue: 0.894)
         case .dosBlue:       return Color(red: 0.0, green: 0.0, blue: 0.667)
+        case .wordStar:      return .black
         case .darkGray:      return Color(red: 0.141, green: 0.141, blue: 0.149)
         case .solarizedDark: return Color(red: 0.000, green: 0.169, blue: 0.212)
         case .black:         return Color(red: 0.067, green: 0.067, blue: 0.075)
@@ -447,6 +492,7 @@ struct ValentineTypographySnapshot: Equatable {
     var tableInnerGridColor: NSColor { backgroundPreset.tableInnerGridColor }
     var floatingBarBackgroundColor: Color { backgroundPreset.floatingBarBackgroundColor }
     var floatingBarBorderColor: Color { backgroundPreset.floatingBarBorderColor }
+    var isRetroTerminal: Bool { backgroundPreset.isRetroTerminal }
 
     static let `default`: ValentineTypographySnapshot = {
         let size = ValentineFontSizePreset.m.points
@@ -682,3 +728,4 @@ final class ValentineTypographySettings: ObservableObject {
         resetWritingToDefaults()
     }
 }
+

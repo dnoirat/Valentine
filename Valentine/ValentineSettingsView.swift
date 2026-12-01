@@ -75,7 +75,6 @@ struct ValentineSettingsView: View {
 
 private struct ValentineAppearanceSettingsTab: View {
     @ObservedObject var typography: ValentineTypographySettings
-    @Namespace private var swatchSelectionNamespace
 
     private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
     private let inactiveLabelColor = Color.secondary.opacity(0.6)
@@ -111,110 +110,96 @@ private struct ValentineAppearanceSettingsTab: View {
     }
 
     private var sizeIndexBinding: Binding<Double> {
-        Binding(
-            get: { Double(sizeIndex) },
-            set: { newValue in
-                let index = min(max(Int(newValue.rounded()), 0), sizePresets.count - 1)
-                withAnimation(tactileSpring) {
-                    typography.sizePreset = sizePresets[index]
+            Binding(
+                get: { Double(sizeIndex) },
+                set: { newValue in
+                    let index = min(max(Int(newValue.rounded()), 0), sizePresets.count - 1)
+                    let targetPreset = sizePresets[index]
+                    guard targetPreset != typography.sizePreset else { return }
+                    DispatchQueue.main.async {
+                        withAnimation(tactileSpring) {
+                            typography.sizePreset = targetPreset
+                        }
+                    }
                 }
-            }
-        )
-    }
+            )
+        }
 
-    private var spacingIndexBinding: Binding<Double> {
-        Binding(
-            get: { Double(spacingIndex) },
-            set: { newValue in
-                let index = min(max(Int(newValue.rounded()), 0), spacingPresets.count - 1)
-                withAnimation(tactileSpring) {
-                    typography.lineSpacingPreset = spacingPresets[index]
+        private var spacingIndexBinding: Binding<Double> {
+            Binding(
+                get: { Double(spacingIndex) },
+                set: { newValue in
+                    let index = min(max(Int(newValue.rounded()), 0), spacingPresets.count - 1)
+                    let targetPreset = spacingPresets[index]
+                    guard targetPreset != typography.lineSpacingPreset else { return }
+                    DispatchQueue.main.async {
+                        withAnimation(tactileSpring) {
+                            typography.lineSpacingPreset = targetPreset
+                        }
+                    }
                 }
-            }
-        )
-    }
+            )
+        }
 
-    private var columnWidthIndexBinding: Binding<Double> {
-        Binding(
-            get: { Double(columnWidthIndex) },
-            set: { newValue in
-                let index = min(max(Int(newValue.rounded()), 0), columnWidthPresets.count - 1)
-                withAnimation(tactileSpring) {
-                    typography.columnWidthPreset = columnWidthPresets[index]
+        private var columnWidthIndexBinding: Binding<Double> {
+            Binding(
+                get: { Double(columnWidthIndex) },
+                set: { newValue in
+                    let index = min(max(Int(newValue.rounded()), 0), columnWidthPresets.count - 1)
+                    let targetPreset = columnWidthPresets[index]
+                    guard targetPreset != typography.columnWidthPreset else { return }
+                    DispatchQueue.main.async {
+                        withAnimation(tactileSpring) {
+                            typography.columnWidthPreset = targetPreset
+                        }
+                    }
                 }
-            }
-        )
-    }
+            )
+        }
 
-    private var indentIndexBinding: Binding<Double> {
-        Binding(
-            get: { Double(indentIndex) },
-            set: { newValue in
-                let index = min(max(Int(newValue.rounded()), 0), indentPresets.count - 1)
-                withAnimation(tactileSpring) {
-                    typography.firstLineIndentPreset = indentPresets[index]
+        private var indentIndexBinding: Binding<Double> {
+            Binding(
+                get: { Double(indentIndex) },
+                set: { newValue in
+                    let index = min(max(Int(newValue.rounded()), 0), indentPresets.count - 1)
+                    let targetPreset = indentPresets[index]
+                    guard targetPreset != typography.firstLineIndentPreset else { return }
+                    DispatchQueue.main.async {
+                        withAnimation(tactileSpring) {
+                            typography.firstLineIndentPreset = targetPreset
+                        }
+                    }
                 }
-            }
-        )
-    }
+            )
+        }
 
     var body: some View {
         let indentCount = typography.firstLineIndentCharacters
 
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 10) {
-                sectionHeader("PAPIER")
+                sectionHeader("COULEURS")
 
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Thème")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.primary)
-                        Spacer()
-                        Text(typography.backgroundPreset.title)
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
-                            .contentTransition(.numericText())
-                            .animation(tactileSpring, value: typography.backgroundPreset)
-                    }
+                HStack {
+                    Text("Thème")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
 
-                    HStack(spacing: 12) {
+                    Spacer()
+
+                    Picker("", selection: $typography.backgroundPreset) {
                         ForEach(backgroundPresets) { preset in
-                            let isSelected = typography.backgroundPreset == preset
-
-                            Button {
-                                withAnimation(tactileSpring) {
-                                    typography.backgroundPreset = preset
-                                }
-                            } label: {
-                                ZStack {
-                                    backgroundSwatch(for: preset)
-                                        .frame(width: 24, height: 24)
-                                        .scaleEffect(isSelected ? 1.0 : 0.94)
-                                        .overlay(
-                                            Circle()
-                                                .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
-                                                .scaleEffect(isSelected ? 1.0 : 0.94)
-                                        )
-
-                                    if isSelected {
-                                        Circle()
-                                            .strokeBorder(olivettiRed, lineWidth: 2)
-                                            .frame(width: 30, height: 30)
-                                            .matchedGeometryEffect(
-                                                id: "backgroundSelectionRing",
-                                                in: swatchSelectionNamespace
-                                            )
-                                    }
-                                }
-                                .frame(width: 32, height: 32)
-                                .contentShape(Circle())
+                            Label {
+                                Text(preset.title)
+                            } icon: {
+                                themeSwatchImage(for: preset)
                             }
-                            .buttonStyle(.plain)
-                            .help(preset.title)
+                            .tag(preset)
                         }
-                        Spacer()
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 190, alignment: .trailing)
                 }
             }
 
@@ -319,19 +304,41 @@ private struct ValentineAppearanceSettingsTab: View {
             .foregroundStyle(.secondary)
     }
 
-    @ViewBuilder
-    private func backgroundSwatch(for preset: ValentineBackgroundPreset) -> some View {
-        if preset == .system {
-            HStack(spacing: 0) {
-                Color.white
-                Color(red: 0.118, green: 0.118, blue: 0.125)
+    @MainActor
+        private func themeSwatchImage(for preset: ValentineBackgroundPreset) -> Image {
+            let swatchView = ZStack {
+                if preset == .system {
+                    HStack(spacing: 0) {
+                        Color.white
+                        Color(red: 0.118, green: 0.118, blue: 0.125)
+                    }
+                } else if preset == .wordStar {
+                                ZStack {
+                                    Color.black
+                                    Circle()
+                                        .fill(Color(white: 0.72))
+                                        .frame(width: 5.5, height: 5.5)
+                                }
+                            } else {
+                    preset.swatchColor
+                }
             }
+            .frame(width: 13, height: 13)
             .clipShape(Circle())
-        } else {
-            Circle()
-                .fill(preset.swatchColor)
+            .overlay(
+                Circle()
+                    .strokeBorder(Color.gray.opacity(0.45), lineWidth: 0.75)
+            )
+            .padding(1)
+
+            let renderer = SwiftUI.ImageRenderer(content: swatchView)
+            renderer.scale = NSScreen.main?.backingScaleFactor ?? 2.0
+            if let nsImage = renderer.nsImage {
+                nsImage.isTemplate = false
+                return Image(nsImage: nsImage)
+            }
+            return Image(systemName: "circle.fill")
         }
-    }
 
     @ViewBuilder
     private func tickSlider(
