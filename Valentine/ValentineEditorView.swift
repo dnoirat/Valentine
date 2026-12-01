@@ -8,58 +8,79 @@ struct ValentineEditorView: View {
     var fileURL: URL? = nil
     var isFocusModeEnabled: Bool = false
     var isPreviewModeEnabled: Bool = false
+    @Binding var scrollProgress: Double
+
+    init(
+        text: Binding<String>,
+        isModified: Binding<Bool>,
+        fileURL: URL? = nil,
+        isFocusModeEnabled: Bool = false,
+        isPreviewModeEnabled: Bool = false,
+        scrollProgress: Binding<Double> = .constant(0)
+    ) {
+        self._text = text
+        self._isModified = isModified
+        self.fileURL = fileURL
+        self.isFocusModeEnabled = isFocusModeEnabled
+        self.isPreviewModeEnabled = isPreviewModeEnabled
+        self._scrollProgress = scrollProgress
+    }
 
     @StateObject private var selectionOverlay = ValentineSelectionOverlayState()
     @ObservedObject private var typography = ValentineTypographySettings.shared
 
     var body: some View {
-            let isBarVisible = typography.isFormattingBarVisible && !isPreviewModeEnabled
+        let isBarVisible = typography.isFormattingBarVisible && !isPreviewModeEnabled
 
-            ZStack(alignment: .topLeading) {
-                ValentineEditorRepresentable(
-                    text: $text,
-                    isModified: $isModified,
-                    fileURL: fileURL,
-                    selectionOverlay: selectionOverlay
+        ZStack(alignment: .topLeading) {
+            ValentineEditorRepresentable(
+                text: $text,
+                isModified: $isModified,
+                fileURL: fileURL,
+                isPreviewModeEnabled: isPreviewModeEnabled,
+                scrollProgress: $scrollProgress,
+                selectionOverlay: selectionOverlay
+            )
+
+            if !isFocusModeEnabled && !isPreviewModeEnabled && selectionOverlay.titlebarHeight > 0 && selectionOverlay.titlebarGlassOpacity > 0.001 {
+                ValentineTitlebarGlassOverlay(
+                    height: selectionOverlay.titlebarHeight,
+                    opacity: selectionOverlay.titlebarGlassOpacity
                 )
-
-                if !isFocusModeEnabled && !isPreviewModeEnabled && selectionOverlay.titlebarHeight > 0 && selectionOverlay.titlebarGlassOpacity > 0.001 {
-                    ValentineTitlebarGlassOverlay(
-                        height: selectionOverlay.titlebarHeight,
-                        opacity: selectionOverlay.titlebarGlassOpacity
-                    )
-                    .animation(.easeInOut(duration: 0.35), value: selectionOverlay.titlebarGlassOpacity)
-                    .zIndex(10)
-                }
-
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        ValentineBottomFormattingPalette(overlay: selectionOverlay)
-                            .offset(y: isBarVisible ? 0 : 64)
-                            .opacity(isBarVisible ? 1 : 0)
-                            .animation(
-                                isBarVisible
-                                    ? .spring(response: 0.32, dampingFraction: 0.84)
-                                    : .easeInOut(duration: 0.45),
-                                value: isBarVisible
-                            )
-                        Spacer()
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
-                .allowsHitTesting(isBarVisible)
-                .zIndex(20)
+                .animation(.easeInOut(duration: 0.35), value: selectionOverlay.titlebarGlassOpacity)
+                .zIndex(10)
             }
+
+            VStack {
+                Spacer()
+                HStack {
+                    Spacer()
+                    ValentineBottomFormattingPalette(overlay: selectionOverlay)
+                        .offset(y: isBarVisible ? 0 : 64)
+                        .opacity(isBarVisible ? 1 : 0)
+                        .animation(
+                            isBarVisible
+                                ? .spring(response: 0.32, dampingFraction: 0.84)
+                                : .easeInOut(duration: 0.45),
+                            value: isBarVisible
+                        )
+                    Spacer()
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
+            .allowsHitTesting(isBarVisible)
+            .zIndex(20)
         }
+    }
 }
 
 private struct ValentineEditorRepresentable: NSViewRepresentable {
     @Binding var text: String
     @Binding var isModified: Bool
     var fileURL: URL? = nil
+    var isPreviewModeEnabled: Bool
+    @Binding var scrollProgress: Double
     @ObservedObject var selectionOverlay: ValentineSelectionOverlayState
     @ObservedObject var typography = ValentineTypographySettings.shared
     @FocusedValue(\.textView) private var focusedTextView
@@ -267,6 +288,8 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         let fileChanged = context.coordinator.fileURL?.standardizedFileURL != fileURL?.standardizedFileURL
+        let previewJustClosed = context.coordinator.wasPreviewModeEnabled && !isPreviewModeEnabled
+        context.coordinator.wasPreviewModeEnabled = isPreviewModeEnabled
         context.coordinator.parent = self
         context.coordinator.updateFileURL(fileURL)
         guard let textView = nsView.documentView as? ValentineTextView else { return }
@@ -280,6 +303,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
         let textChanged = textView.string != text
+
+        if previewJustClosed {
+            context.coordinator.applyScrollProgress(scrollProgress, to: textView)
+            textView.window?.makeFirstResponder(textView)
+        }
 
         guard typographyChanged || textChanged else { return }
 
@@ -351,6 +379,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         var isSmartEllipsisEnabled: Bool
         var isSmartEmDashEnabled: Bool
         var isUpdatingFromSwiftUI = false
+        var wasPreviewModeEnabled = false
 
         private var selectionNotificationWorkItem: DispatchWorkItem?
         private var navigationObserver: NSObjectProtocol?
@@ -373,6 +402,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             self.isTypographicApostropheEnabled = typography.isTypographicApostropheEnabled
             self.isSmartEllipsisEnabled = typography.isSmartEllipsisEnabled
             self.isSmartEmDashEnabled = typography.isSmartEmDashEnabled
+            self.wasPreviewModeEnabled = parent.isPreviewModeEnabled
             super.init()
 
             insertImageObserver = NotificationCenter.default.addObserver(
@@ -481,9 +511,40 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             ) { [weak self, weak textView] _ in
                 guard let self, let textView else { return }
                 self.updateTitlebarGlass(for: textView)
+                self.publishScrollProgress(for: textView)
                 if !textView.inLiveResize {
                     self.highlightVisibleRange(in: textView)
                 }
+            }
+        }
+
+        private func publishScrollProgress(for textView: NSTextView) {
+            guard !parent.isPreviewModeEnabled,
+                  let clipView = textView.enclosingScrollView?.contentView else { return }
+            let topInset = clipView.contentInsets.top
+            let bottomInset = clipView.contentInsets.bottom
+            let minY = -topInset
+            let maxY = max(minY, textView.bounds.height - clipView.bounds.height + bottomInset)
+            let span = maxY - minY
+            let progress: Double = span > 1 ? Double((clipView.bounds.origin.y - minY) / span) : 0
+            let clamped = min(1.0, max(0.0, progress))
+            if abs(parent.scrollProgress - clamped) > 0.004 {
+                parent.scrollProgress = clamped
+            }
+        }
+
+        func applyScrollProgress(_ progress: Double, to textView: NSTextView) {
+            guard let scrollView = textView.enclosingScrollView else { return }
+            let clipView = scrollView.contentView
+            let topInset = clipView.contentInsets.top
+            let bottomInset = clipView.contentInsets.bottom
+            let minY = -topInset
+            let maxY = max(minY, textView.bounds.height - clipView.bounds.height + bottomInset)
+            let targetY = minY + CGFloat(min(1.0, max(0.0, progress))) * (maxY - minY)
+            if abs(clipView.bounds.origin.y - targetY) > 1.0 {
+                clipView.setBoundsOrigin(NSPoint(x: clipView.bounds.origin.x, y: round(targetY)))
+                scrollView.reflectScrolledClipView(clipView)
+                updateTitlebarGlass(for: textView)
             }
         }
 
@@ -770,87 +831,87 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         // MARK: - Cycle d'édition
 
-                func textDidChange(_ notification: Notification) {
-                    guard let textView = notification.object as? NSTextView else { return }
-                    let selection = textView.selectedRange()
+        func textDidChange(_ notification: Notification) {
+            guard let textView = notification.object as? NSTextView else { return }
+            let selection = textView.selectedRange()
 
-                    parent.text = textView.string
-                    setModified(true)
+            parent.text = textView.string
+            setModified(true)
 
-                    highlightPreservingScroll(in: textView, selection: selection)
+            highlightPreservingScroll(in: textView, selection: selection)
 
-                    if let valentineTextView = textView as? ValentineTextView {
-                        valentineTextView.updateNativeInsertionIndicatorVisibility()
-                        if valentineTextView.isTypewriterScrollingEnabled {
-                            valentineTextView.centerCurrentLineIfNeeded(animated: false)
-                        } else {
-                            valentineTextView.scrollRangeToVisible(selection)
-                        }
-                    }
-                    updateTitlebarGlass(for: textView)
-                    updateActiveFormats(for: textView)
-                    textView.needsDisplay = true
-
-                    postSelectionChangeImmediately(for: textView)
+            if let valentineTextView = textView as? ValentineTextView {
+                valentineTextView.updateNativeInsertionIndicatorVisibility()
+                if valentineTextView.isTypewriterScrollingEnabled {
+                    valentineTextView.centerCurrentLineIfNeeded(animated: false)
+                } else {
+                    valentineTextView.scrollRangeToVisible(selection)
                 }
+            }
+            updateTitlebarGlass(for: textView)
+            updateActiveFormats(for: textView)
+            textView.needsDisplay = true
+
+            postSelectionChangeImmediately(for: textView)
+        }
 
         private func postSelectionChangeImmediately(for textView: NSTextView) {
-                    selectionNotificationWorkItem?.cancel()
-                    selectionNotificationWorkItem = nil
-                    NotificationCenter.default.post(
-                        name: .valentineEditorSelectionDidChange,
-                        object: textView.selectedRange().location,
-                        userInfo: ["text": textView.string]
+            selectionNotificationWorkItem?.cancel()
+            selectionNotificationWorkItem = nil
+            NotificationCenter.default.post(
+                name: .valentineEditorSelectionDidChange,
+                object: textView.selectedRange().location,
+                userInfo: ["text": textView.string]
+            )
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard !isUpdatingFromSwiftUI,
+                  let textView = notification.object as? NSTextView else { return }
+            let selectedRange = textView.selectedRange()
+
+            if let textStorage = textView.textStorage, textStorage.length > 0 {
+                let nsText = textStorage.string as NSString
+                let safeLoc = min(max(0, selectedRange.location), nsText.length)
+                let currentLineRange = nsText.lineRange(for: NSRange(location: safeLoc, length: 0))
+
+                if previousCaretLineRange != currentLineRange {
+                    var dirtyLineRange = currentLineRange
+                    if let prev = previousCaretLineRange, NSMaxRange(prev) <= nsText.length {
+                        dirtyLineRange = NSUnionRange(dirtyLineRange, prev)
+                    }
+                    previousCaretLineRange = currentLineRange
+
+                    highlighter.highlight(
+                        textStorage,
+                        editedRange: dirtyLineRange,
+                        selectedRange: selectedRange,
+                        editorColumnWidth: currentColumnWidth(for: textView),
+                        documentURL: fileURL,
+                        onAsyncImageReady: { [weak textView] in
+                            textView?.needsDisplay = true
+                        }
                     )
+                    textView.needsDisplay = true
                 }
+            } else {
+                previousCaretLineRange = nil
+            }
 
-                func textViewDidChangeSelection(_ notification: Notification) {
-                    guard !isUpdatingFromSwiftUI,
-                          let textView = notification.object as? NSTextView else { return }
-                    let selectedRange = textView.selectedRange()
-
-                    if let textStorage = textView.textStorage, textStorage.length > 0 {
-                        let nsText = textStorage.string as NSString
-                        let safeLoc = min(max(0, selectedRange.location), nsText.length)
-                        let currentLineRange = nsText.lineRange(for: NSRange(location: safeLoc, length: 0))
-
-                        if previousCaretLineRange != currentLineRange {
-                            var dirtyLineRange = currentLineRange
-                            if let prev = previousCaretLineRange, NSMaxRange(prev) <= nsText.length {
-                                dirtyLineRange = NSUnionRange(dirtyLineRange, prev)
-                            }
-                            previousCaretLineRange = currentLineRange
-
-                            highlighter.highlight(
-                                textStorage,
-                                editedRange: dirtyLineRange,
-                                selectedRange: selectedRange,
-                                editorColumnWidth: currentColumnWidth(for: textView),
-                                documentURL: fileURL,
-                                onAsyncImageReady: { [weak textView] in
-                                    textView?.needsDisplay = true
-                                }
-                            )
-                            textView.needsDisplay = true
-                        }
-                    } else {
-                        previousCaretLineRange = nil
-                    }
-
-                    if let valentineTextView = textView as? ValentineTextView {
-                        valentineTextView.updateNativeInsertionIndicatorVisibility()
-                        if valentineTextView.isTypewriterScrollingEnabled {
-                            valentineTextView.centerCurrentLineIfNeeded(animated: false)
-                        }
-                    }
-
-                    DispatchQueue.main.async { [weak self, weak textView] in
-                        guard let self, let textView else { return }
-                        self.updateActiveFormats(for: textView)
-                    }
-
-                    postSelectionChangeImmediately(for: textView)
+            if let valentineTextView = textView as? ValentineTextView {
+                valentineTextView.updateNativeInsertionIndicatorVisibility()
+                if valentineTextView.isTypewriterScrollingEnabled {
+                    valentineTextView.centerCurrentLineIfNeeded(animated: false)
                 }
+            }
+
+            DispatchQueue.main.async { [weak self, weak textView] in
+                guard let self, let textView else { return }
+                self.updateActiveFormats(for: textView)
+            }
+
+            postSelectionChangeImmediately(for: textView)
+        }
 
         private func highlightPreservingScroll(in textView: NSTextView, selection: NSRange) {
             guard let storage = textView.textStorage else { return }

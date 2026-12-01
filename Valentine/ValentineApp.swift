@@ -27,6 +27,7 @@ extension Notification.Name {
     static let valentineExportHTML = Notification.Name("valentineExportHTML")
     static let valentineExportPDF = Notification.Name("valentineExportPDF")
     static let valentineFormatTaskList = Notification.Name("valentineFormatTaskList")
+    static let valentinePrintDocument = Notification.Name("valentinePrintDocument")
 }
 
 final class ValentineWorkspaceDocumentState: ObservableObject {
@@ -195,6 +196,8 @@ private struct ValentineEditorPaneContainer: View {
     let isPreviewModeEnabled: Bool
     let onExitFocusMode: () -> Void
 
+    @State private var scrollProgress: Double = 0
+
     private var activeTextBinding: Binding<String> {
         Binding(
             get: { documentState.editorText },
@@ -209,12 +212,13 @@ private struct ValentineEditorPaneContainer: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             ValentineEditorView(
-                text: activeTextBinding,
-                isModified: $documentState.isModified,
-                fileURL: isTextDocumentActive ? documentState.activeFileURL : nil,
-                isFocusModeEnabled: isFocusModeEnabled,
-                isPreviewModeEnabled: isPreviewModeEnabled
-            )
+                    text: activeTextBinding,
+                    isModified: $documentState.isModified,
+                    fileURL: isTextDocumentActive ? documentState.activeFileURL : nil,
+                    isFocusModeEnabled: isFocusModeEnabled,
+                    isPreviewModeEnabled: isPreviewModeEnabled,
+                    scrollProgress: $scrollProgress
+                )
             .ignoresSafeArea(.container, edges: .top)
             .scrollEdgeEffectStyle(isFocusModeEnabled ? .hard : .soft, for: .top)
             .opacity(isTextDocumentActive && !isPreviewModeEnabled ? 1 : 0)
@@ -224,12 +228,16 @@ private struct ValentineEditorPaneContainer: View {
                 ValentineMarkdownPreviewView(
                     markdown: documentState.editorText,
                     documentTitle: documentState.activeFileURL?.deletingPathExtension().lastPathComponent ?? "Document",
-                    sourceFileURL: documentState.activeFileURL
+                    sourceFileURL: documentState.activeFileURL,
+                    scrollProgress: scrollProgress,
+                    onScrollProgressChanged: { newProgress in
+                        scrollProgress = newProgress
+                    }
                 )
-                .ignoresSafeArea(.container, edges: .top)
-                .transition(.opacity)
-                .zIndex(15)
-            }
+                            .ignoresSafeArea(.container, edges: .top)
+                            .transition(.opacity)
+                            .zIndex(15)
+                        }
 
             if let imageURL = documentState.activeFileURL, documentState.isActiveFileImage {
                 ValentineImagePreviewView(imageURL: imageURL)
@@ -379,6 +387,18 @@ struct ValentineMainView: View {
                 presentingWindow: window
             )
         }
+        
+        .onReceive(NotificationCenter.default.publisher(for: .valentinePrintDocument)) { _ in
+                    guard let window = hostedWindow ?? NSApp.keyWindow,
+                          window == hostedWindow || hostedWindow == nil,
+                          documentState.activeFileURL != nil,
+                          !documentState.isActiveFileImage else { return }
+                    ValentineDocumentExporter.shared.printDocument(
+                        markdown: documentState.editorText,
+                        sourceURL: documentState.activeFileURL,
+                        presentingWindow: window
+                    )
+                }
         .onOpenURL { url in
             documentState.loadFile(url)
         }
@@ -476,7 +496,15 @@ struct ValentineApp: App {
                     }
                     .keyboardShortcut("e", modifiers: [.command, .option])
                 }
+                
             }
+            
+            CommandGroup(replacing: .printItem) {
+                            Button("Imprimer…") {
+                                NotificationCenter.default.post(name: .valentinePrintDocument, object: nil)
+                            }
+                            .keyboardShortcut("p", modifiers: [.command])
+                        }
 
             CommandGroup(after: .toolbar) {
                 Divider()

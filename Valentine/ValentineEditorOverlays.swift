@@ -74,6 +74,7 @@ final class ValentineSelectionOverlayState: ObservableObject {
     @Published var isInsideTable: Bool = false
     @Published var titlebarHeight: CGFloat = 0
     @Published var titlebarGlassOpacity: Double = 0
+    @Published var scrollProgress: Double = 0
     weak var textView: NSTextView?
 
     func apply(_ action: MarkdownFormattingAction) {
@@ -343,13 +344,14 @@ struct ValentineBottomFormattingPalette: View {
     }
 
     private var blockItems: [PaletteItem] {
-        [
-            PaletteItem(id: "quote", systemImage: "text.quote", help: "Citation (⌘')", isActive: false, isDisabled: false, action: .blockquote),
-            PaletteItem(id: "bullet", systemImage: "list.bullet", help: "Liste à puces", isActive: false, isDisabled: false, action: .bulletList),
-            PaletteItem(id: "numbered", systemImage: "list.number", help: "Liste numérotée", isActive: false, isDisabled: false, action: .numberedList),
-            PaletteItem(id: "table", systemImage: "tablecells", help: "Tableau (⌥⌘T)", isActive: false, isDisabled: overlay.isInsideTable, action: .table)
-        ]
-    }
+            [
+                PaletteItem(id: "quote", systemImage: "text.quote", help: "Citation (⌘')", isActive: false, isDisabled: false, action: .blockquote),
+                PaletteItem(id: "bullet", systemImage: "list.bullet", help: "Liste à puces", isActive: false, isDisabled: false, action: .bulletList),
+                PaletteItem(id: "numbered", systemImage: "list.number", help: "Liste numérotée", isActive: false, isDisabled: false, action: .numberedList),
+                PaletteItem(id: "task", systemImage: "checkmark.square", help: "Liste de tâches (⇧⌘L)", isActive: false, isDisabled: false, action: .taskList),
+                PaletteItem(id: "table", systemImage: "tablecells", help: "Tableau (⌥⌘T)", isActive: false, isDisabled: overlay.isInsideTable, action: .table)
+            ]
+        }
 
     var body: some View {
         let accent = activeAccent

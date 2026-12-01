@@ -2,6 +2,7 @@ import AppKit
 import CoreGraphics
 import CoreText
 import UniformTypeIdentifiers
+import PDFKit
 
 enum ValentineExportFormat {
     case html
@@ -102,6 +103,45 @@ final class ValentineDocumentExporter {
             alert.runModal()
         }
     }
+    
+    func printDocument(
+            markdown: String,
+            sourceURL: URL?,
+            presentingWindow: NSWindow? = nil
+        ) {
+            let targetWindow = presentingWindow ?? NSApp.keyWindow
+            let baseName = sourceURL?.deletingPathExtension().lastPathComponent ?? "Document"
+
+            do {
+                let pdfData = try ValentineCoreGraphicsPDFRenderer.render(
+                    markdown: markdown,
+                    documentTitle: baseName,
+                    sourceFileURL: sourceURL
+                )
+                guard let pdfDocument = PDFDocument(data: pdfData) else { return }
+
+                let printInfo = NSPrintInfo.shared.copy() as! NSPrintInfo
+                printInfo.paperSize = NSSize(width: 595.28, height: 841.89) // A4
+                printInfo.topMargin = 0
+                printInfo.bottomMargin = 0
+                printInfo.leftMargin = 0
+                printInfo.rightMargin = 0
+                printInfo.isHorizontallyCentered = true
+                printInfo.isVerticallyCentered = true
+
+                if let operation = pdfDocument.printOperation(for: printInfo, scalingMode: .pageScaleNone, autoRotate: false) {
+                    operation.showsPrintPanel = true
+                    operation.showsProgressPanel = true
+                    if let window = targetWindow {
+                        operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+                    } else {
+                        operation.run()
+                    }
+                }
+            } catch {
+                presentExportError(error, in: targetWindow)
+            }
+        }
 }
 
 // MARK: - Moteur PDF vectoriel pur CoreGraphics (A4)
@@ -647,8 +687,54 @@ enum ValentineCoreGraphicsPDFRenderer {
             ctx.endPDFPage()
         }
         ctx.closePDF()
-        return pdfData as Data
+        return stampPageNumbers(on: pdfData as Data)
     }
+    
+    private static func stampPageNumbers(on rawPDFData: Data) -> Data {
+            guard let pdfDoc = PDFDocument(data: rawPDFData), pdfDoc.pageCount > 1 else {
+                return rawPDFData
+            }
+
+            let totalPages = pdfDoc.pageCount
+            let stampedData = NSMutableData()
+            var mediaBox = CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight)
+
+            guard let consumer = CGDataConsumer(data: stampedData),
+                  let ctx = CGContext(consumer: consumer, mediaBox: &mediaBox, nil) else {
+                return rawPDFData
+            }
+
+            let footerFont = ValentineFontFamily.courierPrime.makeFont(size: 9.0, weight: .regular)
+            let footerStyle = NSMutableParagraphStyle()
+            footerStyle.alignment = .center
+
+            for pageIndex in 0..<totalPages {
+                guard let page = pdfDoc.page(at: pageIndex) else { continue }
+                ctx.beginPDFPage(nil)
+                page.draw(with: .mediaBox, to: ctx)
+
+                let label = "\(pageIndex + 1) / \(totalPages)"
+                let attr = NSAttributedString(
+                    string: label,
+                    attributes: [
+                        .font: footerFont,
+                        .foregroundColor: secondaryColor,
+                        .paragraphStyle: footerStyle
+                    ]
+                )
+                let footerRect = CGRect(
+                    x: leftMargin,
+                    y: bottomMargin * 0.42,
+                    width: contentWidth,
+                    height: 16
+                )
+                drawText(attr, in: footerRect, context: ctx)
+                ctx.endPDFPage()
+            }
+
+            ctx.closePDF()
+            return stampedData as Data
+        }
 
     // MARK: - Dessin de tableau vectoriel
 
