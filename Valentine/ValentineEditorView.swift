@@ -769,42 +769,41 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         // MARK: - Cycle d'édition
 
-        func textDidChange(_ notification: Notification) {
-            guard let textView = notification.object as? NSTextView else { return }
-            parent.text = textView.string
-            setModified(true)
+                func textDidChange(_ notification: Notification) {
+                    guard let textView = notification.object as? NSTextView else { return }
+                    let selection = textView.selectedRange()
 
-            let selection = textView.selectedRange()
-            highlightPreservingScroll(in: textView, selection: selection)
+                    parent.text = textView.string
+                    setModified(true)
 
-            if let valentineTextView = textView as? ValentineTextView {
-                valentineTextView.updateNativeInsertionIndicatorVisibility()
-                if valentineTextView.isTypewriterScrollingEnabled {
-                    valentineTextView.centerCurrentLineIfNeeded(animated: false)
-                } else {
-                    valentineTextView.scrollRangeToVisible(selection)
+                    highlightPreservingScroll(in: textView, selection: selection)
+
+                    if let valentineTextView = textView as? ValentineTextView {
+                        valentineTextView.updateNativeInsertionIndicatorVisibility()
+                        if valentineTextView.isTypewriterScrollingEnabled {
+                            valentineTextView.centerCurrentLineIfNeeded(animated: false)
+                        } else {
+                            valentineTextView.scrollRangeToVisible(selection)
+                        }
+                    }
+                    updateTitlebarGlass(for: textView)
+                    updateActiveFormats(for: textView)
+                    textView.needsDisplay = true
+
+                    postSelectionChangeImmediately(for: textView)
                 }
-            }
-            updateTitlebarGlass(for: textView)
-            updateActiveFormats(for: textView)
-            textView.needsDisplay = true
 
-            postSelectionChangeThrottled(location: selection.location)
-        }
+        private func postSelectionChangeImmediately(for textView: NSTextView) {
+                    selectionNotificationWorkItem?.cancel()
+                    selectionNotificationWorkItem = nil
+                    NotificationCenter.default.post(
+                        name: .valentineEditorSelectionDidChange,
+                        object: textView.selectedRange().location,
+                        userInfo: ["text": textView.string]
+                    )
+                }
 
-        private func postSelectionChangeThrottled(location: Int) {
-            selectionNotificationWorkItem?.cancel()
-            let workItem = DispatchWorkItem {
-                NotificationCenter.default.post(
-                    name: .valentineEditorSelectionDidChange,
-                    object: location
-                )
-            }
-            selectionNotificationWorkItem = workItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: workItem)
-        }
-
-        func textViewDidChangeSelection(_ notification: Notification) {
+                func textViewDidChangeSelection(_ notification: Notification) {
                     guard !isUpdatingFromSwiftUI,
                           let textView = notification.object as? NSTextView else { return }
                     let selectedRange = textView.selectedRange()
@@ -848,10 +847,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                         guard let self, let textView else { return }
                         self.updateActiveFormats(for: textView)
                     }
-                    postSelectionChangeThrottled(location: selectedRange.location)
-                
-            postSelectionChangeThrottled(location: selectedRange.location)
-        }
+
+                    postSelectionChangeImmediately(for: textView)
+                }
 
         private func highlightPreservingScroll(in textView: NSTextView, selection: NSRange) {
             guard let storage = textView.textStorage else { return }

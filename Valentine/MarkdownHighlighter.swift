@@ -281,20 +281,19 @@ final class MarkdownHighlighter {
 
         let excludedRanges = codeBlockRanges + renderedTableRanges + renderedImageRanges
 
-        // 3. Titres (# Titre) — sans alinéa
-        applyRegex(Self.headingRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            let hashesRange = match.range(at: 1)
-            let titleTextRange = match.range(at: 3)
+            // 3. Titres (# Titre) — sans alinéa
+                    applyRegex(Self.headingRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                        let hashesRange = match.range(at: 1)
+                        let titleTextRange = match.range(at: 3)
 
-            let level = hashesRange.length
-            let headingFont = self.headingFonts[level] ?? self.boldFont
-            let headingColor = level <= 2 ? self.accentColor : self.textColor
+                        let level = hashesRange.length
+                        let headingFont = self.headingFonts[level] ?? self.boldFont
 
-            textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
-            textStorage.addAttribute(.font, value: headingFont, range: match.range)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: hashesRange)
-            textStorage.addAttribute(.foregroundColor, value: headingColor, range: titleTextRange)
-        }
+                        textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
+                        textStorage.addAttribute(.font, value: headingFont, range: match.range)
+                        textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: hashesRange)
+                        textStorage.addAttribute(.foregroundColor, value: self.textColor, range: titleTextRange)
+                    }
 
             // 4. Règles horizontales (---- , ***, ___) — filet graphique, éditable au curseur
                     applyRegex(Self.hrRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in

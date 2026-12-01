@@ -668,20 +668,40 @@ private struct ValentineFileRowView: View {
             isHovering = hovering
         }
         .contextMenu {
-            Button {
-                onRequestRename()
-            } label: {
-                Label("Renommer", systemImage: "pencil")
-            }
+                    if !node.isDirectory && !ValentineImageStore.isSupportedImageURL(node.url) {
+                        Menu {
+                            Button {
+                                ValentineDocumentExporter.shared.exportFile(at: node.url, format: .html)
+                            } label: {
+                                Label("HTML…", systemImage: "doc.richtext")
+                            }
 
-            Divider()
+                            Button {
+                                ValentineDocumentExporter.shared.exportFile(at: node.url, format: .pdf)
+                            } label: {
+                                Label("PDF…", systemImage: "doc.fill")
+                            }
+                        } label: {
+                            Label("Exporter", systemImage: "square.and.arrow.up")
+                        }
 
-            Button(role: .destructive) {
-                onRequestDelete()
-            } label: {
-                Label("Placer dans la corbeille", systemImage: "trash")
-            }
-        }
+                        Divider()
+                    }
+
+                    Button {
+                        onRequestRename()
+                    } label: {
+                        Label("Renommer", systemImage: "pencil")
+                    }
+
+                    Divider()
+
+                    Button(role: .destructive) {
+                        onRequestDelete()
+                    } label: {
+                        Label("Placer dans la corbeille", systemImage: "trash")
+                    }
+                }
     }
 
     private var backgroundColor: Color {

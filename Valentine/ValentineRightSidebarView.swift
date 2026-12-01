@@ -238,7 +238,7 @@ struct ValentineRightSidebarView: View {
     @State private var collapsedNodeIDs: Set<String> = []
     @State private var statistics: ValentineDocumentStatistics = .empty
     @State private var caretLocation: Int = 0
-    @State private var analysisWorkItem: DispatchWorkItem?
+    @State private var statisticsWorkItem: DispatchWorkItem?
     @State private var targetDraft: String = ""
     @FocusState private var isTargetFieldFocused: Bool
 
@@ -325,13 +325,13 @@ struct ValentineRightSidebarView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
         .onAppear {
-            analyzeDocument(from: text)
+            analyzeDocumentImmediately(from: text)
             syncTargetDraft()
         }
         .onDisappear {
             commitTargetDraft()
-            analysisWorkItem?.cancel()
-            analysisWorkItem = nil
+            statisticsWorkItem?.cancel()
+            statisticsWorkItem = nil
         }
         .onChange(of: selectedTab) { oldTab, _ in
             if oldTab == .goals {
@@ -339,7 +339,8 @@ struct ValentineRightSidebarView: View {
             }
         }
         .onChange(of: text) { _, newText in
-            scheduleDocumentAnalysis(from: newText)
+            updateHeadingsImmediately(from: newText)
+            scheduleStatisticsAnalysis(from: newText)
         }
         .onChange(of: goalTarget) { _, _ in
             if !isTargetFieldFocused {
@@ -352,10 +353,13 @@ struct ValentineRightSidebarView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .valentineEditorSelectionDidChange)) { notification in
-            if let location = notification.object as? Int {
-                caretLocation = location
-            }
-        }
+                    if let location = notification.object as? Int {
+                        if let liveText = notification.userInfo?["text"] as? String {
+                            updateHeadingsImmediately(from: liveText)
+                        }
+                        caretLocation = location
+                    }
+                }
     }
 
     // MARK: - Barre d'onglets Liquid Glass
@@ -896,47 +900,48 @@ struct ValentineRightSidebarView: View {
         return current?.id
     }
 
-    // MARK: - Analyse temporisée du document
+    // MARK: - Mise à jour synchrone des titres & calcul différé des statistiques
 
-    private func scheduleDocumentAnalysis(from source: String) {
-        analysisWorkItem?.cancel()
-        analysisWorkItem = nil
-
-        let workItem = DispatchWorkItem {
-            analyzeDocument(from: source)
-        }
-        analysisWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: workItem)
-    }
-
-    private func analyzeDocument(from source: String) {
-        analysisWorkItem?.cancel()
-        analysisWorkItem = nil
-
+    private func updateHeadingsImmediately(from source: String) {
         if source.isEmpty {
             flatHeadings = []
             headingTree = []
             collapsedNodeIDs.removeAll()
+            return
+        }
+
+        let parsedHeadings = ValentineMarkdownOutlineParser.parseHeadings(in: source)
+        let validIDs = Set(parsedHeadings.map(\.id))
+        collapsedNodeIDs.formIntersection(validIDs)
+        flatHeadings = parsedHeadings
+        headingTree = ValentineMarkdownOutlineParser.buildTree(from: parsedHeadings)
+    }
+
+    private func scheduleStatisticsAnalysis(from source: String) {
+        statisticsWorkItem?.cancel()
+        statisticsWorkItem = nil
+
+        if source.isEmpty {
             statistics = .empty
             return
         }
 
         let workItem = DispatchWorkItem {
-            let parsedHeadings = ValentineMarkdownOutlineParser.parseHeadings(in: source)
-            let tree = ValentineMarkdownOutlineParser.buildTree(from: parsedHeadings)
             let stats = ValentineDocumentStatistics.compute(from: source)
-
             DispatchQueue.main.async {
                 guard self.text == source else { return }
-                let validIDs = Set(parsedHeadings.map(\.id))
-                self.collapsedNodeIDs.formIntersection(validIDs)
-                self.flatHeadings = parsedHeadings
-                self.headingTree = tree
                 self.statistics = stats
             }
         }
-        analysisWorkItem = workItem
-        DispatchQueue.global(qos: .userInitiated).async(execute: workItem)
+        statisticsWorkItem = workItem
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.15, execute: workItem)
+    }
+
+    private func analyzeDocumentImmediately(from source: String) {
+        statisticsWorkItem?.cancel()
+        statisticsWorkItem = nil
+        updateHeadingsImmediately(from: source)
+        statistics = ValentineDocumentStatistics.compute(from: source)
     }
 }
 
