@@ -6,52 +6,53 @@ struct ValentineEditorView: View {
     @Binding var text: String
     @Binding var isModified: Bool
     var fileURL: URL? = nil
+    var isFocusModeEnabled: Bool = false
 
     @StateObject private var selectionOverlay = ValentineSelectionOverlayState()
     @ObservedObject private var typography = ValentineTypographySettings.shared
 
     var body: some View {
-        let isBarVisible = typography.isFormattingBarVisible
+            let isBarVisible = typography.isFormattingBarVisible
 
-        ZStack(alignment: .topLeading) {
-            ValentineEditorRepresentable(
-                text: $text,
-                isModified: $isModified,
-                fileURL: fileURL,
-                selectionOverlay: selectionOverlay
-            )
-
-            if selectionOverlay.titlebarHeight > 0 && selectionOverlay.titlebarGlassOpacity > 0.001 {
-                ValentineTitlebarGlassOverlay(
-                    height: selectionOverlay.titlebarHeight,
-                    opacity: selectionOverlay.titlebarGlassOpacity
+            ZStack(alignment: .topLeading) {
+                ValentineEditorRepresentable(
+                    text: $text,
+                    isModified: $isModified,
+                    fileURL: fileURL,
+                    selectionOverlay: selectionOverlay
                 )
-                .animation(.easeInOut(duration: 0.35), value: selectionOverlay.titlebarGlassOpacity)
-                .zIndex(10)
-            }
 
-            VStack {
-                Spacer()
-                HStack {
-                    Spacer()
-                    ValentineBottomFormattingPalette(overlay: selectionOverlay)
-                        .offset(y: isBarVisible ? 0 : 64)
-                        .opacity(isBarVisible ? 1 : 0)
-                        .animation(
-                            isBarVisible
-                                ? .spring(response: 0.32, dampingFraction: 0.84)
-                                : .easeInOut(duration: 0.45),
-                            value: isBarVisible
-                        )
-                    Spacer()
+                if !isFocusModeEnabled && selectionOverlay.titlebarHeight > 0 && selectionOverlay.titlebarGlassOpacity > 0.001 {
+                    ValentineTitlebarGlassOverlay(
+                        height: selectionOverlay.titlebarHeight,
+                        opacity: selectionOverlay.titlebarGlassOpacity
+                    )
+                    .animation(.easeInOut(duration: 0.35), value: selectionOverlay.titlebarGlassOpacity)
+                    .zIndex(10)
                 }
+
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        ValentineBottomFormattingPalette(overlay: selectionOverlay)
+                            .offset(y: isBarVisible ? 0 : 64)
+                            .opacity(isBarVisible ? 1 : 0)
+                            .animation(
+                                isBarVisible
+                                    ? .spring(response: 0.32, dampingFraction: 0.84)
+                                    : .easeInOut(duration: 0.45),
+                                value: isBarVisible
+                            )
+                        Spacer()
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+                .allowsHitTesting(isBarVisible)
+                .zIndex(20)
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 16)
-            .allowsHitTesting(isBarVisible)
-            .zIndex(20)
         }
-    }
 }
 
 private struct ValentineEditorRepresentable: NSViewRepresentable {

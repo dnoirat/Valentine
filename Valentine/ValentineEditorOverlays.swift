@@ -152,6 +152,7 @@ struct ValentineEmptyEditorView: View {
         .background(ValentineWindowChromeConfigurator(snapshot: snapshot))
     }
 }
+
 struct ValentineWindowChromeConfigurator: NSViewRepresentable {
     let snapshot: ValentineTypographySnapshot
 
@@ -198,6 +199,82 @@ struct ValentineWindowChromeConfigurator: NSViewRepresentable {
         for child in viewController.children {
             enableFullHeightSidebars(in: child)
         }
+    }
+}
+
+struct ValentineWindowResolver: NSViewRepresentable {
+    let onResolve: (NSWindow) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        resolveWindow(from: view)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        resolveWindow(from: nsView)
+    }
+
+    private func resolveWindow(from view: NSView) {
+        DispatchQueue.main.async { [weak view] in
+            if let window = view?.window {
+                onResolve(window)
+            }
+        }
+    }
+}
+
+struct ValentineFocusModeExitButton: View {
+    let action: () -> Void
+
+    @ObservedObject private var typography = ValentineTypographySettings.shared
+    @State private var isHovered = false
+
+    private var activeAccent: Color {
+        Color(nsColor: typography.snapshot.accentColor)
+    }
+
+    private var isDosBlue: Bool {
+        typography.backgroundPreset == .dosBlue
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(isHovered ? activeAccent : .primary)
+                .frame(width: 34, height: 34)
+                .background {
+                    if isDosBlue {
+                        Circle()
+                            .fill(typography.snapshot.floatingBarBackgroundColor)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(
+                                        isHovered ? activeAccent : typography.snapshot.floatingBarBorderColor,
+                                        lineWidth: 1
+                                    )
+                            )
+                    } else {
+                        GlassEffectContainer(spacing: 4) {
+                            Circle()
+                                .fill(.clear)
+                                .glassEffect(.regular.interactive(), in: .circle)
+                        }
+                        .allowsHitTesting(false)
+                    }
+                }
+                .shadow(color: Color.black.opacity(isDosBlue ? 0.35 : 0.12), radius: 10, x: 0, y: 4)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(.easeOut(duration: 0.14)) {
+                isHovered = hovering
+            }
+        }
+        .accessibilityLabel("Quitter le mode concentration")
+        .help("Quitter le mode concentration (⇧⌘F)")
     }
 }
 
