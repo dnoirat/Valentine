@@ -74,28 +74,24 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
     case system = "system"
     case white = "white"
     case warmPaper = "warmPaper"
-    case solarized = "solarized"
     case lightGray = "lightGray"
     case dosBlue = "dosBlue"
     case wordStar = "wordStar"
     case darkGray = "darkGray"
-    case solarizedDark = "solarizedDark"
     case black = "black"
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .system:        return "Système"
-        case .white:         return "Blanc"
-        case .warmPaper:     return "Crème"
-        case .solarized:     return "Solarisé"
-        case .lightGray:     return "Gris pâle"
-        case .dosBlue:       return "Word pour DOS"
-        case .wordStar:      return "WordStar 4.0"
-        case .darkGray:      return "Gris foncé"
-        case .solarizedDark: return "Solarisé sombre"
-        case .black:         return "Noir"
+        case .system:    return "Système"
+        case .white:     return "Blanc"
+        case .warmPaper: return "Crème"
+        case .lightGray: return "Gris pâle"
+        case .dosBlue:   return "Word pour DOS"
+        case .wordStar:  return "WordStar 4.0"
+        case .darkGray:  return "Gris foncé"
+        case .black:     return "Noir"
         }
     }
 
@@ -108,9 +104,9 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .system:
             let match = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
             return match == .darkAqua
-        case .white, .warmPaper, .solarized, .lightGray:
+        case .white, .warmPaper, .lightGray:
             return false
-        case .dosBlue, .wordStar, .darkGray, .solarizedDark, .black:
+        case .dosBlue, .wordStar, .darkGray, .black:
             return true
         }
     }
@@ -119,9 +115,9 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         switch self {
         case .system:
             return nil
-        case .white, .warmPaper, .solarized, .lightGray:
+        case .white, .warmPaper, .lightGray:
             return .light
-        case .dosBlue, .wordStar, .darkGray, .solarizedDark, .black:
+        case .dosBlue, .wordStar, .darkGray, .black:
             return .dark
         }
     }
@@ -130,9 +126,9 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         switch self {
         case .system:
             return nil
-        case .white, .warmPaper, .solarized, .lightGray:
+        case .white, .warmPaper, .lightGray:
             return NSAppearance(named: .aqua)
-        case .dosBlue, .wordStar, .darkGray, .solarizedDark, .black:
+        case .dosBlue, .wordStar, .darkGray, .black:
             return NSAppearance(named: .darkAqua)
         }
     }
@@ -151,9 +147,6 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .warmPaper:
             // #F3F1ED
             return NSColor(calibratedRed: 0.953, green: 0.945, blue: 0.929, alpha: 1.0)
-        case .solarized:
-            // Solarized Light base3 (#fdf6e3)
-            return NSColor(calibratedRed: 0.992, green: 0.965, blue: 0.890, alpha: 1.0)
         case .lightGray:
             return NSColor(calibratedRed: 0.902, green: 0.902, blue: 0.894, alpha: 1.0)
         case .dosBlue:
@@ -164,9 +157,6 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             return NSColor(calibratedWhite: 0.0, alpha: 1.0)
         case .darkGray:
             return NSColor(calibratedRed: 0.141, green: 0.141, blue: 0.149, alpha: 1.0)
-        case .solarizedDark:
-            // Solarized Dark base03 (#002b36)
-            return NSColor(calibratedRed: 0.000, green: 0.169, blue: 0.212, alpha: 1.0)
         case .black:
             return NSColor(calibratedRed: 0.067, green: 0.067, blue: 0.075, alpha: 1.0)
         }
@@ -185,8 +175,6 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             return NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.110, alpha: 1.0)
         case .warmPaper:
             return NSColor(calibratedRed: 0.122, green: 0.118, blue: 0.114, alpha: 1.0)
-        case .solarized:
-            return NSColor(calibratedRed: 0.180, green: 0.169, blue: 0.141, alpha: 1.0)
         case .lightGray:
             return NSColor(calibratedRed: 0.110, green: 0.110, blue: 0.118, alpha: 1.0)
         case .dosBlue:
@@ -197,9 +185,6 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             return NSColor(calibratedWhite: 0.667, alpha: 1.0)
         case .darkGray:
             return NSColor(calibratedRed: 0.898, green: 0.898, blue: 0.886, alpha: 1.0)
-        case .solarizedDark:
-            // Solarized Dark base0 (#839496)
-            return NSColor(calibratedRed: 0.514, green: 0.580, blue: 0.588, alpha: 1.0)
         case .black:
             return NSColor(calibratedRed: 0.925, green: 0.925, blue: 0.914, alpha: 1.0)
         }
@@ -218,8 +203,6 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             return NSColor(calibratedWhite: 0.40, alpha: 1.0)
         case .warmPaper:
             return NSColor(calibratedRed: 0.420, green: 0.408, blue: 0.392, alpha: 1.0)
-        case .solarized:
-            return NSColor(calibratedRed: 0.396, green: 0.369, blue: 0.322, alpha: 1.0)
         case .lightGray:
             return NSColor(calibratedRed: 0.353, green: 0.353, blue: 0.369, alpha: 1.0)
         case .dosBlue:
@@ -230,9 +213,6 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             return NSColor(calibratedWhite: 0.47, alpha: 1.0)
         case .darkGray:
             return NSColor(calibratedRed: 0.620, green: 0.620, blue: 0.604, alpha: 1.0)
-        case .solarizedDark:
-            // Solarized Dark base01 (#586e75)
-            return NSColor(calibratedRed: 0.345, green: 0.431, blue: 0.459, alpha: 1.0)
         case .black:
             return NSColor(calibratedRed: 0.580, green: 0.580, blue: 0.565, alpha: 1.0)
         }
@@ -279,10 +259,6 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .wordStar:
             // Barre d'état VGA gris foncé (#1F1F1F)
             return Color(white: 0.12)
-        case .solarized:
-            return Color(red: 0.933, green: 0.910, blue: 0.835)
-        case .solarizedDark:
-            return Color(red: 0.027, green: 0.212, blue: 0.259)
         default:
             return Color(nsColor: .windowBackgroundColor)
         }
@@ -312,8 +288,6 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.72)
         case .wordStar:
             return NSColor(calibratedWhite: 0.667, alpha: 0.55)
-        case .solarizedDark:
-            return NSColor(calibratedRed: 0.345, green: 0.431, blue: 0.459, alpha: 1.0)
         default:
             return isDark
                 ? NSColor(calibratedWhite: 1.0, alpha: 0.36)
@@ -334,8 +308,6 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             return NSColor(calibratedWhite: 0.0, alpha: 0.24)
         case .wordStar:
             return NSColor(calibratedWhite: 1.0, alpha: 0.08)
-        case .solarizedDark:
-            return NSColor(calibratedRed: 0.027, green: 0.212, blue: 0.259, alpha: 1.0)
         default:
             return isDark
                 ? NSColor(calibratedWhite: 1.0, alpha: 0.08)
@@ -344,33 +316,33 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
     }
 
     var accentColor: NSColor {
-            switch self {
-            case .dosBlue:
-                // VGA Bright Cyan (#55FFFF)
-                return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 1.0)
-            case .wordStar:
-                // Blanc haute intensité VGA (#FFFFFF)
-                return NSColor(calibratedWhite: 1.0, alpha: 1.0)
-            default:
-                // Couleur d'accentuation système macOS
-                return .controlAccentColor
-            }
+        switch self {
+        case .dosBlue:
+            // VGA Bright Cyan (#55FFFF)
+            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 1.0)
+        case .wordStar:
+            // Blanc haute intensité VGA (#FFFFFF)
+            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
+        default:
+            // Couleur d'accentuation système macOS
+            return .controlAccentColor
         }
+    }
 
-        var accentHexString: String {
-            switch self {
-            case .dosBlue:
-                return "#55FFFF"
-            case .wordStar:
-                return "#FFFFFF"
-            default:
-                let resolved = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? NSColor.controlAccentColor
-                let r = Int(round(resolved.redComponent * 255))
-                let g = Int(round(resolved.greenComponent * 255))
-                let b = Int(round(resolved.blueComponent * 255))
-                return String(format: "#%02X%02X%02X", r, g, b)
-            }
+    var accentHexString: String {
+        switch self {
+        case .dosBlue:
+            return "#55FFFF"
+        case .wordStar:
+            return "#FFFFFF"
+        default:
+            let resolved = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? NSColor.controlAccentColor
+            let r = Int(round(resolved.redComponent * 255))
+            let g = Int(round(resolved.greenComponent * 255))
+            let b = Int(round(resolved.blueComponent * 255))
+            return String(format: "#%02X%02X%02X", r, g, b)
         }
+    }
 
     var insertionPointColor: NSColor {
         switch self {
@@ -433,20 +405,17 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
 
     var swatchColor: Color {
         switch self {
-        case .system:        return .white
-        case .white:         return .white
-        case .warmPaper:     return Color(red: 0.953, green: 0.945, blue: 0.929)
-        case .solarized:     return Color(red: 0.992, green: 0.965, blue: 0.890)
-        case .lightGray:     return Color(red: 0.902, green: 0.902, blue: 0.894)
-        case .dosBlue:       return Color(red: 0.0, green: 0.0, blue: 0.667)
-        case .wordStar:      return .black
-        case .darkGray:      return Color(red: 0.141, green: 0.141, blue: 0.149)
-        case .solarizedDark: return Color(red: 0.000, green: 0.169, blue: 0.212)
-        case .black:         return Color(red: 0.067, green: 0.067, blue: 0.075)
+        case .system:    return .white
+        case .white:     return .white
+        case .warmPaper: return Color(red: 0.953, green: 0.945, blue: 0.929)
+        case .lightGray: return Color(red: 0.902, green: 0.902, blue: 0.894)
+        case .dosBlue:   return Color(red: 0.0, green: 0.0, blue: 0.667)
+        case .wordStar:  return .black
+        case .darkGray:  return Color(red: 0.141, green: 0.141, blue: 0.149)
+        case .black:     return Color(red: 0.067, green: 0.067, blue: 0.075)
         }
     }
 }
-
 enum ValentineFontFamily {
     case courierPrime
 
