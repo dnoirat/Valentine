@@ -344,18 +344,33 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
     }
 
     var accentColor: NSColor {
-        switch self {
-        case .dosBlue:
-            // VGA Bright Cyan (#55FFFF)
-            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 1.0)
-        case .wordStar:
-            // Blanc haute intensité VGA (#FFFFFF)
-            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
-        default:
-            // Rouge Olivetti
-            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
+            switch self {
+            case .dosBlue:
+                // VGA Bright Cyan (#55FFFF)
+                return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 1.0)
+            case .wordStar:
+                // Blanc haute intensité VGA (#FFFFFF)
+                return NSColor(calibratedWhite: 1.0, alpha: 1.0)
+            default:
+                // Couleur d'accentuation système macOS
+                return .controlAccentColor
+            }
         }
-    }
+
+        var accentHexString: String {
+            switch self {
+            case .dosBlue:
+                return "#55FFFF"
+            case .wordStar:
+                return "#FFFFFF"
+            default:
+                let resolved = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? NSColor.controlAccentColor
+                let r = Int(round(resolved.redComponent * 255))
+                let g = Int(round(resolved.greenComponent * 255))
+                let b = Int(round(resolved.blueComponent * 255))
+                return String(format: "#%02X%02X%02X", r, g, b)
+            }
+        }
 
     var insertionPointColor: NSColor {
         switch self {
@@ -493,6 +508,7 @@ struct ValentineTypographySnapshot: Equatable {
     var floatingBarBackgroundColor: Color { backgroundPreset.floatingBarBackgroundColor }
     var floatingBarBorderColor: Color { backgroundPreset.floatingBarBorderColor }
     var isRetroTerminal: Bool { backgroundPreset.isRetroTerminal }
+    var accentHexString: String { backgroundPreset.accentHexString }
 
     static let `default`: ValentineTypographySnapshot = {
         let size = ValentineFontSizePreset.m.points

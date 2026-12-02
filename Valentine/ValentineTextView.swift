@@ -1410,7 +1410,7 @@ private final class ValentineImageResizeHandleView: NSView {
     private(set) var isPointerInside = false
     private var trackingArea: NSTrackingArea?
     private let iconView = NSImageView()
-    private let olivettiRed = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
+    private let accentColor = NSColor.controlAccentColor
 
     static var grabHoverCursor: NSCursor { .openHand }
     static var grabbingDragCursor: NSCursor { .closedHand }
@@ -1520,7 +1520,7 @@ private final class ValentineImageResizeHandleView: NSView {
 
     override func mouseEntered(with event: NSEvent) {
         isPointerInside = true
-        iconView.contentTintColor = olivettiRed
+        iconView.contentTintColor = accentColor
         Self.grabHoverCursor.set()
         (superview as? ValentineTextView)?.updateImageResizeHandles()
     }
@@ -1539,7 +1539,7 @@ private final class ValentineImageResizeHandleView: NSView {
             return
         }
 
-        iconView.contentTintColor = olivettiRed
+        iconView.contentTintColor = accentColor
         Self.grabbingDragCursor.push()
         defer { NSCursor.pop() }
 
@@ -1560,7 +1560,7 @@ private final class ValentineImageResizeHandleView: NSView {
             }
         }
 
-        iconView.contentTintColor = isPointerInside ? olivettiRed : .labelColor
+        iconView.contentTintColor = isPointerInside ? accentColor : .labelColor
         onDragEnded?()
     }
 }

@@ -249,7 +249,7 @@ struct ValentineRightSidebarView: View {
     @AppStorage("valentine.goal.unit") private var goalUnitRaw: String = ValentineGoalUnit.words.rawValue
     @AppStorage("valentine.goal.target") private var goalTarget: Int = 1_000
 
-    static let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
+    static let accentColor = Color.accentColor
     static let goalCompletedGreen = Color(red: 0.18, green: 0.68, blue: 0.36)
 
     private var goalUnit: ValentineGoalUnit {
@@ -365,54 +365,52 @@ struct ValentineRightSidebarView: View {
     // MARK: - Barre d'onglets Liquid Glass
 
     private var inspectorTabBar: some View {
-        ZStack {
-            GlassEffectContainer(spacing: 4) {
+            ZStack {
+                GlassEffectContainer(spacing: 4) {
+                    HStack(spacing: 4) {
+                        ForEach(ValentineRightInspectorTab.allCases) { tab in
+                            Color.clear
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 28)
+                                .background {
+                                    if selectedTab == tab {
+                                        Capsule()
+                                            .fill(.clear)
+                                            .glassEffect(.regular, in: .capsule)
+                                            .glassEffectID("inspectorActiveTab", in: inspectorTabNamespace)
+                                            .matchedGeometryEffect(id: "inspectorSlidingPill", in: inspectorTabNamespace)
+                                    }
+                                }
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+
                 HStack(spacing: 4) {
                     ForEach(ValentineRightInspectorTab.allCases) { tab in
-                        Color.clear
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 28)
-                            .background {
-                                if selectedTab == tab {
-                                    Capsule()
-                                        .fill(.clear)
-                                        .glassEffect(
-                                            .regular.tint(Self.olivettiRed.opacity(0.18)),
-                                            in: .capsule
-                                        )
-                                        .glassEffectID("inspectorActiveTab", in: inspectorTabNamespace)
-                                }
+                        let isSelected = selectedTab == tab
+
+                        Button {
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                                selectedTab = tab
                             }
-                    }
-                }
-            }
-            .allowsHitTesting(false)
-
-            HStack(spacing: 4) {
-                ForEach(ValentineRightInspectorTab.allCases) { tab in
-                    let isSelected = selectedTab == tab
-
-                    Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                            selectedTab = tab
+                        } label: {
+                            Image(systemName: tab.systemImage)
+                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? Self.accentColor : .secondary)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 28)
+                                .contentShape(Capsule())
                         }
-                    } label: {
-                        Image(systemName: tab.systemImage)
-                            .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? Self.olivettiRed : .secondary)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 28)
-                            .contentShape(Capsule())
+                        .buttonStyle(.plain)
+                        .help(tab.title)
                     }
-                    .buttonStyle(.plain)
-                    .help(tab.title)
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
-    }
 
     // MARK: - Onglet 1 : Table des matières
 
@@ -578,7 +576,7 @@ struct ValentineRightSidebarView: View {
         let clampedProgress = min(max(rawRatio, 0), 1)
         let percentage = Int((rawRatio * 100).rounded(.down))
         let isCompleted = currentCount >= safeTarget
-        let accentColor = isCompleted ? Self.goalCompletedGreen : Self.olivettiRed
+        let accentColor = isCompleted ? Self.goalCompletedGreen : Self.accentColor
         let springAnimation = Animation.spring(response: 0.38, dampingFraction: 0.82)
 
         return ScrollView {
@@ -595,7 +593,7 @@ struct ValentineRightSidebarView: View {
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.mini)
-                        .tint(Self.olivettiRed)
+                        .tint(Self.accentColor)
                         .help(isGoalEnabled ? "Désactiver l'objectif" : "Activer l'objectif")
                 }
 
@@ -674,31 +672,29 @@ struct ValentineRightSidebarView: View {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(Color.primary.opacity(0.045))
                 )
-
+                
                 VStack(alignment: .leading, spacing: 10) {
                     ZStack {
-                        GlassEffectContainer(spacing: 3) {
-                            HStack(spacing: 3) {
-                                ForEach(ValentineGoalUnit.allCases) { unit in
-                                    Color.clear
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 24)
-                                        .background {
-                                            if goalUnit == unit {
-                                                Capsule()
-                                                    .fill(.clear)
-                                                    .glassEffect(
-                                                        .regular.tint(Self.olivettiRed.opacity(0.18)),
-                                                        in: .capsule
-                                                    )
-                                                    .glassEffectID("goalUnitPill", in: goalUnitNamespace)
+                                            GlassEffectContainer(spacing: 3) {
+                                                HStack(spacing: 3) {
+                                                    ForEach(ValentineGoalUnit.allCases) { unit in
+                                                        Color.clear
+                                                            .frame(maxWidth: .infinity)
+                                                            .frame(height: 24)
+                                                            .background {
+                                                                if goalUnit == unit {
+                                                                    Capsule()
+                                                                        .fill(.clear)
+                                                                        .glassEffect(.regular, in: .capsule)
+                                                                        .glassEffectID("goalUnitPill", in: goalUnitNamespace)
+                                                                        .matchedGeometryEffect(id: "goalUnitSlidingPill", in: goalUnitNamespace)
+                                                                }
+                                                            }
+                                                    }
+                                                }
                                             }
-                                        }
-                                }
-                            }
-                        }
-                        .allowsHitTesting(false)
-
+                                            .allowsHitTesting(false)
+                        
                         HStack(spacing: 3) {
                             ForEach(ValentineGoalUnit.allCases) { unit in
                                 let isSelected = goalUnit == unit
@@ -710,7 +706,7 @@ struct ValentineRightSidebarView: View {
                                 } label: {
                                     Text(unit.label)
                                         .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
-                                        .foregroundStyle(isSelected ? Self.olivettiRed : .secondary)
+                                        .foregroundStyle(isSelected ? Self.accentColor : .secondary)
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 24)
                                         .contentShape(Capsule())
@@ -792,12 +788,12 @@ struct ValentineRightSidebarView: View {
                                 Text(formattedNumber(preset))
                                     .font(.system(size: 10.5, weight: isCurrentPreset ? .semibold : .regular))
                                     .monospacedDigit()
-                                    .foregroundStyle(isCurrentPreset ? Self.olivettiRed : .secondary)
+                                    .foregroundStyle(isCurrentPreset ? Self.accentColor : .secondary)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 4)
                                     .background(
                                         Capsule()
-                                            .fill(isCurrentPreset ? Self.olivettiRed.opacity(0.14) : Color.primary.opacity(0.05))
+                                            .fill(isCurrentPreset ? Self.accentColor.opacity(0.14) : Color.primary.opacity(0.05))
                                     )
                             }
                             .buttonStyle(.plain)
@@ -857,7 +853,7 @@ struct ValentineRightSidebarView: View {
             Text(value)
                 .font(.system(size: 12, weight: highlightValue ? .semibold : .medium))
                 .monospacedDigit()
-                .foregroundStyle(highlightValue ? Self.olivettiRed : .secondary)
+                .foregroundStyle(highlightValue ? Self.accentColor : .secondary)
         }
         .padding(.vertical, 8)
     }
@@ -1031,7 +1027,7 @@ private struct ValentineHeadingRowView: View {
                 HStack(spacing: 6) {
                     Text(node.title)
                         .font(.system(size: fontSize(for: node.level), weight: fontWeight(for: node.level, isActive: isActive)))
-                        .foregroundStyle(isActive ? ValentineRightSidebarView.olivettiRed : .primary)
+                        .foregroundStyle(isActive ? ValentineRightSidebarView.accentColor : .primary)
                         .lineLimit(1)
                         .truncationMode(.tail)
 
@@ -1056,7 +1052,7 @@ private struct ValentineHeadingRowView: View {
 
     private var backgroundColor: Color {
         if isActive {
-            return ValentineRightSidebarView.olivettiRed.opacity(0.11)
+            return ValentineRightSidebarView.accentColor.opacity(0.11)
         }
         if isHovering {
             return Color.primary.opacity(0.06)

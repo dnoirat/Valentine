@@ -50,8 +50,6 @@ struct ValentineSettingsView: View {
     @ObservedObject private var navigation = ValentineSettingsNavigation.shared
     @ObservedObject private var typography = ValentineTypographySettings.shared
 
-    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
-
     var body: some View {
         TabView(selection: $navigation.selectedTab) {
             ValentineAppearanceSettingsTab(typography: typography)
@@ -66,7 +64,7 @@ struct ValentineSettingsView: View {
                 }
                 .tag(ValentineSettingsTab.writing)
         }
-        .tint(olivettiRed)
+        .tint(.accentColor)
         .frame(width: 440)
     }
 }
@@ -76,7 +74,6 @@ struct ValentineSettingsView: View {
 private struct ValentineAppearanceSettingsTab: View {
     @ObservedObject var typography: ValentineTypographySettings
 
-    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
     private let inactiveLabelColor = Color.secondary.opacity(0.6)
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
     private let sizePresets = ValentineFontSizePreset.allCases
@@ -110,68 +107,68 @@ private struct ValentineAppearanceSettingsTab: View {
     }
 
     private var sizeIndexBinding: Binding<Double> {
-            Binding(
-                get: { Double(sizeIndex) },
-                set: { newValue in
-                    let index = min(max(Int(newValue.rounded()), 0), sizePresets.count - 1)
-                    let targetPreset = sizePresets[index]
-                    guard targetPreset != typography.sizePreset else { return }
-                    DispatchQueue.main.async {
-                        withAnimation(tactileSpring) {
-                            typography.sizePreset = targetPreset
-                        }
+        Binding(
+            get: { Double(sizeIndex) },
+            set: { newValue in
+                let index = min(max(Int(newValue.rounded()), 0), sizePresets.count - 1)
+                let targetPreset = sizePresets[index]
+                guard targetPreset != typography.sizePreset else { return }
+                DispatchQueue.main.async {
+                    withAnimation(tactileSpring) {
+                        typography.sizePreset = targetPreset
                     }
                 }
-            )
-        }
+            }
+        )
+    }
 
-        private var spacingIndexBinding: Binding<Double> {
-            Binding(
-                get: { Double(spacingIndex) },
-                set: { newValue in
-                    let index = min(max(Int(newValue.rounded()), 0), spacingPresets.count - 1)
-                    let targetPreset = spacingPresets[index]
-                    guard targetPreset != typography.lineSpacingPreset else { return }
-                    DispatchQueue.main.async {
-                        withAnimation(tactileSpring) {
-                            typography.lineSpacingPreset = targetPreset
-                        }
+    private var spacingIndexBinding: Binding<Double> {
+        Binding(
+            get: { Double(spacingIndex) },
+            set: { newValue in
+                let index = min(max(Int(newValue.rounded()), 0), spacingPresets.count - 1)
+                let targetPreset = spacingPresets[index]
+                guard targetPreset != typography.lineSpacingPreset else { return }
+                DispatchQueue.main.async {
+                    withAnimation(tactileSpring) {
+                        typography.lineSpacingPreset = targetPreset
                     }
                 }
-            )
-        }
+            }
+        )
+    }
 
-        private var columnWidthIndexBinding: Binding<Double> {
-            Binding(
-                get: { Double(columnWidthIndex) },
-                set: { newValue in
-                    let index = min(max(Int(newValue.rounded()), 0), columnWidthPresets.count - 1)
-                    let targetPreset = columnWidthPresets[index]
-                    guard targetPreset != typography.columnWidthPreset else { return }
-                    DispatchQueue.main.async {
-                        withAnimation(tactileSpring) {
-                            typography.columnWidthPreset = targetPreset
-                        }
+    private var columnWidthIndexBinding: Binding<Double> {
+        Binding(
+            get: { Double(columnWidthIndex) },
+            set: { newValue in
+                let index = min(max(Int(newValue.rounded()), 0), columnWidthPresets.count - 1)
+                let targetPreset = columnWidthPresets[index]
+                guard targetPreset != typography.columnWidthPreset else { return }
+                DispatchQueue.main.async {
+                    withAnimation(tactileSpring) {
+                        typography.columnWidthPreset = targetPreset
                     }
                 }
-            )
-        }
+            }
+        )
+    }
 
-        private var indentIndexBinding: Binding<Double> {
-            Binding(
-                get: { Double(indentIndex) },
-                set: { newValue in
-                    let index = min(max(Int(newValue.rounded()), 0), indentPresets.count - 1)
-                    let targetPreset = indentPresets[index]
-                    guard targetPreset != typography.firstLineIndentPreset else { return }
-                    DispatchQueue.main.async {
-                        withAnimation(tactileSpring) {
-                            typography.firstLineIndentPreset = targetPreset
-                        }
+    private var indentIndexBinding: Binding<Double> {
+        Binding(
+            get: { Double(indentIndex) },
+            set: { newValue in
+                let index = min(max(Int(newValue.rounded()), 0), indentPresets.count - 1)
+                let targetPreset = indentPresets[index]
+                guard targetPreset != typography.firstLineIndentPreset else { return }
+                DispatchQueue.main.async {
+                    withAnimation(tactileSpring) {
+                        typography.firstLineIndentPreset = targetPreset
                     }
                 }
-            )
-        }
+            }
+        )
+    }
 
     var body: some View {
         let indentCount = typography.firstLineIndentCharacters
@@ -305,40 +302,40 @@ private struct ValentineAppearanceSettingsTab: View {
     }
 
     @MainActor
-        private func themeSwatchImage(for preset: ValentineBackgroundPreset) -> Image {
-            let swatchView = ZStack {
-                if preset == .system {
-                    HStack(spacing: 0) {
-                        Color.white
-                        Color(red: 0.118, green: 0.118, blue: 0.125)
-                    }
-                } else if preset == .wordStar {
-                                ZStack {
-                                    Color.black
-                                    Circle()
-                                        .fill(Color(white: 0.72))
-                                        .frame(width: 5.5, height: 5.5)
-                                }
-                            } else {
-                    preset.swatchColor
+    private func themeSwatchImage(for preset: ValentineBackgroundPreset) -> Image {
+        let swatchView = ZStack {
+            if preset == .system {
+                HStack(spacing: 0) {
+                    Color.white
+                    Color(red: 0.118, green: 0.118, blue: 0.125)
                 }
+            } else if preset == .wordStar {
+                ZStack {
+                    Color.black
+                    Circle()
+                        .fill(Color(white: 0.72))
+                        .frame(width: 5.5, height: 5.5)
+                }
+            } else {
+                preset.swatchColor
             }
-            .frame(width: 13, height: 13)
-            .clipShape(Circle())
-            .overlay(
-                Circle()
-                    .strokeBorder(Color.gray.opacity(0.45), lineWidth: 0.75)
-            )
-            .padding(1)
-
-            let renderer = SwiftUI.ImageRenderer(content: swatchView)
-            renderer.scale = NSScreen.main?.backingScaleFactor ?? 2.0
-            if let nsImage = renderer.nsImage {
-                nsImage.isTemplate = false
-                return Image(nsImage: nsImage)
-            }
-            return Image(systemName: "circle.fill")
         }
+        .frame(width: 13, height: 13)
+        .clipShape(Circle())
+        .overlay(
+            Circle()
+                .strokeBorder(Color.gray.opacity(0.45), lineWidth: 0.75)
+        )
+        .padding(1)
+
+        let renderer = SwiftUI.ImageRenderer(content: swatchView)
+        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2.0
+        if let nsImage = renderer.nsImage {
+            nsImage.isTemplate = false
+            return Image(nsImage: nsImage)
+        }
+        return Image(systemName: "circle.fill")
+    }
 
     @ViewBuilder
     private func tickSlider(
@@ -356,7 +353,7 @@ private struct ValentineAppearanceSettingsTab: View {
                 in: 0...Double(maxIndex),
                 step: 1
             )
-            .tint(olivettiRed)
+            .tint(.accentColor)
 
             GeometryReader { geometry in
                 let usableWidth = max(0, geometry.size.width - (thumbInset * 2))
@@ -369,7 +366,7 @@ private struct ValentineAppearanceSettingsTab: View {
                         Text(label)
                             .font(.system(size: 10, weight: isSelected ? .semibold : .regular))
                             .monospacedDigit()
-                            .foregroundStyle(isSelected ? olivettiRed : inactiveLabelColor)
+                            .foregroundStyle(isSelected ? Color.accentColor : inactiveLabelColor)
                             .scaleEffect(isSelected ? 1.06 : 1.0)
                             .fixedSize()
                             .position(x: centerX, y: 7)
@@ -414,7 +411,6 @@ private struct ValentineAppearanceSettingsTab: View {
 private struct ValentineWritingSettingsTab: View {
     @ObservedObject var typography: ValentineTypographySettings
 
-    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
 
     private var isDefaultWriting: Bool {
@@ -529,7 +525,7 @@ private struct ValentineWritingSettingsTab: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .tint(olivettiRed)
+                .tint(.accentColor)
         }
     }
 }

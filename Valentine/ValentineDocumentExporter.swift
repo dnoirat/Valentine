@@ -161,13 +161,13 @@ enum ValentineCoreGraphicsPDFRenderer {
     private static var contentBottomY: CGFloat { bottomMargin }                      // 56.69 pt
 
     // Palette éditoriale Valentine
-    private static let olivettiRed = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
+    private static var accentColor: NSColor { .controlAccentColor }
     private static let inkColor = NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.110, alpha: 1.0)
     private static let secondaryColor = NSColor(calibratedWhite: 0.38, alpha: 1.0)
     private static let codeFillColor = NSColor(calibratedRed: 0.969, green: 0.965, blue: 0.953, alpha: 1.0)
     private static let codeBorderColor = NSColor(calibratedWhite: 0.84, alpha: 1.0)
     private static let inlineCodeFill = NSColor(calibratedWhite: 0.93, alpha: 1.0)
-    private static let highlightFill = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.14)
+    private static let highlightFill = NSColor.controlAccentColor.withAlphaComponent(0.14)
     private static let tableHeaderFill = NSColor(calibratedWhite: 0.945, alpha: 1.0)
     private static let tableEvenRowFill = NSColor(calibratedWhite: 0.98, alpha: 1.0)
     private static let tableGridColor = NSColor(calibratedWhite: 0.80, alpha: 1.0)
@@ -354,7 +354,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                 }
 
                 ctx.saveGState()
-                ctx.setFillColor(olivettiRed.cgColor)
+                ctx.setFillColor(accentColor.cgColor)
                 ctx.fill(CGRect(x: leftMargin + barOffset, y: cursor.y - textHeight, width: 2.2, height: textHeight))
                 ctx.restoreGState()
 
@@ -406,7 +406,7 @@ enum ValentineCoreGraphicsPDFRenderer {
 
                 ctx.saveGState()
                 if isChecked {
-                    ctx.setFillColor(olivettiRed.cgColor)
+                    ctx.setFillColor(accentColor.cgColor)
                     ctx.addPath(boxPath)
                     ctx.fillPath()
 
@@ -456,7 +456,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                 let bulletRadius: CGFloat = 2.1
                 let firstLineCenterY = cursor.y - (regularFont.ascender * 0.62)
                 ctx.saveGState()
-                ctx.setFillColor(olivettiRed.cgColor)
+                ctx.setFillColor(accentColor.cgColor)
                 ctx.fillEllipse(in: CGRect(
                     x: leftMargin + 5,
                     y: firstLineCenterY - bulletRadius,
@@ -471,7 +471,7 @@ enum ValentineCoreGraphicsPDFRenderer {
             case .numberedItem(let marker, let rawText):
                 let markerAttr = NSAttributedString(
                     string: marker,
-                    attributes: [.font: boldFont, .foregroundColor: olivettiRed]
+                    attributes: [.font: boldFont, .foregroundColor: accentColor]
                 )
                 let markerWidth = ceil(markerAttr.size().width) + 7
                 let textIndent = max(22, markerWidth + 4)
@@ -557,7 +557,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                     cursor.y -= spaceBefore
                 }
                 ctx.saveGState()
-                ctx.setStrokeColor(olivettiRed.withAlphaComponent(0.75).cgColor)
+                ctx.setStrokeColor(accentColor.withAlphaComponent(0.75).cgColor)
                 ctx.setLineWidth(0.9)
                 ctx.move(to: CGPoint(x: leftMargin, y: cursor.y))
                 ctx.addLine(to: CGPoint(x: leftMargin + contentWidth, y: cursor.y))
@@ -641,7 +641,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                 }
 
                 ctx.saveGState()
-                ctx.setStrokeColor(olivettiRed.withAlphaComponent(0.75).cgColor)
+                ctx.setStrokeColor(accentColor.withAlphaComponent(0.75).cgColor)
                 ctx.setLineWidth(0.8)
                 ctx.move(to: CGPoint(x: leftMargin, y: cursor.y))
                 ctx.addLine(to: CGPoint(x: leftMargin + (contentWidth * 0.35), y: cursor.y))
@@ -656,7 +656,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                 for item in items {
                     let numAttr = NSAttributedString(
                         string: "[\(item.number)]",
-                        attributes: [.font: fnBold, .foregroundColor: olivettiRed]
+                        attributes: [.font: fnBold, .foregroundColor: accentColor]
                     )
                     let numWidth = ceil(numAttr.size().width) + 6
                     let textWidth = contentWidth - numWidth
@@ -815,7 +815,7 @@ enum ValentineCoreGraphicsPDFRenderer {
             ctx.strokePath()
 
             if isHeader {
-                ctx.setStrokeColor(olivettiRed.cgColor)
+                ctx.setStrokeColor(accentColor.cgColor)
                 ctx.setLineWidth(1.2)
                 ctx.move(to: CGPoint(x: rowRect.minX, y: rowRect.minY))
                 ctx.addLine(to: CGPoint(x: rowRect.maxX, y: rowRect.minY))
@@ -959,7 +959,7 @@ enum ValentineCoreGraphicsPDFRenderer {
             let label = (mutable.string as NSString).substring(with: match.range(at: 1))
             let linkAttrs: [NSAttributedString.Key: Any] = [
                 .font: baseFont,
-                .foregroundColor: olivettiRed,
+                .foregroundColor: accentColor,
                 .underlineStyle: NSUnderlineStyle.single.rawValue,
                 .paragraphStyle: pStyle
             ]
@@ -975,7 +975,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                 string: "[\(num)]",
                 attributes: [
                     .font: supFont,
-                    .foregroundColor: olivettiRed,
+                    .foregroundColor: accentColor,
                     .baselineOffset: 3,
                     .paragraphStyle: pStyle
                 ]
@@ -1036,7 +1036,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                     string: inner,
                     attributes: [
                         .font: baseFont,
-                        .foregroundColor: olivettiRed,
+                        .foregroundColor: accentColor,
                         .backgroundColor: highlightFill,
                         .paragraphStyle: pStyle
                     ]
@@ -1053,7 +1053,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                     string: inner,
                     attributes: [
                         .font: codeFont,
-                        .foregroundColor: olivettiRed,
+                        .foregroundColor: accentColor,
                         .backgroundColor: inlineCodeFill,
                         .paragraphStyle: pStyle
                     ]
@@ -1798,7 +1798,12 @@ enum ValentineMarkdownHTMLConverter {
     }
 
     private static func wrapInDocumentTemplate(title: String, bodyHTML: String) -> String {
-        let escapedTitle = escapeHTML(title)
+            let escapedTitle = escapeHTML(title)
+            let resolvedAccent = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? NSColor.controlAccentColor
+            let r = Int(round(resolvedAccent.redComponent * 255))
+            let g = Int(round(resolvedAccent.greenComponent * 255))
+            let b = Int(round(resolvedAccent.blueComponent * 255))
+            let accentHex = String(format: "#%02X%02X%02X", r, g, b)
         return """
         <!DOCTYPE html>
         <html lang="fr">
@@ -1808,7 +1813,7 @@ enum ValentineMarkdownHTMLConverter {
         <title>\(escapedTitle)</title>
         <style>
           :root {
-            --accent: #D92E29;
+            --accent: \(accentHex);
             --text: #1A1A1C;
             --secondary: #5C5C62;
             --border: rgba(0, 0, 0, 0.14);
@@ -1850,12 +1855,12 @@ enum ValentineMarkdownHTMLConverter {
             text-decoration: underline;
             text-underline-offset: 2px;
           }
-          mark {
-            background: rgba(217, 46, 41, 0.14);
-            color: var(--accent);
-            padding: 1px 4px;
-            border-radius: 3px;
-          }
+        mark {
+                    background: color-mix(in srgb, var(--accent) 16%, transparent);
+                    color: var(--accent);
+                    padding: 1px 4px;
+                    border-radius: 3px;
+                  }
           del {
             color: var(--secondary);
           }

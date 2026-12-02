@@ -208,12 +208,12 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
         scrollView.documentView = textView
 
-        let olivettiRed = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
         let currentTypography = typography.snapshot
-        context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
-        context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
-        context.coordinator.isSmartEllipsisEnabled = currentTypography.isSmartEllipsisEnabled
-        context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
+                let accentColor = currentTypography.accentColor
+                context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
+                context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
+                context.coordinator.isSmartEllipsisEnabled = currentTypography.isSmartEllipsisEnabled
+                context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
 
         textView.delegate = context.coordinator
         if let layoutManager = textView.layoutManager {
@@ -247,11 +247,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         textView.textContainerInset = NSSize(width: 0, height: 28)
-        textView.insertionPointColor = olivettiRed
+        textView.insertionPointColor = accentColor
         textView.drawsBackground = false
         textView.backgroundColor = .clear
         textView.linkTextAttributes = [
-            .foregroundColor: olivettiRed,
+            .foregroundColor: accentColor,
             .underlineStyle: NSUnderlineStyle.single.rawValue,
             .cursor: NSCursor.pointingHand
         ]

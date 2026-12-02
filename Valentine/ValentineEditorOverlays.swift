@@ -96,8 +96,12 @@ final class ValentineSelectionOverlayState: ObservableObject {
 struct ValentineEmptyEditorView: View {
     @ObservedObject private var typography = ValentineTypographySettings.shared
     @State private var isKeyHovered = false
-
+    
     private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
+
+    private var systemAccent: Color {
+        Color(nsColor: .controlAccentColor)
+    }
 
     private var keycapNSImage: NSImage? {
         NSImage(named: "ValentineKeyIcon")
@@ -136,11 +140,11 @@ struct ValentineEmptyEditorView: View {
                 }
 
                 VStack(spacing: 8) {
-                    Text("VALENTINE")
-                        .font(Font(snapshot.fontFamily.makeFont(size: 28, weight: .bold)))
-                        .tracking(6)
-                        .foregroundStyle(olivettiRed)
-                        .accessibilityLabel("Valentine")
+                                    Text("VALENTINE")
+                                        .font(Font(snapshot.fontFamily.makeFont(size: 28, weight: .bold)))
+                                        .tracking(6)
+                                        .foregroundStyle(olivettiRed)
+                                        .accessibilityLabel("Valentine")
 
                     Text("L’éditeur markdown «\u{00A0}made in France\u{00A0}»")
                         .font(Font(snapshot.fontFamily.makeFont(size: 15, weight: .regular)))

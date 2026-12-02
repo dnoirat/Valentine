@@ -21,7 +21,7 @@ struct ValentineLeftSidebarView: View {
     @State private var creationDraft: String = ""
     @State private var itemPendingDeletion: ValentineFileNode?
 
-    static let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
+    static let accentColor = Color.accentColor
 
     private var activeCreationDirectory: URL? {
         guard let rootURL = workspace.rootFolderURL else { return nil }
@@ -94,7 +94,7 @@ struct ValentineLeftSidebarView: View {
                     .font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(.borderedProminent)
-            .tint(Self.olivettiRed)
+            .tint(Self.accentColor)
             .controlSize(.regular)
             Spacer()
         }
@@ -417,7 +417,7 @@ private struct ValentineInlineCreationRow: View {
         HStack(spacing: 6) {
             Image(systemName: isDirectory ? "folder" : "doc.text")
                 .font(.system(size: 11))
-                .foregroundStyle(ValentineLeftSidebarView.olivettiRed)
+                .foregroundStyle(ValentineLeftSidebarView.accentColor)
                 .frame(width: 14)
 
             TextField(isDirectory ? "Nom du dossier" : "Nom du fichier", text: $draft)
@@ -431,7 +431,7 @@ private struct ValentineInlineCreationRow: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(ValentineLeftSidebarView.olivettiRed.opacity(0.8), lineWidth: 1)
+                        .strokeBorder(ValentineLeftSidebarView.accentColor.opacity(0.8), lineWidth: 1)
                 )
                 .focused($isFieldFocused)
                 .onSubmit {
@@ -605,7 +605,7 @@ private struct ValentineFileRowView: View {
             } else {
                 Image(systemName: fileIconName)
                     .font(.system(size: 11))
-                    .foregroundStyle(isActive ? ValentineLeftSidebarView.olivettiRed : .secondary)
+                    .foregroundStyle(isActive ? ValentineLeftSidebarView.accentColor : .secondary)
                     .frame(width: 14)
             }
 
@@ -621,7 +621,7 @@ private struct ValentineFileRowView: View {
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(ValentineLeftSidebarView.olivettiRed.opacity(0.8), lineWidth: 1)
+                            .strokeBorder(ValentineLeftSidebarView.accentColor.opacity(0.8), lineWidth: 1)
                     )
                     .focused($isRenameFieldFocused)
                     .onSubmit {
@@ -645,7 +645,7 @@ private struct ValentineFileRowView: View {
                                     HStack(spacing: 0) {
                                         Text(workspace.showFileExtensions ? node.name : node.displayName)
                                             .font(.system(size: 12, weight: isActive && !node.isDirectory ? .semibold : .regular))
-                                            .foregroundStyle(isActive && !node.isDirectory ? ValentineLeftSidebarView.olivettiRed : .primary)
+                                            .foregroundStyle(isActive && !node.isDirectory ? ValentineLeftSidebarView.accentColor : .primary)
                                             .lineLimit(1)
                                             .truncationMode(.tail)
 
@@ -708,7 +708,7 @@ private struct ValentineFileRowView: View {
         if isActive {
             return node.isDirectory
                 ? Color.primary.opacity(0.09)
-                : ValentineLeftSidebarView.olivettiRed.opacity(0.11)
+                : ValentineLeftSidebarView.accentColor.opacity(0.11)
         }
         if isHovering {
             return Color.primary.opacity(0.06)
