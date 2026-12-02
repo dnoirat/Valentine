@@ -3,6 +3,7 @@ import AppKit
 enum MarkdownFormattingAction {
     case bold
     case italic
+    case underline
     case strikethrough
     case highlight
     case inlineCode
@@ -26,8 +27,8 @@ enum MarkdownFormatter {
     private static let bulletPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+"#)
     private static let numberedPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)\d+\.[ \t]+"#)
     private static let taskContinuationRegex = try! NSRegularExpression(
-            pattern: #"^([ \t]*)([-*+])([ \t]+)\[[ xX]\]([ \t]*)(.*)$"#
-        )
+        pattern: #"^([ \t]*)([-*+])([ \t]+)\[[ xX]\]([ \t]*)(.*)$"#
+    )
     private static let listContinuationRegex = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+]|(\d+)\.)([ \t]+)(.*)$"#)
     private static let blockquoteContinuationRegex = try! NSRegularExpression(pattern: #"^([ \t]*>)([ \t]*)(.*)$"#)
     private static let hrLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
@@ -44,6 +45,9 @@ enum MarkdownFormatter {
 
         case .italic:
             toggleInlinePair(open: "*", close: "*", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange, disallowAdjacentAsterisk: true)
+
+        case .underline:
+            toggleInlinePair(open: "~", close: "~", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange, disallowAdjacentTilde: true)
 
         case .strikethrough:
             toggleInlinePair(open: "~~", close: "~~", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
@@ -167,40 +171,41 @@ enum MarkdownFormatter {
         let cleanLineNS = cleanLine as NSString
 
         // 1. Continuation et sortie de liste de tâches (- [ ] / - [x])
-                if let taskMatch = taskContinuationRegex.firstMatch(
-                    in: cleanLine,
-                    range: NSRange(location: 0, length: cleanLineNS.length)
-                ) {
-                    let indent = cleanLineNS.substring(with: taskMatch.range(at: 1))
-                    let marker = cleanLineNS.substring(with: taskMatch.range(at: 2))
-                    let beforeBoxSpacing = cleanLineNS.substring(with: taskMatch.range(at: 3))
-                    let rawAfterBoxSpacing = cleanLineNS.substring(with: taskMatch.range(at: 4))
-                    let afterBoxSpacing = rawAfterBoxSpacing.isEmpty ? " " : rawAfterBoxSpacing
-                    let body = cleanLineNS.substring(with: taskMatch.range(at: 5))
+        if let taskMatch = taskContinuationRegex.firstMatch(
+            in: cleanLine,
+            range: NSRange(location: 0, length: cleanLineNS.length)
+        ) {
+            let indent = cleanLineNS.substring(with: taskMatch.range(at: 1))
+            let marker = cleanLineNS.substring(with: taskMatch.range(at: 2))
+            let beforeBoxSpacing = cleanLineNS.substring(with: taskMatch.range(at: 3))
+            let rawAfterBoxSpacing = cleanLineNS.substring(with: taskMatch.range(at: 4))
+            let afterBoxSpacing = rawAfterBoxSpacing.isEmpty ? " " : rawAfterBoxSpacing
+            let body = cleanLineNS.substring(with: taskMatch.range(at: 5))
 
-                    if body.trimmingCharacters(in: .whitespaces).isEmpty {
-                        let replacement = hasTrailingNewline ? "\n" : ""
-                        replace(
-                            range: lineRange,
-                            with: replacement,
-                            in: textView,
-                            storage: textStorage,
-                            newSelection: NSRange(location: lineRange.location, length: 0)
-                        )
-                        return true
-                    }
+            if body.trimmingCharacters(in: .whitespaces).isEmpty {
+                let replacement = hasTrailingNewline ? "\n" : ""
+                replace(
+                    range: lineRange,
+                    with: replacement,
+                    in: textView,
+                    storage: textStorage,
+                    newSelection: NSRange(location: lineRange.location, length: 0)
+                )
+                return true
+            }
 
-                    let insertion = "\n\(indent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)"
-                    let newCaret = caret + (insertion as NSString).length
-                    replace(
-                        range: selectedRange,
-                        with: insertion,
-                        in: textView,
-                        storage: textStorage,
-                        newSelection: NSRange(location: newCaret, length: 0)
-                    )
-                    return true
-                }
+            let insertion = "\n\(indent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)"
+            let newCaret = caret + (insertion as NSString).length
+            replace(
+                range: selectedRange,
+                with: insertion,
+                in: textView,
+                storage: textStorage,
+                newSelection: NSRange(location: newCaret, length: 0)
+            )
+            return true
+        }
+
         // 2. Continuation et sortie de liste à puces ou numérotée
         guard let match = listContinuationRegex.firstMatch(
             in: cleanLine,
@@ -293,6 +298,7 @@ enum MarkdownFormatter {
         selectedRange: NSRange,
         disallowAdjacentAsterisk: Bool = false,
         disallowAdjacentBacktick: Bool = false,
+        disallowAdjacentTilde: Bool = false,
         allowMultiline: Bool = false
     ) {
         let openLen = (open as NSString).length
@@ -319,7 +325,14 @@ enum MarkdownFormatter {
             if selectedRange.length >= openLen + closeLen,
                selectedText.hasPrefix(open),
                selectedText.hasSuffix(close),
-               !hasForbiddenNeighbor(in: nsString, openLocation: selectedRange.location, closeEnd: NSMaxRange(selectedRange), asterisk: disallowAdjacentAsterisk, backtick: disallowAdjacentBacktick) {
+               !hasForbiddenNeighbor(
+                   in: nsString,
+                   openLocation: selectedRange.location,
+                   closeEnd: NSMaxRange(selectedRange),
+                   asterisk: disallowAdjacentAsterisk,
+                   backtick: disallowAdjacentBacktick,
+                   tilde: disallowAdjacentTilde
+               ) {
                 let innerRange = NSRange(
                     location: selectedRange.location + openLen,
                     length: selectedRange.length - openLen - closeLen
@@ -337,7 +350,8 @@ enum MarkdownFormatter {
                 close: close,
                 in: nsString,
                 disallowAdjacentAsterisk: disallowAdjacentAsterisk,
-                disallowAdjacentBacktick: disallowAdjacentBacktick
+                disallowAdjacentBacktick: disallowAdjacentBacktick,
+                disallowAdjacentTilde: disallowAdjacentTilde
             ) {
                 let finalSelection = NSRange(location: surrounding.location, length: selectedRange.length)
                 replace(range: surrounding, with: selectedText, in: textView, storage: storage, newSelection: finalSelection)
@@ -361,7 +375,8 @@ enum MarkdownFormatter {
             close: close,
             in: nsString,
             disallowAdjacentAsterisk: disallowAdjacentAsterisk,
-            disallowAdjacentBacktick: disallowAdjacentBacktick
+            disallowAdjacentBacktick: disallowAdjacentBacktick,
+            disallowAdjacentTilde: disallowAdjacentTilde
         ) {
             let finalSelection = NSRange(location: emptyPairRange.location, length: 0)
             replace(range: emptyPairRange, with: "", in: textView, storage: storage, newSelection: finalSelection)
@@ -376,6 +391,7 @@ enum MarkdownFormatter {
             in: nsString,
             disallowAdjacentAsterisk: disallowAdjacentAsterisk,
             disallowAdjacentBacktick: disallowAdjacentBacktick,
+            disallowAdjacentTilde: disallowAdjacentTilde,
             allowMultiline: allowMultiline
         ) {
             let innerRange = NSRange(
@@ -401,7 +417,8 @@ enum MarkdownFormatter {
         close: String,
         in nsString: NSString,
         disallowAdjacentAsterisk: Bool,
-        disallowAdjacentBacktick: Bool
+        disallowAdjacentBacktick: Bool,
+        disallowAdjacentTilde: Bool = false
     ) -> NSRange? {
         let openLen = (open as NSString).length
         let closeLen = (close as NSString).length
@@ -423,7 +440,8 @@ enum MarkdownFormatter {
             openLocation: fullRange.location,
             closeEnd: NSMaxRange(fullRange),
             asterisk: disallowAdjacentAsterisk,
-            backtick: disallowAdjacentBacktick
+            backtick: disallowAdjacentBacktick,
+            tilde: disallowAdjacentTilde
         ) {
             return nil
         }
@@ -438,6 +456,7 @@ enum MarkdownFormatter {
         in nsString: NSString,
         disallowAdjacentAsterisk: Bool,
         disallowAdjacentBacktick: Bool,
+        disallowAdjacentTilde: Bool = false,
         allowMultiline: Bool
     ) -> NSRange? {
         guard nsString.length > 0 else { return nil }
@@ -470,7 +489,8 @@ enum MarkdownFormatter {
                 openLocation: candidate.location,
                 closeEnd: NSMaxRange(candidate),
                 asterisk: disallowAdjacentAsterisk,
-                backtick: disallowAdjacentBacktick
+                backtick: disallowAdjacentBacktick,
+                tilde: disallowAdjacentTilde
             )
 
             if !forbidden, safeCaret >= candidate.location, safeCaret <= NSMaxRange(candidate) {
@@ -488,7 +508,8 @@ enum MarkdownFormatter {
         openLocation: Int,
         closeEnd: Int,
         asterisk: Bool,
-        backtick: Bool
+        backtick: Bool,
+        tilde: Bool = false
     ) -> Bool {
         if asterisk {
             let prevIsStar = openLocation > 0 && nsString.character(at: openLocation - 1) == 42
@@ -512,6 +533,10 @@ enum MarkdownFormatter {
         if backtick {
             if openLocation > 0 && nsString.character(at: openLocation - 1) == 96 { return true }
             if closeEnd < nsString.length && nsString.character(at: closeEnd) == 96 { return true }
+        }
+        if tilde {
+            if openLocation > 0 && nsString.character(at: openLocation - 1) == 126 { return true }
+            if closeEnd < nsString.length && nsString.character(at: closeEnd) == 126 { return true }
         }
         return false
     }
@@ -992,20 +1017,20 @@ enum MarkdownFormatter {
     }
 
     private static func replace(
-            range: NSRange,
-            with string: String,
-            in textView: NSTextView,
-            storage: NSTextStorage,
-            newSelection: NSRange
-        ) {
-            guard textView.shouldChangeText(in: range, replacementString: string) else { return }
-            storage.replaceCharacters(in: range, with: string)
-            textView.didChangeText()
+        range: NSRange,
+        with string: String,
+        in textView: NSTextView,
+        storage: NSTextStorage,
+        newSelection: NSRange
+    ) {
+        guard textView.shouldChangeText(in: range, replacementString: string) else { return }
+        storage.replaceCharacters(in: range, with: string)
+        textView.didChangeText()
 
-            let maxLen = storage.length
-            let safeLoc = max(0, min(newSelection.location, maxLen))
-            let safeLen = max(0, min(newSelection.length, maxLen - safeLoc))
-            textView.setSelectedRange(NSRange(location: safeLoc, length: safeLen))
-            textView.needsDisplay = true
-        }
+        let maxLen = storage.length
+        let safeLoc = max(0, min(newSelection.location, maxLen))
+        let safeLen = max(0, min(newSelection.length, maxLen - safeLoc))
+        textView.setSelectedRange(NSRange(location: safeLoc, length: safeLen))
+        textView.needsDisplay = true
+    }
 }

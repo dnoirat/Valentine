@@ -16,11 +16,12 @@ extension FocusedValues {
 struct ValentineSelectionFormats: Equatable {
     var isBold = false
     var isItalic = false
+    var isUnderline = false
     var isHighlight = false
     var isStrikethrough = false
     var isInlineCode = false
     var isLink = false
-
+    
     static func detect(in text: NSString, range: NSRange) -> ValentineSelectionFormats {
         guard range.length > 0, range.location >= 0, NSMaxRange(range) <= text.length else {
             return ValentineSelectionFormats()
@@ -49,7 +50,9 @@ struct ValentineSelectionFormats: Equatable {
         let isBold = hasTripleStar || hasDoubleStar
         let isItalic = hasTripleStar || hasSingleStar
         let isHighlight = hasDelimiter("==")
-        let isStrikethrough = hasDelimiter("~~")
+        let hasDoubleTilde = hasDelimiter("~~")
+        let isUnderline = hasDelimiter("~") && !hasDoubleTilde
+        let isStrikethrough = hasDoubleTilde
         let isInlineCode = hasDelimiter("`")
 
         let isLink = (trimmed.hasPrefix("[") && trimmed.contains("](") && trimmed.hasSuffix(")"))
@@ -61,6 +64,7 @@ struct ValentineSelectionFormats: Equatable {
         return ValentineSelectionFormats(
             isBold: isBold,
             isItalic: isItalic,
+            isUnderline: isUnderline,
             isHighlight: isHighlight,
             isStrikethrough: isStrikethrough,
             isInlineCode: isInlineCode,
@@ -340,6 +344,7 @@ struct ValentineBottomFormattingPalette: View {
         return [
             PaletteItem(id: "bold", systemImage: "bold", help: "Gras (⌘B)", isActive: formats.isBold, isDisabled: false, action: .bold),
             PaletteItem(id: "italic", systemImage: "italic", help: "Italique (⌘I)", isActive: formats.isItalic, isDisabled: false, action: .italic),
+            PaletteItem(id: "underline", systemImage: "underline", help: "Souligné (⌘U)", isActive: formats.isUnderline, isDisabled: false, action: .underline),
             PaletteItem(id: "highlight", systemImage: "highlighter", help: "Surlignage (⌘⇧H)", isActive: formats.isHighlight, isDisabled: false, action: .highlight),
             PaletteItem(id: "strike", systemImage: "strikethrough", help: "Biffé (⌘⇧X)", isActive: formats.isStrikethrough, isDisabled: false, action: .strikethrough),
             PaletteItem(id: "code", systemImage: "chevron.left.forwardslash.chevron.right", help: "Code inline (⌘E)", isActive: formats.isInlineCode, isDisabled: false, action: .inlineCode),

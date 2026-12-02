@@ -1026,7 +1026,24 @@ enum ValentineCoreGraphicsPDFRenderer {
                 )
             )
         }
-
+        
+        // Souligné (~texte~)
+                applyPattern(#"(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#) { match, mutable in
+                    let inner = (mutable.string as NSString).substring(with: match.range(at: 1))
+                    mutable.replaceCharacters(
+                        in: match.range,
+                        with: NSAttributedString(
+                            string: inner,
+                            attributes: [
+                                .font: baseFont,
+                                .foregroundColor: baseColor,
+                                .underlineStyle: NSUnderlineStyle.single.rawValue,
+                                .paragraphStyle: pStyle
+                            ]
+                        )
+                    )
+                }
+        
         // Surlignage (==texte==)
         applyPattern(#"==([^=\n]+?)=="#) { match, mutable in
             let inner = (mutable.string as NSString).substring(with: match.range(at: 1))

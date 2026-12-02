@@ -3,9 +3,9 @@ import AppKit
 final class MarkdownHighlighter {
     private static let headingRegex = try! NSRegularExpression(pattern: #"^(#{1,6})([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
     private static let hrRegex = try! NSRegularExpression(
-            pattern: #"^[ \t]*(?:-(?:\s*-){3,}|([*_])(?:\s*\1){2,})[ \t]+$"#,
-            options: [.anchorsMatchLines]
-        )
+        pattern: #"^[ \t]*(?:-(?:\s*-){3,}|([*_])(?:\s*\1){2,})[ \t]+$"#,
+        options: [.anchorsMatchLines]
+    )
     private static let bulletListRegex = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+])([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
     private static let taskListRegex = try! NSRegularExpression(pattern: #"^([ \t]*[-*+][ \t]+)(\[([ xX])\])([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
     private static let numberedListRegex = try! NSRegularExpression(pattern: #"^([ \t]*\d+\.)([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
@@ -15,6 +15,7 @@ final class MarkdownHighlighter {
     private static let linkRegex = try! NSRegularExpression(pattern: #"(?<!!)(\[)([^\]]+)(\]\()([^)\s]+)(\))"#, options: [.anchorsMatchLines])
     private static let highlightRegex = try! NSRegularExpression(pattern: #"(==)([^=\n]+)(==)"#, options: [.anchorsMatchLines])
     private static let strikethroughRegex = try! NSRegularExpression(pattern: #"(~~)([^~\n]+)(~~)"#, options: [.anchorsMatchLines])
+    private static let underlineRegex = try! NSRegularExpression(pattern: #"(?<!~)(~)(?!~|\s)([^~\n]+?)(?<!~|\s)(~)(?!~)"#, options: [.anchorsMatchLines])
     private static let boldItalicRegex = try! NSRegularExpression(pattern: #"(?<!\*|_)(\*\*\*|___)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s)(\1)(?!\*|_)"#, options: [.anchorsMatchLines])
     private static let boldRegex = try! NSRegularExpression(pattern: #"(\*\*)([^\*\n]+?)(\*\*)"#, options: [.anchorsMatchLines])
     private static let italicRegex = try! NSRegularExpression(pattern: #"(?<!\*|_)(\*|_)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s)(\1)(?!\*|_)"#, options: [.anchorsMatchLines])
@@ -94,13 +95,13 @@ final class MarkdownHighlighter {
     }
 
     func highlight(
-            _ textStorage: NSTextStorage,
-            editedRange: NSRange? = nil,
-            selectedRange: NSRange? = nil,
-            editorColumnWidth: CGFloat? = nil,
-            documentURL: URL? = nil,
-            onAsyncImageReady: (() -> Void)? = nil
-        ) {
+        _ textStorage: NSTextStorage,
+        editedRange: NSRange? = nil,
+        selectedRange: NSRange? = nil,
+        editorColumnWidth: CGFloat? = nil,
+        documentURL: URL? = nil,
+        onAsyncImageReady: (() -> Void)? = nil
+    ) {
         let fullLength = textStorage.length
         let fullRange = NSRange(location: 0, length: fullLength)
         guard fullLength > 0 else { return }
@@ -383,25 +384,25 @@ final class MarkdownHighlighter {
             textStorage.addAttribute(.font, value: self.footnoteRefFont, range: match.range(at: 1))
         }
 
-            // 10. Liens ([texte](url))
-                    let linkColor = self.typography.usesThemedAccents ? self.accentColor : self.syntaxColor
-                    applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-                        let fullLinkRange = match.range(at: 0)
-                        let openBracket = match.range(at: 1)
-                        let labelRange = match.range(at: 2)
-                        let urlString = nsText.substring(with: match.range(at: 4))
+        // 10. Liens ([texte](url))
+        let linkColor = self.typography.usesThemedAccents ? self.accentColor : self.syntaxColor
+        applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let fullLinkRange = match.range(at: 0)
+            let openBracket = match.range(at: 1)
+            let labelRange = match.range(at: 2)
+            let urlString = nsText.substring(with: match.range(at: 4))
 
-                        textStorage.addAttribute(.foregroundColor, value: linkColor, range: labelRange)
-                        textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
-                        textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openBracket)
-                        textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 3))
-                        textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: match.range(at: 4))
-                        textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 5))
+            textStorage.addAttribute(.foregroundColor, value: linkColor, range: labelRange)
+            textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openBracket)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 3))
+            textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: match.range(at: 4))
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 5))
 
-                        if let url = URL(string: urlString) {
-                            textStorage.addAttribute(.link, value: url, range: fullLinkRange)
-                        }
-                    }
+            if let url = URL(string: urlString) {
+                textStorage.addAttribute(.link, value: url, range: fullLinkRange)
+            }
+        }
 
         // 11. Surlignage (==texte==)
         applyRegex(Self.highlightRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
@@ -427,7 +428,18 @@ final class MarkdownHighlighter {
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
         }
 
-        // 12 bis. Gras italique (***texte*** ou ___texte___)
+        // 12 bis. Souligné (~texte~)
+        applyRegex(Self.underlineRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let openMarker = match.range(at: 1)
+            let contentRange = match.range(at: 2)
+            let closeMarker = match.range(at: 3)
+
+            textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: contentRange)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
+        }
+
+        // 12 ter. Gras italique (***texte*** ou ___texte___)
         applyRegex(Self.boldItalicRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let openMarker = match.range(at: 1)
             let contentRange = match.range(at: 2)
@@ -468,12 +480,12 @@ final class MarkdownHighlighter {
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
         }
 
-            // 15. Code inline (`code`)
-                    let inlineCodeTextColor = self.typography.usesThemedAccents ? self.accentColor : self.syntaxColor
-                    applyRegex(Self.inlineCodeRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-                        textStorage.addAttribute(.foregroundColor, value: inlineCodeTextColor, range: match.range(at: 0))
-                        textStorage.addAttribute(.backgroundColor, value: self.codeFillColor, range: match.range(at: 0))
-                    }
+        // 15. Code inline (`code`)
+        let inlineCodeTextColor = self.typography.usesThemedAccents ? self.accentColor : self.syntaxColor
+        applyRegex(Self.inlineCodeRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            textStorage.addAttribute(.foregroundColor, value: inlineCodeTextColor, range: match.range(at: 0))
+            textStorage.addAttribute(.backgroundColor, value: self.codeFillColor, range: match.range(at: 0))
+        }
 
         // 16. Commentaires (%%texte%%)
         applyRegex(Self.commentRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in

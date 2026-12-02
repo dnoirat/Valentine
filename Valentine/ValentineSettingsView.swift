@@ -451,13 +451,14 @@ private struct ValentineWritingSettingsTab: View {
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
 
     private var isDefaultWriting: Bool {
-        !typography.isFormattingBarVisible
-            && !typography.isTypewriterScrollingEnabled
-            && !typography.isFrenchQuotesEnabled
-            && !typography.isTypographicApostropheEnabled
-            && typography.isSmartEllipsisEnabled
-            && typography.isSmartEmDashEnabled
-    }
+            !typography.isFormattingBarVisible
+                && !typography.isTypewriterScrollingEnabled
+                && !typography.isTypewriterSoundEnabled
+                && !typography.isFrenchQuotesEnabled
+                && !typography.isTypographicApostropheEnabled
+                && typography.isSmartEllipsisEnabled
+                && typography.isSmartEmDashEnabled
+        }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -468,6 +469,12 @@ private struct ValentineWritingSettingsTab: View {
                     title: "Défilement machine à écrire",
                     subtitle: "Maintenir la ligne active centrée à l’écran (⌘⇧T)",
                     isOn: $typography.isTypewriterScrollingEnabled
+                )
+                
+                toggleRow(
+                    title: "Retour sonore machine à écrire",
+                    subtitle: "Émettre un son mécanique discret lors de la frappe",
+                    isOn: $typography.isTypewriterSoundEnabled
                 )
             }
 

@@ -5,6 +5,7 @@ import Combine
 extension Notification.Name {
     static let valentineFormatBold = Notification.Name("valentineFormatBold")
     static let valentineFormatItalic = Notification.Name("valentineFormatItalic")
+    static let valentineFormatUnderline = Notification.Name("valentineFormatUnderline")
     static let valentineFormatStrikethrough = Notification.Name("valentineFormatStrikethrough")
     static let valentineFormatHighlight = Notification.Name("valentineFormatHighlight")
     static let valentineFormatInlineCode = Notification.Name("valentineFormatInlineCode")
@@ -564,13 +565,18 @@ struct ValentineApp: App {
                     postOrApply(.italic, notification: .valentineFormatItalic)
                 }
                 .keyboardShortcut("i", modifiers: [.command])
+                
+                Button("Souligné") {
+                    postOrApply(.underline, notification: .valentineFormatUnderline)
+                }
+                .keyboardShortcut("u", modifiers: .command)
 
-                Button("Biffé") {
+                Button("Barré") {
                     postOrApply(.strikethrough, notification: .valentineFormatStrikethrough)
                 }
                 .keyboardShortcut("x", modifiers: [.command, .shift])
 
-                Button("Surlignage") {
+                Button("Surligné") {
                     postOrApply(.highlight, notification: .valentineFormatHighlight)
                 }
                 .keyboardShortcut("h", modifiers: [.command, .shift])

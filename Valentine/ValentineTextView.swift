@@ -825,48 +825,42 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
     
     override func insertText(_ string: Any, replacementRange: NSRange) {
-            if replacementRange.location == NSNotFound,
+            let isRepeat = NSApp.currentEvent?.isARepeat ?? false
+            if !isRepeat,
                let text = (string as? String) ?? (string as? NSAttributedString)?.string,
-               text.count == 1,
-               handleSmartPairTyping(text) {
-                return
+               !text.isEmpty {
+                if text == " " || text == "\u{00A0}" {
+                    TypewriterSoundPlayer.shared.play(.spacebar)
+                } else if text == "\n" || text == "\r" {
+                    TypewriterSoundPlayer.shared.play(.returnKey)
+                } else {
+                    TypewriterSoundPlayer.shared.play(.keystroke)
+                }
             }
             super.insertText(string, replacementRange: replacementRange)
         }
 
-    override func insertTab(_ sender: Any?) {
-        if TableRenderer.handleNavigation(.nextCell, in: self) {
-            hoveredTableCellContext = nil
-            updateNativeInsertionIndicatorVisibility()
-            updateTableCellHandle()
-            centerCurrentLineIfNeeded(animated: false)
-            return
+        override func insertNewline(_ sender: Any?) {
+            if !(NSApp.currentEvent?.isARepeat ?? false) {
+                TypewriterSoundPlayer.shared.play(.returnKey)
+            }
+            if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
+                hoveredTableCellContext = nil
+                updateNativeInsertionIndicatorVisibility()
+                updateTableCellHandle()
+                centerCurrentLineIfNeeded(animated: false)
+                return
+            }
+            super.insertNewline(sender)
         }
-        super.insertTab(sender)
-    }
 
-    override func insertBacktab(_ sender: Any?) {
-        if TableRenderer.handleNavigation(.previousCell, in: self) {
-            hoveredTableCellContext = nil
-            updateNativeInsertionIndicatorVisibility()
-            updateTableCellHandle()
-            centerCurrentLineIfNeeded(animated: false)
-            return
+        override func deleteBackward(_ sender: Any?) {
+            if !(NSApp.currentEvent?.isARepeat ?? false) {
+                TypewriterSoundPlayer.shared.play(.backspace)
+            }
+            super.deleteBackward(sender)
         }
-        super.insertBacktab(sender)
-    }
-
-    override func insertNewline(_ sender: Any?) {
-        if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
-            hoveredTableCellContext = nil
-            updateNativeInsertionIndicatorVisibility()
-            updateTableCellHandle()
-            centerCurrentLineIfNeeded(animated: false)
-            return
-        }
-        super.insertNewline(sender)
-    }
-
+    
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
         if TableRenderer.isLocationInsideTable(selectedRange().location, in: self) {
             return

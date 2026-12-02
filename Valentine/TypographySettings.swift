@@ -545,6 +545,7 @@ struct ValentineTypographySnapshot: Equatable {
     let isTypographicApostropheEnabled: Bool
     let isSmartEllipsisEnabled: Bool
     let isSmartEmDashEnabled: Bool
+    let isTypewriterSoundEnabled: Bool
 
     var backgroundColor: NSColor { backgroundPreset.backgroundColor }
     var textColor: NSColor { backgroundPreset.textColor }
@@ -588,7 +589,8 @@ struct ValentineTypographySnapshot: Equatable {
             isFrenchQuotesEnabled: false,
             isTypographicApostropheEnabled: false,
             isSmartEllipsisEnabled: true,
-            isSmartEmDashEnabled: true
+            isSmartEmDashEnabled: true,
+            isTypewriterSoundEnabled: false
         )
     }()
 }
@@ -608,6 +610,7 @@ final class ValentineTypographySettings: ObservableObject {
         static let typographicApostrophe = "valentine.typography.typographicApostrophe"
         static let smartEllipsis = "valentine.typography.smartEllipsis"
         static let smartEmDash = "valentine.typography.smartEmDash"
+        static let typewriterSound = "valentine.typography.typewriterSound"
     }
 
     @Published var sizePreset: ValentineFontSizePreset {
@@ -675,6 +678,12 @@ final class ValentineTypographySettings: ObservableObject {
             UserDefaults.standard.set(isSmartEmDashEnabled, forKey: Keys.smartEmDash)
         }
     }
+    
+    @Published var isTypewriterSoundEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isTypewriterSoundEnabled, forKey: Keys.typewriterSound)
+        }
+    }
 
     private init() {
         let defaults = UserDefaults.standard
@@ -724,6 +733,7 @@ final class ValentineTypographySettings: ObservableObject {
         self.isSmartEmDashEnabled = defaults.object(forKey: Keys.smartEmDash) != nil
             ? defaults.bool(forKey: Keys.smartEmDash)
             : true
+        self.isTypewriterSoundEnabled = defaults.bool(forKey: Keys.typewriterSound)
     }
 
     var fontSize: CGFloat {
@@ -759,7 +769,8 @@ final class ValentineTypographySettings: ObservableObject {
             isFrenchQuotesEnabled: isFrenchQuotesEnabled,
             isTypographicApostropheEnabled: isTypographicApostropheEnabled,
             isSmartEllipsisEnabled: isSmartEllipsisEnabled,
-            isSmartEmDashEnabled: isSmartEmDashEnabled
+            isSmartEmDashEnabled: isSmartEmDashEnabled,
+            isTypewriterSoundEnabled: false
         )
     }
 
