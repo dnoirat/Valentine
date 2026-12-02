@@ -185,18 +185,27 @@ private struct ValentineAppearanceSettingsTab: View {
                     Spacer()
 
                     Picker("", selection: $typography.backgroundPreset) {
-                        ForEach(backgroundPresets) { preset in
-                            Label {
-                                Text(preset.title)
-                            } icon: {
-                                themeSwatchImage(for: preset)
-                            }
-                            .tag(preset)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(width: 190, alignment: .trailing)
+                                            Label {
+                                                Text(ValentineBackgroundPreset.system.title)
+                                            } icon: {
+                                                themeSwatchImage(for: .system)
+                                            }
+                                            .tag(ValentineBackgroundPreset.system)
+
+                                            Divider()
+
+                                            ForEach(backgroundPresets.filter { $0 != .system }) { preset in
+                                                Label {
+                                                    Text(preset.title)
+                                                } icon: {
+                                                    themeSwatchImage(for: preset)
+                                                }
+                                                .tag(preset)
+                                            }
+                                        }
+                                        .labelsHidden()
+                                        .pickerStyle(.menu)
+                                        .frame(width: 190, alignment: .trailing)
                 }
             }
 

@@ -780,15 +780,59 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 49,
-           selectedRange().length > 0,
-           let selectedImage = ImageRenderer.selectedRenderedImage(in: self),
-           selectedRange() == selectedImage.lineRange {
-            openQuickLook(for: selectedImage.resolvedURL)
-            return
+            if event.keyCode == 49,
+               selectedRange().length > 0,
+               let selectedImage = ImageRenderer.selectedRenderedImage(in: self),
+               selectedRange() == selectedImage.lineRange {
+                openQuickLook(for: selectedImage.resolvedURL)
+                return
+            }
+
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+
+            // ⌥↑ / ⌥↓ : Déplacer la ligne ou la sélection vers le haut / bas
+            if flags == [.option, .numericPad, .function] || flags == [.option, .function] || flags == [.option] {
+                if event.keyCode == 126 { // Flèche haut
+                    if moveSelectedLines(direction: .up) {
+                        return
+                    }
+                } else if event.keyCode == 125 { // Flèche bas
+                    if moveSelectedLines(direction: .down) {
+                        return
+                    }
+                }
+            }
+
+            // ⌘/ (AZERTY Shift+⌘+: ou clavier QWERTY ⌘/) : Commenter / décommenter (%% ... %%)
+            if flags.contains(.command),
+               !flags.contains(.option),
+               !flags.contains(.control),
+               event.charactersIgnoringModifiers == "/" || event.characters == "/" {
+                if toggleMarkdownComment() {
+                    return
+                }
+            }
+
+        // Auto-fermeture intelligente des paires (, [, {, «, ` (y compris via Option sur clavier AZERTY)
+                if flags.subtracting([.shift, .option, .capsLock]).isEmpty,
+                   let typed = event.characters,
+                   typed.count == 1,
+                   handleSmartPairTyping(typed) {
+                    return
+                }
+
+            super.keyDown(with: event)
         }
-        super.keyDown(with: event)
-    }
+    
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+            if replacementRange.location == NSNotFound,
+               let text = (string as? String) ?? (string as? NSAttributedString)?.string,
+               text.count == 1,
+               handleSmartPairTyping(text) {
+                return
+            }
+            super.insertText(string, replacementRange: replacementRange)
+        }
 
     override func insertTab(_ sender: Any?) {
         if TableRenderer.handleNavigation(.nextCell, in: self) {
@@ -1046,118 +1090,367 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 }
 
-// MARK: - Bouton contextuel de cellule de tableau
+// MARK: - Raccourcis clavier d'édition (⌥↑ / ⌥↓, ⌘/ et auto-fermeture)
 
-private final class ValentineTableCellHandleView: NSView {
-    static let handleSize: CGFloat = 20
-
-    var cellContext: ActiveTableCellContext?
-    var onWillOpenMenu: ((ActiveTableCellContext) -> Void)?
-    var onRequestMutation: ((TableStructureMutation) -> Void)?
-    var onCopyMarkdown: ((ActiveTableCellContext) -> Void)?
-    var onExportMarkdown: ((ActiveTableCellContext) -> Void)?
-    private(set) var isMenuOpen = false
-
-    private var trackingArea: NSTrackingArea?
-    private var isHovered = false
-    private var isPressed = false
-    private let button = NSButton()
-    private var glassEffectView: NSView?
-
-    private var activeAccentColor: NSColor {
-        ValentineTypographySettings.shared.snapshot.accentColor
+private extension ValentineTextView {
+    enum LineMoveDirection {
+        case up
+        case down
     }
-
-    private var isDosBlue: Bool {
-        ValentineTypographySettings.shared.backgroundPreset == .dosBlue
-    }
-
-    convenience init() {
-        self.init(frame: NSRect(x: 0, y: 0, width: Self.handleSize, height: Self.handleSize))
-    }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setupView()
-    }
-
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        setupView()
-    }
-
-    private func setupView() {
-        wantsLayer = true
-        isHidden = true
-        toolTip = "Options de ligne, colonne et alignement"
-
-        let cornerRadius = Self.handleSize / 2
-
-        if #available(macOS 26.0, *) {
-            let glassView = NSGlassEffectView(frame: bounds)
-            glassView.autoresizingMask = [.width, .height]
-            glassView.cornerRadius = cornerRadius
-            glassView.style = .regular
-            addSubview(glassView)
-            glassEffectView = glassView
-        } else {
-            let visualEffect = NSVisualEffectView(frame: bounds)
-            visualEffect.autoresizingMask = [.width, .height]
-            visualEffect.material = .popover
-            visualEffect.blendingMode = .withinWindow
-            visualEffect.state = .active
-            visualEffect.wantsLayer = true
-            visualEffect.layer?.cornerRadius = cornerRadius
-            visualEffect.layer?.masksToBounds = true
-            addSubview(visualEffect)
+    
+    @discardableResult
+    func moveSelectedLines(direction: LineMoveDirection) -> Bool {
+        guard isEditable, let storage = textStorage else { return false }
+        
+        let nsText = storage.string as NSString
+        guard nsText.length > 0 else { return false }
+        
+        let selection = selectedRange()
+        guard !TableRenderer.isLocationInsideTable(selection.location, in: self) else {
+            return false
         }
-
-        layer?.cornerRadius = cornerRadius
-        layer?.borderWidth = 0.5
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = 0.12
-        layer?.shadowRadius = 2.5
-        layer?.shadowOffset = CGSize(width: 0, height: -1)
-
-        button.frame = bounds
-        button.autoresizingMask = [.width, .height]
-        button.isBordered = false
-        button.bezelStyle = .circular
-        button.title = ""
-        button.imagePosition = .imageOnly
-        button.focusRingType = .none
-
-        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 10, weight: .bold)
-        button.image = NSImage(
-            systemSymbolName: "ellipsis",
-            accessibilityDescription: "Options de cellule"
-        )?.withSymbolConfiguration(symbolConfig)
-        button.contentTintColor = .labelColor
-        button.target = self
-        button.action = #selector(handleButtonClicked(_:))
-        addSubview(button)
-
-        updateAppearance()
+        
+        let blockRange = nsText.lineRange(for: selection)
+        let selectionOffsetInBlock = selection.location - blockRange.location
+        
+        switch direction {
+        case .up:
+            guard blockRange.location > 0 else { return true }
+            let prevLineRange = nsText.lineRange(for: NSRange(location: blockRange.location - 1, length: 0))
+            let combinedRange = NSRange(location: prevLineRange.location, length: prevLineRange.length + blockRange.length)
+            
+            let prevText = nsText.substring(with: prevLineRange)
+            let blockText = nsText.substring(with: blockRange)
+            
+            let swappedText: String
+            let newBlockStart: Int
+            if blockText.hasSuffix("\n") {
+                swappedText = blockText + prevText
+                newBlockStart = prevLineRange.location
+            } else {
+                // La ligne déplacée était la dernière du document (sans \n final)
+                let cleanPrev = prevText.hasSuffix("\n") ? String(prevText.dropLast()) : prevText
+                swappedText = blockText + "\n" + cleanPrev
+                newBlockStart = prevLineRange.location
+            }
+            
+            if shouldChangeText(in: combinedRange, replacementString: swappedText) {
+                storage.replaceCharacters(in: combinedRange, with: swappedText)
+                didChangeText()
+                let newSelection = NSRange(location: newBlockStart + selectionOffsetInBlock, length: selection.length)
+                setSelectedRange(newSelection)
+                scrollRangeToVisible(newSelection)
+                centerCurrentLineIfNeeded(animated: false)
+            }
+            return true
+            
+        case .down:
+            let blockEnd = NSMaxRange(blockRange)
+            guard blockEnd < nsText.length else { return true }
+            let nextLineRange = nsText.lineRange(for: NSRange(location: blockEnd, length: 0))
+            let combinedRange = NSRange(location: blockRange.location, length: blockRange.length + nextLineRange.length)
+            
+            let blockText = nsText.substring(with: blockRange)
+            let nextText = nsText.substring(with: nextLineRange)
+            
+            let swappedText: String
+            let newBlockStart: Int
+            if nextText.hasSuffix("\n") {
+                swappedText = nextText + blockText
+                newBlockStart = blockRange.location + (nextText as NSString).length
+            } else {
+                // La ligne suivante est la dernière du document (sans \n final)
+                let cleanBlock = blockText.hasSuffix("\n") ? String(blockText.dropLast()) : blockText
+                swappedText = nextText + "\n" + cleanBlock
+                newBlockStart = blockRange.location + (nextText as NSString).length + 1
+            }
+            
+            if shouldChangeText(in: combinedRange, replacementString: swappedText) {
+                storage.replaceCharacters(in: combinedRange, with: swappedText)
+                didChangeText()
+                let newSelection = NSRange(location: newBlockStart + selectionOffsetInBlock, length: selection.length)
+                setSelectedRange(newSelection)
+                scrollRangeToVisible(newSelection)
+                centerCurrentLineIfNeeded(animated: false)
+            }
+            return true
+        }
     }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateAppearance()
+    
+    @discardableResult
+    func toggleMarkdownComment() -> Bool {
+        guard isEditable, let storage = textStorage else { return false }
+        
+        let nsText = storage.string as NSString
+        let selection = selectedRange()
+        
+        // Cas 1 : Sélection active -> entoure ou retire %% ... %%
+        if selection.length > 0 {
+            let selectedText = nsText.substring(with: selection)
+            
+            // Déjà encadré à l'intérieur de la sélection
+            if selectedText.hasPrefix("%%") && selectedText.hasSuffix("%%") && selectedText.count >= 4 {
+                let inner = String(selectedText.dropFirst(2).dropLast(2))
+                if shouldChangeText(in: selection, replacementString: inner) {
+                    storage.replaceCharacters(in: selection, with: inner)
+                    didChangeText()
+                    setSelectedRange(NSRange(location: selection.location, length: (inner as NSString).length))
+                }
+                return true
+            }
+            
+            // Déjà encadré juste à l'extérieur de la sélection
+            if selection.location >= 2 && NSMaxRange(selection) + 2 <= nsText.length {
+                let outerRange = NSRange(location: selection.location - 2, length: selection.length + 4)
+                let outerText = nsText.substring(with: outerRange)
+                if outerText.hasPrefix("%%") && outerText.hasSuffix("%%") {
+                    if shouldChangeText(in: outerRange, replacementString: selectedText) {
+                        storage.replaceCharacters(in: outerRange, with: selectedText)
+                        didChangeText()
+                        setSelectedRange(NSRange(location: outerRange.location, length: selection.length))
+                    }
+                    return true
+                }
+            }
+            
+            let wrapped = "%%\(selectedText)%%"
+            if shouldChangeText(in: selection, replacementString: wrapped) {
+                storage.replaceCharacters(in: selection, with: wrapped)
+                didChangeText()
+                setSelectedRange(NSRange(location: selection.location + 2, length: selection.length))
+            }
+            return true
+        }
+        
+        // Cas 2 : Curseur sans sélection -> commente ou décommente la ligne courante
+        let lineRange = nsText.lineRange(for: selection)
+        let rawLine = nsText.substring(with: lineRange)
+        let hasNewline = rawLine.hasSuffix("\n")
+        let lineBody = hasNewline ? String(rawLine.dropLast()) : rawLine
+        let trimmed = lineBody.trimmingCharacters(in: .whitespaces)
+        
+        let leadingSpacesCount = lineBody.prefix(while: { $0 == " " || $0 == "\t" }).count
+        let leadingSpaces = String(lineBody.prefix(leadingSpacesCount))
+        
+        let newLineBody: String
+        let caretDelta: Int
+        if trimmed.hasPrefix("%%") && trimmed.hasSuffix("%%") && trimmed.count >= 4 {
+            let uncommented = String(trimmed.dropFirst(2).dropLast(2)).trimmingCharacters(in: .whitespaces)
+            newLineBody = leadingSpaces + uncommented
+            caretDelta = -2
+        } else {
+            newLineBody = "\(leadingSpaces)%%\(trimmed)%%"
+            caretDelta = 2
+        }
+        
+        let replacement = hasNewline ? (newLineBody + "\n") : newLineBody
+        if shouldChangeText(in: lineRange, replacementString: replacement) {
+            storage.replaceCharacters(in: lineRange, with: replacement)
+            didChangeText()
+            let maxCaret = lineRange.location + (newLineBody as NSString).length
+            let nextCaret = min(max(lineRange.location, selection.location + caretDelta), maxCaret)
+            setSelectedRange(NSRange(location: nextCaret, length: 0))
+        }
+        return true
     }
+    
+    func handleSmartPairTyping(_ char: String) -> Bool {
+        guard isEditable, let storage = textStorage else { return false }
+        
+        let pairs: [String: String] = [
+            "(": ")",
+            "[": "]",
+            "{": "}",
+            "«": "»",
+            "\"": "\"",
+            "'": "'",
+            "`": "`"
+        ]
+        let closingChars: Set<String> = [")", "]", "}", "»", "\"", "'", "`"]
+        
+        let nsText = storage.string as NSString
+        let selection = selectedRange()
+        
+        // 1. Saut par-dessus le caractère fermant si déjà présent juste après le curseur
+                if selection.length == 0,
+                   closingChars.contains(char),
+                   selection.location < nsText.length {
+                    let nextChar = nsText.substring(with: NSRange(location: selection.location, length: 1))
+                    if nextChar == char {
+                        setSelectedRange(NSRange(location: selection.location + 1, length: 0))
+                        return true
+                    }
+                    // Si les guillemets français sont actifs, taper " devant » saute par-dessus »
+                    if char == "\"",
+                       ValentineTypographySettings.shared.isFrenchQuotesEnabled,
+                       nextChar == "»" {
+                        setSelectedRange(NSRange(location: selection.location + 1, length: 0))
+                        return true
+                    }
+                }
 
-    private var activePreset: ValentineBackgroundPreset {
+                // 2. Ouverture d'une paire
+                guard var closing = pairs[char] else { return false }
+                var opening = char
+                var innerPadding = ""
+
+                if char == "\"", ValentineTypographySettings.shared.isFrenchQuotesEnabled {
+                    opening = "«"
+                    closing = "»"
+                    innerPadding = "\u{00A0}" // Espace insécable typographique française
+                }
+
+                if selection.length > 0 {
+                    let selectedText = nsText.substring(with: selection)
+                    let wrapped = "\(opening)\(innerPadding)\(selectedText)\(innerPadding)\(closing)"
+                    if shouldChangeText(in: selection, replacementString: wrapped) {
+                        storage.replaceCharacters(in: selection, with: wrapped)
+                        didChangeText()
+                        let offset = (opening as NSString).length + (innerPadding as NSString).length
+                        setSelectedRange(NSRange(location: selection.location + offset, length: selection.length))
+                    }
+                    return true
+                } else {
+                    // Ne pas auto-fermer l'apostrophe ' après une lettre ou un chiffre (ex. "l'arbre", "aujourd'hui")
+                    if char == "'", selection.location > 0 {
+                        let prevChar = nsText.substring(with: NSRange(location: selection.location - 1, length: 1))
+                        if let scalar = prevChar.unicodeScalars.first,
+                           CharacterSet.alphanumerics.contains(scalar) {
+                            return false
+                        }
+                    }
+
+                    // Évite le triple backtick (blocs de code ```) si deux backticks précèdent déjà
+                    if char == "`", selection.location >= 2 {
+                        let prevTwo = nsText.substring(with: NSRange(location: selection.location - 2, length: 2))
+                        if prevTwo == "``" {
+                            return false
+                        }
+                    }
+
+                    let pairText = "\(opening)\(innerPadding)\(innerPadding)\(closing)"
+                    if shouldChangeText(in: selection, replacementString: pairText) {
+                        storage.replaceCharacters(in: selection, with: pairText)
+                        didChangeText()
+                        let offset = (opening as NSString).length + (innerPadding as NSString).length
+                        setSelectedRange(NSRange(location: selection.location + offset, length: 0))
+                    }
+                    return true
+                }
+    }
+    
+    // MARK: - Bouton contextuel de cellule de tableau
+    
+    private final class ValentineTableCellHandleView: NSView {
+        static let handleSize: CGFloat = 20
+        
+        var cellContext: ActiveTableCellContext?
+        var onWillOpenMenu: ((ActiveTableCellContext) -> Void)?
+        var onRequestMutation: ((TableStructureMutation) -> Void)?
+        var onCopyMarkdown: ((ActiveTableCellContext) -> Void)?
+        var onExportMarkdown: ((ActiveTableCellContext) -> Void)?
+        private(set) var isMenuOpen = false
+        
+        private var trackingArea: NSTrackingArea?
+        private var isHovered = false
+        private var isPressed = false
+        private let button = NSButton()
+        private var glassEffectView: NSView?
+        
+        private var activeAccentColor: NSColor {
+            ValentineTypographySettings.shared.snapshot.accentColor
+        }
+        
+        private var isDosBlue: Bool {
+            ValentineTypographySettings.shared.backgroundPreset == .dosBlue
+        }
+        
+        convenience init() {
+            self.init(frame: NSRect(x: 0, y: 0, width: Self.handleSize, height: Self.handleSize))
+        }
+        
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            setupView()
+        }
+        
+        required init?(coder: NSCoder) {
+            super.init(coder: coder)
+            setupView()
+        }
+        
+        private func setupView() {
+            wantsLayer = true
+            isHidden = true
+            toolTip = "Options de ligne, colonne et alignement"
+            
+            let cornerRadius = Self.handleSize / 2
+            
+            if #available(macOS 26.0, *) {
+                let glassView = NSGlassEffectView(frame: bounds)
+                glassView.autoresizingMask = [.width, .height]
+                glassView.cornerRadius = cornerRadius
+                glassView.style = .regular
+                addSubview(glassView)
+                glassEffectView = glassView
+            } else {
+                let visualEffect = NSVisualEffectView(frame: bounds)
+                visualEffect.autoresizingMask = [.width, .height]
+                visualEffect.material = .popover
+                visualEffect.blendingMode = .withinWindow
+                visualEffect.state = .active
+                visualEffect.wantsLayer = true
+                visualEffect.layer?.cornerRadius = cornerRadius
+                visualEffect.layer?.masksToBounds = true
+                addSubview(visualEffect)
+            }
+            
+            layer?.cornerRadius = cornerRadius
+            layer?.borderWidth = 0.5
+            layer?.shadowColor = NSColor.black.cgColor
+            layer?.shadowOpacity = 0.12
+            layer?.shadowRadius = 2.5
+            layer?.shadowOffset = CGSize(width: 0, height: -1)
+            
+            button.frame = bounds
+            button.autoresizingMask = [.width, .height]
+            button.isBordered = false
+            button.bezelStyle = .circular
+            button.title = ""
+            button.imagePosition = .imageOnly
+            button.focusRingType = .none
+            
+            let symbolConfig = NSImage.SymbolConfiguration(pointSize: 10, weight: .bold)
+            button.image = NSImage(
+                systemSymbolName: "ellipsis",
+                accessibilityDescription: "Options de cellule"
+            )?.withSymbolConfiguration(symbolConfig)
+            button.contentTintColor = .labelColor
+            button.target = self
+            button.action = #selector(handleButtonClicked(_:))
+            addSubview(button)
+            
+            updateAppearance()
+        }
+        
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            updateAppearance()
+        }
+        
+        private var activePreset: ValentineBackgroundPreset {
             ValentineTypographySettings.shared.backgroundPreset
         }
-
+        
         func updateAppearance() {
             let accent = activeAccentColor
             let preset = activePreset
-
+            
             effectiveAppearance.performAsCurrentDrawingAppearance {
                 if preset == .dosBlue {
                     let dosNavy = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.45, alpha: 1.0)
                     let dosBg = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
-
+                    
                     if isPressed || isMenuOpen {
                         let yellowHighlight = NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0)
                         layer?.backgroundColor = yellowHighlight.cgColor
@@ -1182,28 +1475,28 @@ private final class ValentineTableCellHandleView: NSView {
                         }
                     }
                 } else if preset == .wordStar {
-                                let wsBar = NSColor(calibratedWhite: 0.12, alpha: 1.0)
-                                let wsBlack = NSColor(calibratedWhite: 0.0, alpha: 1.0)
-                                let wsLightGray = NSColor(calibratedWhite: 0.667, alpha: 1.0)
-
-                                if isPressed || isMenuOpen || isHovered {
-                                    // Inversion vidéo VGA : fond clair, icône noire
-                                    let activeFill = (isPressed || isMenuOpen) ? accent : NSColor(calibratedWhite: 0.84, alpha: 1.0)
-                                    layer?.backgroundColor = activeFill.cgColor
-                                    layer?.borderColor = accent.cgColor
-                                    button.contentTintColor = wsBlack
-                                    if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
-                                        glass.tintColor = activeFill
-                                    }
-                                } else {
-                                    layer?.backgroundColor = wsBar.withAlphaComponent(0.94).cgColor
-                                    layer?.borderColor = wsLightGray.withAlphaComponent(0.60).cgColor
-                                    button.contentTintColor = wsLightGray
-                                    if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
-                                        glass.tintColor = wsBar
-                                    }
-                                }
-                            } else {
+                    let wsBar = NSColor(calibratedWhite: 0.12, alpha: 1.0)
+                    let wsBlack = NSColor(calibratedWhite: 0.0, alpha: 1.0)
+                    let wsLightGray = NSColor(calibratedWhite: 0.667, alpha: 1.0)
+                    
+                    if isPressed || isMenuOpen || isHovered {
+                        // Inversion vidéo VGA : fond clair, icône noire
+                        let activeFill = (isPressed || isMenuOpen) ? accent : NSColor(calibratedWhite: 0.84, alpha: 1.0)
+                        layer?.backgroundColor = activeFill.cgColor
+                        layer?.borderColor = accent.cgColor
+                        button.contentTintColor = wsBlack
+                        if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                            glass.tintColor = activeFill
+                        }
+                    } else {
+                        layer?.backgroundColor = wsBar.withAlphaComponent(0.94).cgColor
+                        layer?.borderColor = wsLightGray.withAlphaComponent(0.60).cgColor
+                        button.contentTintColor = wsLightGray
+                        if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                            glass.tintColor = wsBar
+                        }
+                    }
+                } else {
                     if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
                         glass.tintColor = nil
                     }
@@ -1223,344 +1516,345 @@ private final class ValentineTableCellHandleView: NSView {
                 }
             }
         }
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let trackingArea {
-            removeTrackingArea(trackingArea)
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let trackingArea {
+                removeTrackingArea(trackingArea)
+            }
+            let area = NSTrackingArea(
+                rect: bounds,
+                options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+                owner: self,
+                userInfo: nil
+            )
+            addTrackingArea(area)
+            trackingArea = area
         }
-        let area = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(area)
-        trackingArea = area
-    }
-
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        addCursorRect(bounds, cursor: .arrow)
-    }
-
-    override func cursorUpdate(with event: NSEvent) {
-        NSCursor.arrow.set()
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        isHovered = true
-        updateAppearance()
-        NSCursor.arrow.set()
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        isHovered = false
-        updateAppearance()
-    }
-
-    @objc private func handleButtonClicked(_ sender: NSButton) {
-        guard let context = cellContext else { return }
-        onWillOpenMenu?(context)
-
-        let menu = buildCellMenu(for: context)
-        isMenuOpen = true
-        isPressed = true
-        updateAppearance()
-
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height + 4), in: self)
-
-        isMenuOpen = false
-        isPressed = false
-        updateAppearance()
-    }
-
-    private func buildCellMenu(for context: ActiveTableCellContext) -> NSMenu {
-        let menu = NSMenu(title: "Tableau")
-        menu.autoenablesItems = false
-
-        menu.addItem(makeMenuItem(
-            title: "Aligner à gauche",
-            systemImage: "text.alignleft",
-            isChecked: context.alignment == .left,
-            action: #selector(handleAlignLeft)
-        ))
-        menu.addItem(makeMenuItem(
-            title: "Centrer",
-            systemImage: "text.aligncenter",
-            isChecked: context.alignment == .center,
-            action: #selector(handleAlignCenter)
-        ))
-        menu.addItem(makeMenuItem(
-            title: "Aligner à droite",
-            systemImage: "text.alignright",
-            isChecked: context.alignment == .right,
-            action: #selector(handleAlignRight)
-        ))
-
-        menu.addItem(.separator())
-
-        menu.addItem(makeMenuItem(
-            title: "Ajouter une ligne au-dessus",
-            systemImage: "arrow.up.to.line",
-            action: #selector(handleInsertRowAbove)
-        ))
-        menu.addItem(makeMenuItem(
-            title: "Ajouter une ligne en dessous",
-            systemImage: "arrow.down.to.line",
-            action: #selector(handleInsertRowBelow)
-        ))
-        menu.addItem(makeMenuItem(
-            title: "Supprimer la ligne",
-            systemImage: "trash",
-            isEnabled: !context.isHeader,
-            action: #selector(handleDeleteRow)
-        ))
-
-        menu.addItem(.separator())
-
-        menu.addItem(makeMenuItem(
-            title: "Ajouter une colonne à gauche",
-            systemImage: "arrow.left.to.line",
-            action: #selector(handleInsertColumnLeft)
-        ))
-        menu.addItem(makeMenuItem(
-            title: "Ajouter une colonne à droite",
-            systemImage: "arrow.right.to.line",
-            action: #selector(handleInsertColumnRight)
-        ))
-        menu.addItem(makeMenuItem(
-            title: "Supprimer la colonne",
-            systemImage: "trash",
-            isEnabled: context.columnCount > 2,
-            action: #selector(handleDeleteColumn)
-        ))
-
-        menu.addItem(.separator())
-
-        menu.addItem(makeMenuItem(
-            title: "Copier en Markdown",
-            systemImage: "doc.on.doc",
-            action: #selector(handleCopyMarkdown)
-        ))
-        menu.addItem(makeMenuItem(
-            title: "Exporter le tableau…",
-            systemImage: "square.and.arrow.up",
-            action: #selector(handleExportMarkdown)
-        ))
-
-        menu.addItem(.separator())
-
-        menu.addItem(makeMenuItem(
-            title: "Supprimer le tableau",
-            systemImage: "trash",
-            action: #selector(handleDeleteTable)
-        ))
-
-        return menu
-    }
-
-    private func makeMenuItem(
-        title: String,
-        systemImage: String,
-        isChecked: Bool = false,
-        isEnabled: Bool = true,
-        action: Selector
-    ) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = self
-        item.isEnabled = isEnabled
-        item.state = isChecked ? .on : .off
-        if let image = NSImage(systemSymbolName: systemImage, accessibilityDescription: title) {
-            item.image = image
+        
+        override func resetCursorRects() {
+            super.resetCursorRects()
+            addCursorRect(bounds, cursor: .arrow)
         }
-        return item
-    }
-
-    @objc private func handleAlignLeft() { onRequestMutation?(.setColumnAlignment(.left)) }
-    @objc private func handleAlignCenter() { onRequestMutation?(.setColumnAlignment(.center)) }
-    @objc private func handleAlignRight() { onRequestMutation?(.setColumnAlignment(.right)) }
-    @objc private func handleInsertRowAbove() { onRequestMutation?(.insertRowAbove) }
-    @objc private func handleInsertRowBelow() { onRequestMutation?(.insertRowBelow) }
-    @objc private func handleDeleteRow() { onRequestMutation?(.deleteRow) }
-    @objc private func handleInsertColumnLeft() { onRequestMutation?(.insertColumnLeft) }
-    @objc private func handleInsertColumnRight() { onRequestMutation?(.insertColumnRight) }
-    @objc private func handleDeleteColumn() { onRequestMutation?(.deleteColumn) }
-    @objc private func handleCopyMarkdown() {
-        guard let context = cellContext else { return }
-        onCopyMarkdown?(context)
-    }
-    @objc private func handleExportMarkdown() {
-        guard let context = cellContext else { return }
-        onExportMarkdown?(context)
-    }
-    @objc private func handleDeleteTable() {
-        onRequestMutation?(.deleteTable)
-    }
-}
-
-// MARK: - Bouton poignée Liquid Glass (images)
-
-private final class ValentineImageResizeHandleView: NSView {
-    var renderedImage: ValentineRenderedImage?
-    var onDragBegan: ((ValentineRenderedImage, NSPoint) -> Void)?
-    var onDragChanged: ((NSPoint) -> Void)?
-    var onDragEnded: (() -> Void)?
-    var onDoubleClickReset: ((ValentineRenderedImage) -> Void)?
-
-    private(set) var isPointerInside = false
-    private var trackingArea: NSTrackingArea?
-    private let iconView = NSImageView()
-    private let accentColor = NSColor.controlAccentColor
-
-    static var grabHoverCursor: NSCursor { .openHand }
-    static var grabbingDragCursor: NSCursor { .closedHand }
-
-    convenience init() {
-        self.init(frame: .zero)
-    }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setupView()
-    }
-
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        setupView()
-    }
-
-    private func setupView() {
-        wantsLayer = true
-        alphaValue = 0
-        isHidden = true
-        toolTip = "Glisser pour redimensionner (double-clic pour réinitialiser)"
-
-        let cornerRadius = ImageRenderer.handleSize / 2
-
-        if #available(macOS 26.0, *) {
-            let glassView = NSGlassEffectView(frame: bounds)
-            glassView.autoresizingMask = [.width, .height]
-            glassView.cornerRadius = cornerRadius
-            glassView.style = .regular
-            addSubview(glassView)
-        } else {
-            let visualEffect = NSVisualEffectView(frame: bounds)
-            visualEffect.autoresizingMask = [.width, .height]
-            visualEffect.material = .hudWindow
-            visualEffect.blendingMode = .withinWindow
-            visualEffect.state = .active
-            visualEffect.wantsLayer = true
-            visualEffect.layer?.cornerRadius = cornerRadius
-            visualEffect.layer?.masksToBounds = true
-            addSubview(visualEffect)
+        
+        override func cursorUpdate(with event: NSEvent) {
+            NSCursor.arrow.set()
         }
-
-        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .semibold)
-        iconView.image = NSImage(
-            systemSymbolName: "arrow.up.left.and.arrow.down.right",
-            accessibilityDescription: "Redimensionner l'image"
-        )?.withSymbolConfiguration(symbolConfig)
-        iconView.contentTintColor = .labelColor
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(iconView)
-
-        NSLayoutConstraint.activate([
-            iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
-            iconView.centerYAnchor.constraint(equalTo: centerYAnchor)
-        ])
-    }
-
-    func setHandleVisible(_ visible: Bool, animated: Bool) {
-        let targetAlpha: CGFloat = visible ? 1.0 : 0.0
-        guard abs(alphaValue - targetAlpha) > 0.01 || isHidden == visible else { return }
-
-        if visible {
-            isHidden = false
+        
+        override func mouseEntered(with event: NSEvent) {
+            isHovered = true
+            updateAppearance()
+            NSCursor.arrow.set()
         }
-
-        if animated {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.16
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                self.animator().alphaValue = targetAlpha
-            } completionHandler: { [weak self] in
-                if targetAlpha == 0 {
-                    self?.isHidden = true
+        
+        override func mouseExited(with event: NSEvent) {
+            isHovered = false
+            updateAppearance()
+        }
+        
+        @objc private func handleButtonClicked(_ sender: NSButton) {
+            guard let context = cellContext else { return }
+            onWillOpenMenu?(context)
+            
+            let menu = buildCellMenu(for: context)
+            isMenuOpen = true
+            isPressed = true
+            updateAppearance()
+            
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height + 4), in: self)
+            
+            isMenuOpen = false
+            isPressed = false
+            updateAppearance()
+        }
+        
+        private func buildCellMenu(for context: ActiveTableCellContext) -> NSMenu {
+            let menu = NSMenu(title: "Tableau")
+            menu.autoenablesItems = false
+            
+            menu.addItem(makeMenuItem(
+                title: "Aligner à gauche",
+                systemImage: "text.alignleft",
+                isChecked: context.alignment == .left,
+                action: #selector(handleAlignLeft)
+            ))
+            menu.addItem(makeMenuItem(
+                title: "Centrer",
+                systemImage: "text.aligncenter",
+                isChecked: context.alignment == .center,
+                action: #selector(handleAlignCenter)
+            ))
+            menu.addItem(makeMenuItem(
+                title: "Aligner à droite",
+                systemImage: "text.alignright",
+                isChecked: context.alignment == .right,
+                action: #selector(handleAlignRight)
+            ))
+            
+            menu.addItem(.separator())
+            
+            menu.addItem(makeMenuItem(
+                title: "Ajouter une ligne au-dessus",
+                systemImage: "arrow.up.to.line",
+                action: #selector(handleInsertRowAbove)
+            ))
+            menu.addItem(makeMenuItem(
+                title: "Ajouter une ligne en dessous",
+                systemImage: "arrow.down.to.line",
+                action: #selector(handleInsertRowBelow)
+            ))
+            menu.addItem(makeMenuItem(
+                title: "Supprimer la ligne",
+                systemImage: "trash",
+                isEnabled: !context.isHeader,
+                action: #selector(handleDeleteRow)
+            ))
+            
+            menu.addItem(.separator())
+            
+            menu.addItem(makeMenuItem(
+                title: "Ajouter une colonne à gauche",
+                systemImage: "arrow.left.to.line",
+                action: #selector(handleInsertColumnLeft)
+            ))
+            menu.addItem(makeMenuItem(
+                title: "Ajouter une colonne à droite",
+                systemImage: "arrow.right.to.line",
+                action: #selector(handleInsertColumnRight)
+            ))
+            menu.addItem(makeMenuItem(
+                title: "Supprimer la colonne",
+                systemImage: "trash",
+                isEnabled: context.columnCount > 2,
+                action: #selector(handleDeleteColumn)
+            ))
+            
+            menu.addItem(.separator())
+            
+            menu.addItem(makeMenuItem(
+                title: "Copier en Markdown",
+                systemImage: "doc.on.doc",
+                action: #selector(handleCopyMarkdown)
+            ))
+            menu.addItem(makeMenuItem(
+                title: "Exporter le tableau…",
+                systemImage: "square.and.arrow.up",
+                action: #selector(handleExportMarkdown)
+            ))
+            
+            menu.addItem(.separator())
+            
+            menu.addItem(makeMenuItem(
+                title: "Supprimer le tableau",
+                systemImage: "trash",
+                action: #selector(handleDeleteTable)
+            ))
+            
+            return menu
+        }
+        
+        private func makeMenuItem(
+            title: String,
+            systemImage: String,
+            isChecked: Bool = false,
+            isEnabled: Bool = true,
+            action: Selector
+        ) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.isEnabled = isEnabled
+            item.state = isChecked ? .on : .off
+            if let image = NSImage(systemSymbolName: systemImage, accessibilityDescription: title) {
+                item.image = image
+            }
+            return item
+        }
+        
+        @objc private func handleAlignLeft() { onRequestMutation?(.setColumnAlignment(.left)) }
+        @objc private func handleAlignCenter() { onRequestMutation?(.setColumnAlignment(.center)) }
+        @objc private func handleAlignRight() { onRequestMutation?(.setColumnAlignment(.right)) }
+        @objc private func handleInsertRowAbove() { onRequestMutation?(.insertRowAbove) }
+        @objc private func handleInsertRowBelow() { onRequestMutation?(.insertRowBelow) }
+        @objc private func handleDeleteRow() { onRequestMutation?(.deleteRow) }
+        @objc private func handleInsertColumnLeft() { onRequestMutation?(.insertColumnLeft) }
+        @objc private func handleInsertColumnRight() { onRequestMutation?(.insertColumnRight) }
+        @objc private func handleDeleteColumn() { onRequestMutation?(.deleteColumn) }
+        @objc private func handleCopyMarkdown() {
+            guard let context = cellContext else { return }
+            onCopyMarkdown?(context)
+        }
+        @objc private func handleExportMarkdown() {
+            guard let context = cellContext else { return }
+            onExportMarkdown?(context)
+        }
+        @objc private func handleDeleteTable() {
+            onRequestMutation?(.deleteTable)
+        }
+    }
+    
+    // MARK: - Bouton poignée Liquid Glass (images)
+    
+    private final class ValentineImageResizeHandleView: NSView {
+        var renderedImage: ValentineRenderedImage?
+        var onDragBegan: ((ValentineRenderedImage, NSPoint) -> Void)?
+        var onDragChanged: ((NSPoint) -> Void)?
+        var onDragEnded: (() -> Void)?
+        var onDoubleClickReset: ((ValentineRenderedImage) -> Void)?
+        
+        private(set) var isPointerInside = false
+        private var trackingArea: NSTrackingArea?
+        private let iconView = NSImageView()
+        private let accentColor = NSColor.controlAccentColor
+        
+        static var grabHoverCursor: NSCursor { .openHand }
+        static var grabbingDragCursor: NSCursor { .closedHand }
+        
+        convenience init() {
+            self.init(frame: .zero)
+        }
+        
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            setupView()
+        }
+        
+        required init?(coder: NSCoder) {
+            super.init(coder: coder)
+            setupView()
+        }
+        
+        private func setupView() {
+            wantsLayer = true
+            alphaValue = 0
+            isHidden = true
+            toolTip = "Glisser pour redimensionner (double-clic pour réinitialiser)"
+            
+            let cornerRadius = ImageRenderer.handleSize / 2
+            
+            if #available(macOS 26.0, *) {
+                let glassView = NSGlassEffectView(frame: bounds)
+                glassView.autoresizingMask = [.width, .height]
+                glassView.cornerRadius = cornerRadius
+                glassView.style = .regular
+                addSubview(glassView)
+            } else {
+                let visualEffect = NSVisualEffectView(frame: bounds)
+                visualEffect.autoresizingMask = [.width, .height]
+                visualEffect.material = .hudWindow
+                visualEffect.blendingMode = .withinWindow
+                visualEffect.state = .active
+                visualEffect.wantsLayer = true
+                visualEffect.layer?.cornerRadius = cornerRadius
+                visualEffect.layer?.masksToBounds = true
+                addSubview(visualEffect)
+            }
+            
+            let symbolConfig = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .semibold)
+            iconView.image = NSImage(
+                systemSymbolName: "arrow.up.left.and.arrow.down.right",
+                accessibilityDescription: "Redimensionner l'image"
+            )?.withSymbolConfiguration(symbolConfig)
+            iconView.contentTintColor = .labelColor
+            iconView.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(iconView)
+            
+            NSLayoutConstraint.activate([
+                iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
+                iconView.centerYAnchor.constraint(equalTo: centerYAnchor)
+            ])
+        }
+        
+        func setHandleVisible(_ visible: Bool, animated: Bool) {
+            let targetAlpha: CGFloat = visible ? 1.0 : 0.0
+            guard abs(alphaValue - targetAlpha) > 0.01 || isHidden == visible else { return }
+            
+            if visible {
+                isHidden = false
+            }
+            
+            if animated {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.16
+                    context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    self.animator().alphaValue = targetAlpha
+                } completionHandler: { [weak self] in
+                    if targetAlpha == 0 {
+                        self?.isHidden = true
+                    }
+                }
+            } else {
+                alphaValue = targetAlpha
+                isHidden = !visible
+            }
+        }
+        
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let trackingArea {
+                removeTrackingArea(trackingArea)
+            }
+            let area = NSTrackingArea(
+                rect: bounds,
+                options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+                owner: self,
+                userInfo: nil
+            )
+            addTrackingArea(area)
+            trackingArea = area
+        }
+        
+        override func resetCursorRects() {
+            super.resetCursorRects()
+            addCursorRect(bounds, cursor: Self.grabHoverCursor)
+        }
+        
+        override func cursorUpdate(with event: NSEvent) {
+            Self.grabHoverCursor.set()
+        }
+        
+        override func mouseEntered(with event: NSEvent) {
+            isPointerInside = true
+            iconView.contentTintColor = accentColor
+            Self.grabHoverCursor.set()
+            (superview as? ValentineTextView)?.updateImageResizeHandles()
+        }
+        
+        override func mouseExited(with event: NSEvent) {
+            isPointerInside = false
+            iconView.contentTintColor = .labelColor
+            NSCursor.iBeam.set()
+            (superview as? ValentineTextView)?.updateImageResizeHandles()
+        }
+        
+        override func mouseDown(with event: NSEvent) {
+            guard let renderedImage else { return }
+            if event.clickCount == 2 {
+                onDoubleClickReset?(renderedImage)
+                return
+            }
+            
+            iconView.contentTintColor = accentColor
+            Self.grabbingDragCursor.push()
+            defer { NSCursor.pop() }
+            
+            onDragBegan?(renderedImage, event.locationInWindow)
+            
+            guard let window else { return }
+            var keepTracking = true
+            while keepTracking {
+                guard let nextEvent = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) else { break }
+                switch nextEvent.type {
+                case .leftMouseDragged:
+                    Self.grabbingDragCursor.set()
+                    onDragChanged?(nextEvent.locationInWindow)
+                case .leftMouseUp:
+                    keepTracking = false
+                default:
+                    break
                 }
             }
-        } else {
-            alphaValue = targetAlpha
-            isHidden = !visible
+            
+            iconView.contentTintColor = isPointerInside ? accentColor : .labelColor
+            onDragEnded?()
         }
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let trackingArea {
-            removeTrackingArea(trackingArea)
-        }
-        let area = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(area)
-        trackingArea = area
-    }
-
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        addCursorRect(bounds, cursor: Self.grabHoverCursor)
-    }
-
-    override func cursorUpdate(with event: NSEvent) {
-        Self.grabHoverCursor.set()
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        isPointerInside = true
-        iconView.contentTintColor = accentColor
-        Self.grabHoverCursor.set()
-        (superview as? ValentineTextView)?.updateImageResizeHandles()
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        isPointerInside = false
-        iconView.contentTintColor = .labelColor
-        NSCursor.iBeam.set()
-        (superview as? ValentineTextView)?.updateImageResizeHandles()
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        guard let renderedImage else { return }
-        if event.clickCount == 2 {
-            onDoubleClickReset?(renderedImage)
-            return
-        }
-
-        iconView.contentTintColor = accentColor
-        Self.grabbingDragCursor.push()
-        defer { NSCursor.pop() }
-
-        onDragBegan?(renderedImage, event.locationInWindow)
-
-        guard let window else { return }
-        var keepTracking = true
-        while keepTracking {
-            guard let nextEvent = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) else { break }
-            switch nextEvent.type {
-            case .leftMouseDragged:
-                Self.grabbingDragCursor.set()
-                onDragChanged?(nextEvent.locationInWindow)
-            case .leftMouseUp:
-                keepTracking = false
-            default:
-                break
-            }
-        }
-
-        iconView.contentTintColor = isPointerInside ? accentColor : .labelColor
-        onDragEnded?()
     }
 }

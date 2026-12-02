@@ -603,8 +603,12 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             if abs(selectionOverlay.titlebarHeight - topInset) > 0.5 {
                 selectionOverlay.titlebarHeight = topInset
             }
-            if abs(selectionOverlay.titlebarGlassOpacity - targetOpacity) > 0.002 || (targetOpacity == 0 && selectionOverlay.titlebarGlassOpacity != 0) {
-                selectionOverlay.titlebarGlassOpacity = targetOpacity
+            if abs(selectionOverlay.titlebarGlassOpacity - targetOpacity) > 0.005 {
+                DispatchQueue.main.async { [weak selectionOverlay] in
+                    guard let selectionOverlay,
+                          abs(selectionOverlay.titlebarGlassOpacity - targetOpacity) > 0.005 else { return }
+                    selectionOverlay.titlebarGlassOpacity = targetOpacity
+                }
             }
         }
 
