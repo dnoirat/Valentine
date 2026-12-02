@@ -276,25 +276,27 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
     }
 
     var syntaxColor: NSColor {
-        switch self {
-        case .system:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 1.0, alpha: 0.36)
-                    : NSColor(calibratedWhite: 0.0, alpha: 0.36)
+            switch self {
+            case .system:
+                return NSColor(name: nil) { appearance in
+                    let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                    return isDark
+                        ? NSColor(calibratedWhite: 0.72, alpha: 1.0)
+                        : NSColor(calibratedWhite: 0.34, alpha: 1.0)
+                }
+            case .white, .warmPaper, .lightGray:
+                // Gris foncé sur thèmes clairs
+                return NSColor(calibratedWhite: 0.34, alpha: 1.0)
+            case .dosBlue:
+                return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.72)
+            case .wordStar:
+                return NSColor(calibratedWhite: 0.667, alpha: 0.55)
+            case .darkGray, .black:
+                // Gris clair sur thèmes sombres
+                return NSColor(calibratedWhite: 0.72, alpha: 1.0)
             }
-        case .dosBlue:
-            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.72)
-        case .wordStar:
-            return NSColor(calibratedWhite: 0.667, alpha: 0.55)
-        default:
-            return isDark
-                ? NSColor(calibratedWhite: 1.0, alpha: 0.36)
-                : NSColor(calibratedWhite: 0.0, alpha: 0.36)
         }
-    }
-
+    
     var codeFillColor: NSColor {
         switch self {
         case .system:
@@ -358,29 +360,41 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
     }
 
     var highlightFillColor: NSColor {
-        switch self {
-        case .dosBlue:
-            // Fond Stabilo jaune VGA (#FFFF55)
-            return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 0.90)
-        case .wordStar:
-            // Inversion vidéo VGA (bloc gris clair/blanc #DCDCDC)
-            return NSColor(calibratedWhite: 0.86, alpha: 0.92)
-        default:
-            return accentColor.withAlphaComponent(0.16)
+            switch self {
+            case .system:
+                return NSColor(name: nil) { appearance in
+                    let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                    return isDark
+                        ? NSColor(calibratedRed: 0.98, green: 0.85, blue: 0.18, alpha: 0.28)
+                        : NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
+                }
+            case .dosBlue:
+                // Fond Stabilo jaune VGA (#FFFF55)
+                return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 0.90)
+            case .wordStar:
+                // Inversion vidéo VGA (bloc gris clair/blanc #DCDCDC)
+                return NSColor(calibratedWhite: 0.86, alpha: 0.92)
+            case .darkGray, .black:
+                // Surlignage jaune adapté aux fonds sombres
+                return NSColor(calibratedRed: 0.98, green: 0.85, blue: 0.18, alpha: 0.28)
+            default:
+                // Jaune Stabilo vif sur thèmes clairs (Blanc, Crème, Gris pâle)
+                return NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
+            }
         }
-    }
 
-    var highlightTextColor: NSColor {
-        switch self {
-        case .dosBlue:
-            return NSColor(calibratedWhite: 0.12, alpha: 1.0)
-        case .wordStar:
-            // Texte noir sur bloc inversé
-            return NSColor(calibratedWhite: 0.0, alpha: 1.0)
-        default:
-            return accentColor
+        var highlightTextColor: NSColor {
+            switch self {
+            case .dosBlue:
+                return NSColor(calibratedWhite: 0.12, alpha: 1.0)
+            case .wordStar:
+                // Texte noir sur bloc inversé
+                return NSColor(calibratedWhite: 0.0, alpha: 1.0)
+            default:
+                // Préserve le contraste natif du texte (encre sombre sur Stabilo clair, texte clair sur fond sombre)
+                return textColor
+            }
         }
-    }
 
     var borderColor: NSColor {
         switch self {
@@ -395,13 +409,13 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
     }
 
     var ruleColor: NSColor {
-        switch self {
-        case .dosBlue, .wordStar:
-            return accentColor.withAlphaComponent(0.85)
-        default:
-            return accentColor.withAlphaComponent(0.75)
+            switch self {
+            case .dosBlue, .wordStar:
+                return accentColor.withAlphaComponent(0.85)
+            default:
+                return syntaxColor
+            }
         }
-    }
 
     var swatchColor: Color {
         switch self {

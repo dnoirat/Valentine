@@ -22,7 +22,7 @@ enum BlockquoteRenderer {
         let nsString = textStorage.string as NSString
         let origin = textView.textContainerOrigin
         let insetX = origin.x
-        let barColor = ValentineTypographySettings.shared.snapshot.accentColor.withAlphaComponent(0.85)
+        let barColor = ValentineTypographySettings.shared.snapshot.syntaxColor.withAlphaComponent(0.85)
 
         var quoteRanges: [NSRange] = []
         textStorage.enumerateAttribute(.valentineBlockquote, in: fullCharRange, options: []) { value, attrRange, _ in

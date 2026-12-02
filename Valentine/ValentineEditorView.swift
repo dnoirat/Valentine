@@ -183,7 +183,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         let defaultTextView = scrollView.documentView as? NSTextView
         let existingContainer = defaultTextView?.textContainer
-
+        
         let textView = ValentineTextView(
             frame: defaultTextView?.frame ?? NSRect(x: 0, y: 0, width: 600, height: 450),
             textContainer: existingContainer
@@ -220,6 +220,14 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             layoutManager.allowsNonContiguousLayout = false
             layoutManager.limitsLayoutForSuspiciousContents = true
         }
+        
+        let linkColor = currentTypography.isRetroTerminal ? accentColor : currentTypography.syntaxColor
+              textView.linkTextAttributes = [
+                  .foregroundColor: linkColor,
+                  .underlineStyle: NSUnderlineStyle.single.rawValue,
+                  .cursor: NSCursor.pointingHand
+              ]
+        
         textView.isRichText = false
         textView.usesFontPanel = false
         textView.allowsUndo = true
@@ -303,11 +311,18 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
         let textChanged = textView.string != text
-
+        
         if previewJustClosed {
             context.coordinator.applyScrollProgress(scrollProgress, to: textView)
             textView.window?.makeFirstResponder(textView)
         }
+        
+        let linkColor = typography.snapshot.isRetroTerminal ? typography.snapshot.accentColor : typography.snapshot.syntaxColor
+              textView.linkTextAttributes = [
+                  .foregroundColor: linkColor,
+                  .underlineStyle: NSUnderlineStyle.single.rawValue,
+                  .cursor: NSCursor.pointingHand
+              ]
 
         guard typographyChanged || textChanged else { return }
 

@@ -290,7 +290,7 @@ final class MarkdownHighlighter {
 
             textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
             textStorage.addAttribute(.font, value: headingFont, range: match.range)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: hashesRange)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: hashesRange)
             textStorage.addAttribute(.foregroundColor, value: self.textColor, range: titleTextRange)
         }
 
@@ -314,7 +314,7 @@ final class MarkdownHighlighter {
                 textStorage.addAttributes([
                     .valentineHorizontalRule: false,
                     .paragraphStyle: self.flatParagraphStyle,
-                    .foregroundColor: self.accentColor
+                    .foregroundColor: self.syntaxColor
                 ], range: match.range)
             } else {
                 textStorage.addAttributes([
@@ -328,7 +328,7 @@ final class MarkdownHighlighter {
         // 5. Listes à puces (- / * / +) — sans alinéa
         applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 2))
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 2))
         }
 
         // 5 bis. Listes de tâches (- [ ] / - [x])
@@ -352,7 +352,7 @@ final class MarkdownHighlighter {
         // 6. Listes numérotées (1. ) — sans alinéa
         applyRegex(Self.numberedListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 1))
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 1))
         }
 
         // 7. Citations (> texte)
@@ -366,41 +366,42 @@ final class MarkdownHighlighter {
                 .font: self.baseFont
             ], range: match.range)
 
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: markerRange)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: markerRange)
             textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: contentRange)
         }
 
         // 8. Définitions de notes de bas de page ([^1]: note) — sans alinéa
         applyRegex(Self.footnoteDefRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 1))
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 1))
             textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: match.range(at: 2))
         }
 
         // 9. Références inline de notes de bas de page ([^1])
         applyRegex(Self.footnoteRefRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 1))
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 1))
             textStorage.addAttribute(.font, value: self.footnoteRefFont, range: match.range(at: 1))
         }
 
-        // 10. Liens ([texte](url))
-        applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            let fullLinkRange = match.range(at: 0)
-            let openBracket = match.range(at: 1)
-            let labelRange = match.range(at: 2)
-            let urlString = nsText.substring(with: match.range(at: 4))
+            // 10. Liens ([texte](url))
+                    let linkColor = self.typography.isRetroTerminal ? self.accentColor : self.syntaxColor
+                    applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                        let fullLinkRange = match.range(at: 0)
+                        let openBracket = match.range(at: 1)
+                        let labelRange = match.range(at: 2)
+                        let urlString = nsText.substring(with: match.range(at: 4))
 
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: labelRange)
-            textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
-            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openBracket)
-            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 3))
-            textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: match.range(at: 4))
-            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 5))
+                        textStorage.addAttribute(.foregroundColor, value: linkColor, range: labelRange)
+                        textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
+                        textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openBracket)
+                        textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 3))
+                        textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: match.range(at: 4))
+                        textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 5))
 
-            if let url = URL(string: urlString) {
-                textStorage.addAttribute(.link, value: url, range: fullLinkRange)
-            }
-        }
+                        if let url = URL(string: urlString) {
+                            textStorage.addAttribute(.link, value: url, range: fullLinkRange)
+                        }
+                    }
 
         // 11. Surlignage (==texte==)
         applyRegex(Self.highlightRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
@@ -410,8 +411,8 @@ final class MarkdownHighlighter {
 
             textStorage.addAttribute(.backgroundColor, value: self.highlightFillColor, range: contentRange)
             textStorage.addAttribute(.foregroundColor, value: self.highlightTextColor, range: contentRange)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
         }
 
         // 12. Biffé (~~texte~~)
@@ -422,8 +423,8 @@ final class MarkdownHighlighter {
 
             textStorage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: contentRange)
             textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: contentRange)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
         }
 
         // 12 bis. Gras italique (***texte*** ou ___texte___)
@@ -433,8 +434,8 @@ final class MarkdownHighlighter {
             let closeMarker = match.range(at: 3)
 
             textStorage.addAttribute(.font, value: self.boldItalicFont, range: contentRange)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
         }
 
         // 13. Gras (**texte**)
@@ -450,8 +451,8 @@ final class MarkdownHighlighter {
             let existingFont = textStorage.attribute(.font, at: contentRange.location, effectiveRange: nil) as? NSFont
             let isAlreadyItalic = existingFont?.fontDescriptor.symbolicTraits.contains(.italic) ?? false
             textStorage.addAttribute(.font, value: isAlreadyItalic ? self.boldItalicFont : self.boldFont, range: contentRange)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
         }
 
         // 14. Italique (*texte* ou _texte_)
@@ -463,15 +464,16 @@ final class MarkdownHighlighter {
             let existingFont = textStorage.attribute(.font, at: contentRange.location, effectiveRange: nil) as? NSFont
             let isAlreadyBold = existingFont?.fontDescriptor.symbolicTraits.contains(.bold) ?? false
             textStorage.addAttribute(.font, value: isAlreadyBold ? self.boldItalicFont : self.italicFont, range: contentRange)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: openMarker)
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: closeMarker)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
         }
 
-        // 15. Code inline (`code`)
-        applyRegex(Self.inlineCodeRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            textStorage.addAttribute(.foregroundColor, value: self.accentColor, range: match.range(at: 0))
-            textStorage.addAttribute(.backgroundColor, value: self.codeFillColor, range: match.range(at: 0))
-        }
+            // 15. Code inline (`code`)
+                    let inlineCodeTextColor = self.typography.isRetroTerminal ? self.accentColor : self.syntaxColor
+                    applyRegex(Self.inlineCodeRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                        textStorage.addAttribute(.foregroundColor, value: inlineCodeTextColor, range: match.range(at: 0))
+                        textStorage.addAttribute(.backgroundColor, value: self.codeFillColor, range: match.range(at: 0))
+                    }
 
         // 16. Commentaires (%%texte%%)
         applyRegex(Self.commentRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
