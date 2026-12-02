@@ -221,7 +221,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             layoutManager.limitsLayoutForSuspiciousContents = true
         }
         
-        let linkColor = currentTypography.isRetroTerminal ? accentColor : currentTypography.syntaxColor
+        let linkColor = currentTypography.usesThemedAccents ? accentColor : currentTypography.syntaxColor
               textView.linkTextAttributes = [
                   .foregroundColor: linkColor,
                   .underlineStyle: NSUnderlineStyle.single.rawValue,
@@ -317,7 +317,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textView.window?.makeFirstResponder(textView)
         }
         
-        let linkColor = typography.snapshot.isRetroTerminal ? typography.snapshot.accentColor : typography.snapshot.syntaxColor
+        let linkColor = typography.snapshot.usesThemedAccents ? typography.snapshot.accentColor : typography.snapshot.syntaxColor
               textView.linkTextAttributes = [
                   .foregroundColor: linkColor,
                   .underlineStyle: NSUnderlineStyle.single.rawValue,

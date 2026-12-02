@@ -64,15 +64,20 @@ enum TaskListRenderer {
         guard !items.isEmpty else { return }
 
         let snapshot = ValentineTypographySettings.shared.snapshot
-                let checkedFillColor = snapshot.isRetroTerminal ? snapshot.accentColor : snapshot.syntaxColor
+                let checkedFillColor = snapshot.usesThemedAccents ? snapshot.accentColor : snapshot.syntaxColor
                 let checkmarkStrokeColor: NSColor = {
-                    if snapshot.backgroundPreset == .dosBlue {
+                    switch snapshot.backgroundPreset {
+                    case .dosBlue:
                         return NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
-                    }
-                    if snapshot.backgroundPreset == .wordStar {
+                    case .wordStar:
                         return .black
+                    case .greenPhosphor:
+                        return NSColor(calibratedRed: 0.020, green: 0.047, blue: 0.024, alpha: 1.0)
+                    case .amberTerminal:
+                        return NSColor(calibratedRed: 0.059, green: 0.035, blue: 0.008, alpha: 1.0)
+                    default:
+                        return snapshot.backgroundPreset.isDark ? NSColor(calibratedWhite: 0.12, alpha: 1.0) : .white
                     }
-                    return snapshot.backgroundPreset.isDark ? NSColor(calibratedWhite: 0.12, alpha: 1.0) : .white
                 }()
 
                 let boxSize: CGFloat = max(13, round(snapshot.fontSize * 0.86))

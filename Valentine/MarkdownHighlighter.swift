@@ -384,7 +384,7 @@ final class MarkdownHighlighter {
         }
 
             // 10. Liens ([texte](url))
-                    let linkColor = self.typography.isRetroTerminal ? self.accentColor : self.syntaxColor
+                    let linkColor = self.typography.usesThemedAccents ? self.accentColor : self.syntaxColor
                     applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
                         let fullLinkRange = match.range(at: 0)
                         let openBracket = match.range(at: 1)
@@ -469,7 +469,7 @@ final class MarkdownHighlighter {
         }
 
             // 15. Code inline (`code`)
-                    let inlineCodeTextColor = self.typography.isRetroTerminal ? self.accentColor : self.syntaxColor
+                    let inlineCodeTextColor = self.typography.usesThemedAccents ? self.accentColor : self.syntaxColor
                     applyRegex(Self.inlineCodeRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
                         textStorage.addAttribute(.foregroundColor, value: inlineCodeTextColor, range: match.range(at: 0))
                         textStorage.addAttribute(.backgroundColor, value: self.codeFillColor, range: match.range(at: 0))

@@ -75,8 +75,12 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
     case white = "white"
     case warmPaper = "warmPaper"
     case lightGray = "lightGray"
+    case valentine = "valentine"
+    case macintosh1984 = "macintosh1984"
     case dosBlue = "dosBlue"
     case wordStar = "wordStar"
+    case greenPhosphor = "greenPhosphor"
+    case amberTerminal = "amberTerminal"
     case darkGray = "darkGray"
     case black = "black"
 
@@ -84,19 +88,37 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .system:    return "Système"
-        case .white:     return "Blanc"
-        case .warmPaper: return "Crème"
-        case .lightGray: return "Gris pâle"
-        case .dosBlue:   return "Word pour DOS"
-        case .wordStar:  return "WordStar 4.0"
-        case .darkGray:  return "Gris foncé"
-        case .black:     return "Noir"
+        case .system:        return "Système"
+        case .white:         return "Blanc"
+        case .warmPaper:     return "Crème"
+        case .lightGray:     return "Gris pâle"
+        case .valentine:     return "Valentine"
+        case .macintosh1984: return "Macintosh 1984"
+        case .dosBlue:       return "Word pour DOS"
+        case .wordStar:      return "WordStar 4.0"
+        case .greenPhosphor: return "Terminal vert"
+        case .amberTerminal: return "Terminal ambre"
+        case .darkGray:      return "Gris foncé"
+        case .black:         return "Noir"
         }
     }
 
     var isRetroTerminal: Bool {
-        self == .dosBlue || self == .wordStar
+        switch self {
+        case .dosBlue, .wordStar, .greenPhosphor, .amberTerminal:
+            return true
+        default:
+            return false
+        }
+    }
+
+    var usesThemedAccents: Bool {
+        switch self {
+        case .valentine, .macintosh1984, .dosBlue, .wordStar, .greenPhosphor, .amberTerminal:
+            return true
+        default:
+            return false
+        }
     }
 
     var isDark: Bool {
@@ -104,9 +126,9 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .system:
             let match = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
             return match == .darkAqua
-        case .white, .warmPaper, .lightGray:
+        case .white, .warmPaper, .lightGray, .valentine, .macintosh1984:
             return false
-        case .dosBlue, .wordStar, .darkGray, .black:
+        case .dosBlue, .wordStar, .greenPhosphor, .amberTerminal, .darkGray, .black:
             return true
         }
     }
@@ -115,9 +137,9 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         switch self {
         case .system:
             return nil
-        case .white, .warmPaper, .lightGray:
+        case .white, .warmPaper, .lightGray, .valentine, .macintosh1984:
             return .light
-        case .dosBlue, .wordStar, .darkGray, .black:
+        case .dosBlue, .wordStar, .greenPhosphor, .amberTerminal, .darkGray, .black:
             return .dark
         }
     }
@@ -126,9 +148,9 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         switch self {
         case .system:
             return nil
-        case .white, .warmPaper, .lightGray:
+        case .white, .warmPaper, .lightGray, .valentine, .macintosh1984:
             return NSAppearance(named: .aqua)
-        case .dosBlue, .wordStar, .darkGray, .black:
+        case .dosBlue, .wordStar, .greenPhosphor, .amberTerminal, .darkGray, .black:
             return NSAppearance(named: .darkAqua)
         }
     }
@@ -145,16 +167,27 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .white:
             return NSColor(calibratedWhite: 1.0, alpha: 1.0)
         case .warmPaper:
-            // #F3F1ED
             return NSColor(calibratedRed: 0.953, green: 0.945, blue: 0.929, alpha: 1.0)
         case .lightGray:
             return NSColor(calibratedRed: 0.902, green: 0.902, blue: 0.894, alpha: 1.0)
+        case .valentine:
+            // Papier vergé ivoire (#F7F3E8)
+            return NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 1.0)
+        case .macintosh1984:
+            // Écran 1-bit papier pur (#FFFFFF)
+            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
         case .dosBlue:
             // VGA Blue (#0000AA)
             return NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
         case .wordStar:
             // Noir VGA pur (#000000)
             return NSColor(calibratedWhite: 0.0, alpha: 1.0)
+        case .greenPhosphor:
+            // Noir cathodique P31 (#050C06)
+            return NSColor(calibratedRed: 0.020, green: 0.047, blue: 0.024, alpha: 1.0)
+        case .amberTerminal:
+            // Brun-noir cathodique P3 (#0F0902)
+            return NSColor(calibratedRed: 0.059, green: 0.035, blue: 0.008, alpha: 1.0)
         case .darkGray:
             return NSColor(calibratedRed: 0.141, green: 0.141, blue: 0.149, alpha: 1.0)
         case .black:
@@ -177,12 +210,22 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             return NSColor(calibratedRed: 0.122, green: 0.118, blue: 0.114, alpha: 1.0)
         case .lightGray:
             return NSColor(calibratedRed: 0.110, green: 0.110, blue: 0.118, alpha: 1.0)
+        case .valentine:
+            // Encre carbone dense (#1B1A18)
+            return NSColor(calibratedRed: 0.106, green: 0.102, blue: 0.094, alpha: 1.0)
+        case .macintosh1984:
+            // Encre 1-bit noire (#000000)
+            return NSColor(calibratedWhite: 0.0, alpha: 1.0)
         case .dosBlue:
-            // VGA Bright White (#FFFFFF)
             return NSColor(calibratedWhite: 1.0, alpha: 1.0)
         case .wordStar:
-            // Gris clair VGA (#AAAAAA)
             return NSColor(calibratedWhite: 0.667, alpha: 1.0)
+        case .greenPhosphor:
+            // Vert phosphore P31 (#33FF66)
+            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 1.0)
+        case .amberTerminal:
+            // Ambre P3 (#FFB000)
+            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 1.0)
         case .darkGray:
             return NSColor(calibratedRed: 0.898, green: 0.898, blue: 0.886, alpha: 1.0)
         case .black:
@@ -205,12 +248,18 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             return NSColor(calibratedRed: 0.420, green: 0.408, blue: 0.392, alpha: 1.0)
         case .lightGray:
             return NSColor(calibratedRed: 0.353, green: 0.353, blue: 0.369, alpha: 1.0)
+        case .valentine:
+            return NSColor(calibratedRed: 0.412, green: 0.396, blue: 0.373, alpha: 1.0)
+        case .macintosh1984:
+            return NSColor(calibratedWhite: 0.35, alpha: 1.0)
         case .dosBlue:
-            // VGA Light Gray (#AAAAAA)
             return NSColor(calibratedWhite: 0.667, alpha: 1.0)
         case .wordStar:
-            // Gris moyen VGA (#787878)
             return NSColor(calibratedWhite: 0.47, alpha: 1.0)
+        case .greenPhosphor:
+            return NSColor(calibratedRed: 0.145, green: 0.720, blue: 0.290, alpha: 1.0)
+        case .amberTerminal:
+            return NSColor(calibratedRed: 0.740, green: 0.500, blue: 0.0, alpha: 1.0)
         case .darkGray:
             return NSColor(calibratedRed: 0.620, green: 0.620, blue: 0.604, alpha: 1.0)
         case .black:
@@ -220,10 +269,18 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
 
     var tableHeaderFillColor: NSColor {
         switch self {
+        case .valentine:
+            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.08)
+        case .macintosh1984:
+            return NSColor(calibratedWhite: 0.0, alpha: 0.08)
         case .dosBlue:
             return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.16)
         case .wordStar:
             return NSColor(calibratedWhite: 1.0, alpha: 0.12)
+        case .greenPhosphor:
+            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 0.14)
+        case .amberTerminal:
+            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 0.14)
         default:
             return NSColor.labelColor.withAlphaComponent(0.055)
         }
@@ -231,10 +288,18 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
 
     var tableAlternatingRowColor: NSColor {
         switch self {
+        case .valentine:
+            return NSColor(calibratedRed: 0.106, green: 0.102, blue: 0.094, alpha: 0.025)
+        case .macintosh1984:
+            return NSColor(calibratedWhite: 0.0, alpha: 0.03)
         case .dosBlue:
             return NSColor(calibratedWhite: 0.0, alpha: 0.18)
         case .wordStar:
             return NSColor(calibratedWhite: 1.0, alpha: 0.04)
+        case .greenPhosphor:
+            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 0.05)
+        case .amberTerminal:
+            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 0.05)
         default:
             return NSColor.labelColor.withAlphaComponent(0.025)
         }
@@ -242,10 +307,18 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
 
     var tableInnerGridColor: NSColor {
         switch self {
+        case .valentine:
+            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.22)
+        case .macintosh1984:
+            return NSColor(calibratedWhite: 0.0, alpha: 0.28)
         case .dosBlue:
             return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.32)
         case .wordStar:
             return NSColor(calibratedWhite: 0.667, alpha: 0.34)
+        case .greenPhosphor:
+            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 0.32)
+        case .amberTerminal:
+            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 0.32)
         default:
             return NSColor.labelColor.withAlphaComponent(0.11)
         }
@@ -253,12 +326,18 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
 
     var floatingBarBackgroundColor: Color {
         switch self {
+        case .valentine:
+            return Color(red: 0.969, green: 0.953, blue: 0.910)
+        case .macintosh1984:
+            return .white
         case .dosBlue:
-            // Bleu DOS soutenu façon boîte de dialogue Word 5.5
             return Color(red: 0.0, green: 0.0, blue: 0.45)
         case .wordStar:
-            // Barre d'état VGA gris foncé (#1F1F1F)
             return Color(white: 0.12)
+        case .greenPhosphor:
+            return Color(red: 0.035, green: 0.085, blue: 0.045)
+        case .amberTerminal:
+            return Color(red: 0.105, green: 0.065, blue: 0.015)
         default:
             return Color(nsColor: .windowBackgroundColor)
         }
@@ -266,37 +345,53 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
 
     var floatingBarBorderColor: Color {
         switch self {
+        case .valentine:
+            return Color(red: 0.85, green: 0.18, blue: 0.16).opacity(0.35)
+        case .macintosh1984:
+            return Color.black.opacity(0.45)
         case .dosBlue:
             return Color(red: 0.333, green: 1.0, blue: 1.0).opacity(0.65)
         case .wordStar:
             return Color(white: 0.667).opacity(0.60)
+        case .greenPhosphor:
+            return Color(red: 0.200, green: 1.0, blue: 0.400).opacity(0.45)
+        case .amberTerminal:
+            return Color(red: 1.0, green: 0.690, blue: 0.0).opacity(0.45)
         default:
             return Color.primary.opacity(0.14)
         }
     }
 
     var syntaxColor: NSColor {
-            switch self {
-            case .system:
-                return NSColor(name: nil) { appearance in
-                    let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                    return isDark
-                        ? NSColor(calibratedWhite: 0.72, alpha: 1.0)
-                        : NSColor(calibratedWhite: 0.34, alpha: 1.0)
-                }
-            case .white, .warmPaper, .lightGray:
-                // Gris foncé sur thèmes clairs
-                return NSColor(calibratedWhite: 0.34, alpha: 1.0)
-            case .dosBlue:
-                return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.72)
-            case .wordStar:
-                return NSColor(calibratedWhite: 0.667, alpha: 0.55)
-            case .darkGray, .black:
-                // Gris clair sur thèmes sombres
-                return NSColor(calibratedWhite: 0.72, alpha: 1.0)
+        switch self {
+        case .system:
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 0.72, alpha: 1.0)
+                    : NSColor(calibratedWhite: 0.34, alpha: 1.0)
             }
+        case .white, .warmPaper, .lightGray:
+            return NSColor(calibratedWhite: 0.34, alpha: 1.0)
+        case .valentine:
+            // Gris ardoise ruban noir (#5C5852)
+            return NSColor(calibratedRed: 0.361, green: 0.345, blue: 0.322, alpha: 1.0)
+        case .macintosh1984:
+            // Gris tramé 1-bit (#6E6E6E)
+            return NSColor(calibratedWhite: 0.43, alpha: 1.0)
+        case .dosBlue:
+            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.72)
+        case .wordStar:
+            return NSColor(calibratedWhite: 0.667, alpha: 0.55)
+        case .greenPhosphor:
+            return NSColor(calibratedRed: 0.118, green: 0.620, blue: 0.259, alpha: 1.0)
+        case .amberTerminal:
+            return NSColor(calibratedRed: 0.659, green: 0.431, blue: 0.0, alpha: 1.0)
+        case .darkGray, .black:
+            return NSColor(calibratedWhite: 0.72, alpha: 1.0)
         }
-    
+    }
+
     var codeFillColor: NSColor {
         switch self {
         case .system:
@@ -306,10 +401,18 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
                     ? NSColor(calibratedWhite: 1.0, alpha: 0.08)
                     : NSColor(calibratedWhite: 0.0, alpha: 0.055)
             }
+        case .valentine:
+            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.065)
+        case .macintosh1984:
+            return NSColor(calibratedWhite: 0.0, alpha: 0.06)
         case .dosBlue:
             return NSColor(calibratedWhite: 0.0, alpha: 0.24)
         case .wordStar:
             return NSColor(calibratedWhite: 1.0, alpha: 0.08)
+        case .greenPhosphor:
+            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 0.09)
+        case .amberTerminal:
+            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 0.09)
         default:
             return isDark
                 ? NSColor(calibratedWhite: 1.0, alpha: 0.08)
@@ -319,24 +422,35 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
 
     var accentColor: NSColor {
         switch self {
+        case .valentine:
+            // Rouge ruban Olivetti Valentine (#D92E29)
+            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
+        case .macintosh1984:
+            // Noir 1-bit Macintosh (#000000)
+            return NSColor(calibratedWhite: 0.0, alpha: 1.0)
         case .dosBlue:
-            // VGA Bright Cyan (#55FFFF)
             return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 1.0)
         case .wordStar:
-            // Blanc haute intensité VGA (#FFFFFF)
             return NSColor(calibratedWhite: 1.0, alpha: 1.0)
+        case .greenPhosphor:
+            // Vert phosphore haute intensité (#80FF9E)
+            return NSColor(calibratedRed: 0.502, green: 1.0, blue: 0.620, alpha: 1.0)
+        case .amberTerminal:
+            // Ambre haute intensité (#FFD24D)
+            return NSColor(calibratedRed: 1.0, green: 0.824, blue: 0.302, alpha: 1.0)
         default:
-            // Couleur d'accentuation système macOS
             return .controlAccentColor
         }
     }
 
     var accentHexString: String {
         switch self {
-        case .dosBlue:
-            return "#55FFFF"
-        case .wordStar:
-            return "#FFFFFF"
+        case .valentine:     return "#D92E29"
+        case .macintosh1984: return "#000000"
+        case .dosBlue:       return "#55FFFF"
+        case .wordStar:      return "#FFFFFF"
+        case .greenPhosphor: return "#80FF9E"
+        case .amberTerminal: return "#FFD24D"
         default:
             let resolved = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? NSColor.controlAccentColor
             let r = Int(round(resolved.redComponent * 255))
@@ -349,87 +463,110 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
     var insertionPointColor: NSColor {
         switch self {
         case .dosBlue:
-            // VGA Bright Yellow (#FFFF55)
             return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0)
-        case .wordStar:
-            // Curseur blanc haute intensité VGA (#FFFFFF)
-            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
         default:
             return accentColor
         }
     }
 
     var highlightFillColor: NSColor {
-            switch self {
-            case .system:
-                return NSColor(name: nil) { appearance in
-                    let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                    return isDark
-                        ? NSColor(calibratedRed: 0.98, green: 0.85, blue: 0.18, alpha: 0.28)
-                        : NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
-                }
-            case .dosBlue:
-                // Fond Stabilo jaune VGA (#FFFF55)
-                return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 0.90)
-            case .wordStar:
-                // Inversion vidéo VGA (bloc gris clair/blanc #DCDCDC)
-                return NSColor(calibratedWhite: 0.86, alpha: 0.92)
-            case .darkGray, .black:
-                // Surlignage jaune adapté aux fonds sombres
-                return NSColor(calibratedRed: 0.98, green: 0.85, blue: 0.18, alpha: 0.28)
-            default:
-                // Jaune Stabilo vif sur thèmes clairs (Blanc, Crème, Gris pâle)
-                return NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
+        switch self {
+        case .system:
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.98, green: 0.85, blue: 0.18, alpha: 0.28)
+                    : NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
             }
+        case .valentine:
+            // Frappe au ruban rouge Olivetti
+            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.14)
+        case .macintosh1984:
+            // Inversion vidéo 1-bit System 1
+            return NSColor(calibratedWhite: 0.0, alpha: 0.92)
+        case .dosBlue:
+            return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 0.90)
+        case .wordStar:
+            return NSColor(calibratedWhite: 0.86, alpha: 0.92)
+        case .greenPhosphor:
+            // Inversion vidéo phosphore vert
+            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 0.88)
+        case .amberTerminal:
+            // Inversion vidéo ambre
+            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 0.88)
+        case .darkGray, .black:
+            return NSColor(calibratedRed: 0.98, green: 0.85, blue: 0.18, alpha: 0.28)
+        default:
+            return NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
         }
+    }
 
-        var highlightTextColor: NSColor {
-            switch self {
-            case .dosBlue:
-                return NSColor(calibratedWhite: 0.12, alpha: 1.0)
-            case .wordStar:
-                // Texte noir sur bloc inversé
-                return NSColor(calibratedWhite: 0.0, alpha: 1.0)
-            default:
-                // Préserve le contraste natif du texte (encre sombre sur Stabilo clair, texte clair sur fond sombre)
-                return textColor
-            }
+    var highlightTextColor: NSColor {
+        switch self {
+        case .valentine:
+            return accentColor
+        case .macintosh1984:
+            // Texte blanc sur sélection inversée noire
+            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
+        case .dosBlue:
+            return NSColor(calibratedWhite: 0.12, alpha: 1.0)
+        case .wordStar:
+            return NSColor(calibratedWhite: 0.0, alpha: 1.0)
+        case .greenPhosphor:
+            return NSColor(calibratedRed: 0.020, green: 0.047, blue: 0.024, alpha: 1.0)
+        case .amberTerminal:
+            return NSColor(calibratedRed: 0.059, green: 0.035, blue: 0.008, alpha: 1.0)
+        default:
+            return textColor
         }
+    }
 
     var borderColor: NSColor {
         switch self {
+        case .valentine:
+            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.28)
+        case .macintosh1984:
+            return NSColor(calibratedWhite: 0.0, alpha: 0.32)
         case .dosBlue:
-            // VGA Light Gray (#AAAAAA) semi-transparent
             return NSColor(calibratedWhite: 0.667, alpha: 0.45)
         case .wordStar:
             return NSColor(calibratedWhite: 0.667, alpha: 0.40)
+        case .greenPhosphor:
+            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 0.38)
+        case .amberTerminal:
+            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 0.38)
         default:
             return NSColor.labelColor.withAlphaComponent(0.16)
         }
     }
 
     var ruleColor: NSColor {
-            switch self {
-            case .dosBlue, .wordStar:
-                return accentColor.withAlphaComponent(0.85)
-            default:
-                return syntaxColor
-            }
+        switch self {
+        case .valentine, .macintosh1984, .dosBlue, .wordStar, .greenPhosphor, .amberTerminal:
+            return accentColor.withAlphaComponent(0.85)
+        default:
+            return syntaxColor
         }
+    }
 
     var swatchColor: Color {
         switch self {
-        case .system:    return .white
-        case .white:     return .white
-        case .warmPaper: return Color(red: 0.953, green: 0.945, blue: 0.929)
-        case .lightGray: return Color(red: 0.902, green: 0.902, blue: 0.894)
-        case .dosBlue:   return Color(red: 0.0, green: 0.0, blue: 0.667)
-        case .wordStar:  return .black
-        case .darkGray:  return Color(red: 0.141, green: 0.141, blue: 0.149)
-        case .black:     return Color(red: 0.067, green: 0.067, blue: 0.075)
+        case .system:        return .white
+        case .white:         return .white
+        case .warmPaper:     return Color(red: 0.953, green: 0.945, blue: 0.929)
+        case .lightGray:     return Color(red: 0.902, green: 0.902, blue: 0.894)
+        case .valentine:     return Color(red: 0.969, green: 0.953, blue: 0.910)
+        case .macintosh1984: return .white
+        case .dosBlue:       return Color(red: 0.0, green: 0.0, blue: 0.667)
+        case .wordStar:      return .black
+        case .greenPhosphor: return Color(red: 0.020, green: 0.047, blue: 0.024)
+        case .amberTerminal: return Color(red: 0.059, green: 0.035, blue: 0.008)
+        case .darkGray:      return Color(red: 0.141, green: 0.141, blue: 0.149)
+        case .black:         return Color(red: 0.067, green: 0.067, blue: 0.075)
         }
     }
 }
+
 enum ValentineFontFamily {
     case courierPrime
 
@@ -492,6 +629,9 @@ struct ValentineTypographySnapshot: Equatable {
     var floatingBarBorderColor: Color { backgroundPreset.floatingBarBorderColor }
     var isRetroTerminal: Bool { backgroundPreset.isRetroTerminal }
     var accentHexString: String { backgroundPreset.accentHexString }
+    var usesThemedAccents: Bool {
+            backgroundPreset.usesThemedAccents
+        }
 
     static let `default`: ValentineTypographySnapshot = {
         let size = ValentineFontSizePreset.m.points
