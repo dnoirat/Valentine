@@ -195,36 +195,38 @@ private struct ValentineEditorPaneContainer: View {
     @ObservedObject var documentState: ValentineWorkspaceDocumentState
     let isFocusModeEnabled: Bool
     let isPreviewModeEnabled: Bool
+    let isRightSidebarPresented: Bool
+    let canPreviewActiveFile: Bool
+    let onTogglePreviewMode: () -> Void
     let onExitFocusMode: () -> Void
-
+    
     @State private var scrollProgress: Double = 0
-
+    
     private var activeTextBinding: Binding<String> {
         Binding(
             get: { documentState.editorText },
             set: { documentState.updateTextFromEditor($0) }
         )
     }
-
+    
     private var isTextDocumentActive: Bool {
         documentState.activeFileURL != nil && !documentState.isActiveFileImage
     }
-
+    
     var body: some View {
         ZStack(alignment: .topTrailing) {
             ValentineEditorView(
-                    text: activeTextBinding,
-                    isModified: $documentState.isModified,
-                    fileURL: isTextDocumentActive ? documentState.activeFileURL : nil,
-                    isFocusModeEnabled: isFocusModeEnabled,
-                    isPreviewModeEnabled: isPreviewModeEnabled,
-                    scrollProgress: $scrollProgress
-                )
-            .ignoresSafeArea(.container, edges: .top)
+                text: activeTextBinding,
+                isModified: $documentState.isModified,
+                fileURL: isTextDocumentActive ? documentState.activeFileURL : nil,
+                isFocusModeEnabled: isFocusModeEnabled,
+                isPreviewModeEnabled: isPreviewModeEnabled,
+                scrollProgress: $scrollProgress
+            )
             .scrollEdgeEffectStyle(isFocusModeEnabled ? .hard : .soft, for: .top)
             .opacity(isTextDocumentActive && !isPreviewModeEnabled ? 1 : 0)
             .allowsHitTesting(isTextDocumentActive && !isPreviewModeEnabled)
-
+            
             if isTextDocumentActive && isPreviewModeEnabled {
                 ValentineMarkdownPreviewView(
                     markdown: documentState.editorText,
@@ -235,19 +237,28 @@ private struct ValentineEditorPaneContainer: View {
                         scrollProgress = newProgress
                     }
                 )
-                            .ignoresSafeArea(.container, edges: .top)
-                            .transition(.opacity)
-                            .zIndex(15)
-                        }
-
+                .transition(.opacity)
+                .zIndex(15)
+            }
+            
             if let imageURL = documentState.activeFileURL, documentState.isActiveFileImage {
                 ValentineImagePreviewView(imageURL: imageURL)
-                    .ignoresSafeArea(.container, edges: .top)
             } else if documentState.activeFileURL == nil {
                 ValentineEmptyEditorView()
-                    .ignoresSafeArea(.container, edges: .top)
             }
-
+            
+            if !isFocusModeEnabled {
+                ValentineTitlebarPreviewButton(
+                    isPreviewModeEnabled: isPreviewModeEnabled,
+                    isEnabled: canPreviewActiveFile,
+                    action: onTogglePreviewMode
+                )
+                .padding(.top, 8)
+                .padding(.trailing, isRightSidebarPresented ? 14 : 58)
+                .animation(.easeInOut(duration: 0.18), value: isRightSidebarPresented)
+                .zIndex(40)
+            }
+            
             if isFocusModeEnabled {
                 ValentineFocusModeExitButton(action: onExitFocusMode)
                     .padding(.top, 20)
@@ -256,433 +267,490 @@ private struct ValentineEditorPaneContainer: View {
                     .zIndex(50)
             }
         }
+        .ignoresSafeArea(.container, edges: .top)
     }
-}
-
-private struct ValentineInspectorPaneContainer: View {
-    @ObservedObject var documentState: ValentineWorkspaceDocumentState
-
-    var body: some View {
-        ValentineRightSidebarView(text: documentState.inspectorText)
-    }
-}
-
-struct ValentineMainView: View {
-    @StateObject private var documentState = ValentineWorkspaceDocumentState()
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
-    @State private var isRightSidebarPresented: Bool = true
-    @State private var savedFormattingBarVisible: Bool = true
-    @State private var isFocusModeEnabled: Bool = false
-    @State private var isPreviewModeEnabled: Bool = false
-    @State private var savedColumnVisibility: NavigationSplitViewVisibility = .all
-    @State private var savedRightSidebarPresented: Bool = true
-    @State private var hostedWindow: NSWindow?
-    @ObservedObject private var typography = ValentineTypographySettings.shared
-
-    private var canPreviewActiveFile: Bool {
-        documentState.activeFileURL != nil && !documentState.isActiveFileImage
-    }
-
-    var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            ValentineLeftSidebarView(
-                activeFileURL: documentState.activeFileURL,
-                onSelectFile: { documentState.loadFile($0) },
-                onItemRenamed: { documentState.handleItemRenamed(from: $0, to: $1) },
-                onItemDeleted: { documentState.handleItemDeleted(at: $0) }
-            )
-        } detail: {
-            ValentineEditorPaneContainer(
-                documentState: documentState,
-                isFocusModeEnabled: isFocusModeEnabled,
-                isPreviewModeEnabled: isPreviewModeEnabled,
-                onExitFocusMode: { setFocusMode(false) }
-            )
+    
+    private struct ValentineInspectorPaneContainer: View {
+        @ObservedObject var documentState: ValentineWorkspaceDocumentState
+        
+        var body: some View {
+            ValentineRightSidebarView(text: documentState.inspectorText)
         }
-        .navigationTitle(documentState.activeFileURL?.lastPathComponent ?? "Valentine")
-        .inspector(isPresented: $isRightSidebarPresented) {
-            ValentineInspectorPaneContainer(documentState: documentState)
+    }
+    
+    struct ValentineMainView: View {
+        @StateObject private var documentState = ValentineWorkspaceDocumentState()
+        @State private var columnVisibility: NavigationSplitViewVisibility = .all
+        @State private var isRightSidebarPresented: Bool = true
+        @State private var savedFormattingBarVisible: Bool = true
+        @State private var isFocusModeEnabled: Bool = false
+        @State private var isPreviewModeEnabled: Bool = false
+        @State private var savedColumnVisibility: NavigationSplitViewVisibility = .all
+        @State private var savedRightSidebarPresented: Bool = true
+        @State private var hostedWindow: NSWindow?
+        @ObservedObject private var typography = ValentineTypographySettings.shared
+        
+        private var canPreviewActiveFile: Bool {
+            documentState.activeFileURL != nil && !documentState.isActiveFileImage
         }
-        .toolbar {
-            if !isFocusModeEnabled {
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        togglePreviewMode()
-                    } label: {
-                        Image(systemName: isPreviewModeEnabled ? "pencil" : "play.fill")
-                            .foregroundStyle(isPreviewModeEnabled ? Color(nsColor: typography.snapshot.accentColor) : .primary)
-                    }
-                    .disabled(!canPreviewActiveFile)
-                    .help(isPreviewModeEnabled ? "Revenir à l'éditeur (⌘R)" : "Aperçu du document interprété (⌘R)")
-                }
-
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            isRightSidebarPresented.toggle()
+        
+        var body: some View {
+            NavigationSplitView(columnVisibility: $columnVisibility) {
+                ValentineLeftSidebarView(
+                    activeFileURL: documentState.activeFileURL,
+                    onSelectFile: { documentState.loadFile($0) },
+                    onItemRenamed: { documentState.handleItemRenamed(from: $0, to: $1) },
+                    onItemDeleted: { documentState.handleItemDeleted(at: $0) }
+                )
+            } detail: {
+                ValentineEditorPaneContainer(
+                    documentState: documentState,
+                    isFocusModeEnabled: isFocusModeEnabled,
+                    isPreviewModeEnabled: isPreviewModeEnabled,
+                    isRightSidebarPresented: isRightSidebarPresented,
+                    canPreviewActiveFile: canPreviewActiveFile,
+                    onTogglePreviewMode: { togglePreviewMode() },
+                    onExitFocusMode: { setFocusMode(false) }
+                )
+            }
+            .navigationTitle(documentState.activeFileURL?.lastPathComponent ?? "Valentine")
+            .inspector(isPresented: $isRightSidebarPresented) {
+                ValentineInspectorPaneContainer(documentState: documentState)
+            }
+            .toolbar {
+                if !isFocusModeEnabled {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                isRightSidebarPresented.toggle()
+                            }
+                        } label: {
+                            Image(systemName: "sidebar.right")
                         }
-                    } label: {
-                        Image(systemName: "sidebar.right")
+                        .help(isRightSidebarPresented ? "Masquer le volet latéral" : "Afficher le volet latéral")
                     }
-                    .help(isRightSidebarPresented ? "Masquer le volet latéral" : "Afficher le volet latéral")
                 }
             }
-        }
-        .background(
-            ValentineWindowResolver { window in
-                if hostedWindow !== window {
-                    hostedWindow = window
+            .background(
+                ValentineWindowResolver { window in
+                    if hostedWindow !== window {
+                        hostedWindow = window
+                    }
                 }
-            }
-        )
-        .onChange(of: documentState.activeFileURL) { _, newURL in
-            if newURL == nil || documentState.isActiveFileImage {
-                isPreviewModeEnabled = false
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .valentineTogglePreview)) { _ in
-            guard let targetWindow = hostedWindow ?? NSApp.keyWindow,
-                  targetWindow == hostedWindow || hostedWindow == nil,
-                  canPreviewActiveFile else { return }
-            togglePreviewMode()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .valentineNavigateToRange)) { _ in
-            if isPreviewModeEnabled {
-                withAnimation(.easeInOut(duration: 0.16)) {
+            )
+            .onChange(of: documentState.activeFileURL) { _, newURL in
+                if newURL == nil || documentState.isActiveFileImage {
                     isPreviewModeEnabled = false
                 }
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .valentineToggleFocusMode)) { _ in
-            guard let targetWindow = hostedWindow ?? NSApp.keyWindow,
-                  targetWindow == hostedWindow || hostedWindow == nil else { return }
-            setFocusMode(!isFocusModeEnabled)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { notification in
-            guard let window = notification.object as? NSWindow,
-                  window == hostedWindow,
-                  isFocusModeEnabled else { return }
-            restoreLayoutAfterFocusMode()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .valentineExportHTML)) { _ in
-            guard let window = hostedWindow ?? NSApp.keyWindow,
-                  window == hostedWindow || hostedWindow == nil,
-                  documentState.activeFileURL != nil,
-                  !documentState.isActiveFileImage else { return }
-            ValentineDocumentExporter.shared.export(
-                markdown: documentState.editorText,
-                sourceURL: documentState.activeFileURL,
-                format: .html,
-                presentingWindow: window
-            )
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .valentineExportPDF)) { _ in
-            guard let window = hostedWindow ?? NSApp.keyWindow,
-                  window == hostedWindow || hostedWindow == nil,
-                  documentState.activeFileURL != nil,
-                  !documentState.isActiveFileImage else { return }
-            ValentineDocumentExporter.shared.export(
-                markdown: documentState.editorText,
-                sourceURL: documentState.activeFileURL,
-                format: .pdf,
-                presentingWindow: window
-            )
+            .onReceive(NotificationCenter.default.publisher(for: .valentineTogglePreview)) { _ in
+                guard let targetWindow = hostedWindow ?? NSApp.keyWindow,
+                      targetWindow == hostedWindow || hostedWindow == nil,
+                      canPreviewActiveFile else { return }
+                togglePreviewMode()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .valentineNavigateToRange)) { _ in
+                if isPreviewModeEnabled {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        isPreviewModeEnabled = false
+                    }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .valentineToggleFocusMode)) { _ in
+                guard let targetWindow = hostedWindow ?? NSApp.keyWindow,
+                      targetWindow == hostedWindow || hostedWindow == nil else { return }
+                setFocusMode(!isFocusModeEnabled)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { notification in
+                guard let window = notification.object as? NSWindow,
+                      window == hostedWindow,
+                      isFocusModeEnabled else { return }
+                restoreLayoutAfterFocusMode()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .valentineExportHTML)) { _ in
+                guard let window = hostedWindow ?? NSApp.keyWindow,
+                      window == hostedWindow || hostedWindow == nil,
+                      documentState.activeFileURL != nil,
+                      !documentState.isActiveFileImage else { return }
+                ValentineDocumentExporter.shared.export(
+                    markdown: documentState.editorText,
+                    sourceURL: documentState.activeFileURL,
+                    format: .html,
+                    presentingWindow: window
+                )
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .valentineExportPDF)) { _ in
+                guard let window = hostedWindow ?? NSApp.keyWindow,
+                      window == hostedWindow || hostedWindow == nil,
+                      documentState.activeFileURL != nil,
+                      !documentState.isActiveFileImage else { return }
+                ValentineDocumentExporter.shared.export(
+                    markdown: documentState.editorText,
+                    sourceURL: documentState.activeFileURL,
+                    format: .pdf,
+                    presentingWindow: window
+                )
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .valentinePrintDocument)) { _ in
+                guard let window = hostedWindow ?? NSApp.keyWindow,
+                      window == hostedWindow || hostedWindow == nil,
+                      documentState.activeFileURL != nil,
+                      !documentState.isActiveFileImage else { return }
+                ValentineDocumentExporter.shared.printDocument(
+                    markdown: documentState.editorText,
+                    sourceURL: documentState.activeFileURL,
+                    presentingWindow: window
+                )
+            }
+            .onOpenURL { url in
+                documentState.loadFile(url)
+            }
+            .onDisappear {
+                documentState.flushFileSave(synchronous: true)
+            }
+            .preferredColorScheme(typography.backgroundPreset.colorScheme)
         }
         
-        .onReceive(NotificationCenter.default.publisher(for: .valentinePrintDocument)) { _ in
-                    guard let window = hostedWindow ?? NSApp.keyWindow,
-                          window == hostedWindow || hostedWindow == nil,
-                          documentState.activeFileURL != nil,
-                          !documentState.isActiveFileImage else { return }
-                    ValentineDocumentExporter.shared.printDocument(
-                        markdown: documentState.editorText,
-                        sourceURL: documentState.activeFileURL,
-                        presentingWindow: window
-                    )
-                }
-        .onOpenURL { url in
-            documentState.loadFile(url)
-        }
-        .onDisappear {
-            documentState.flushFileSave(synchronous: true)
-        }
-        .preferredColorScheme(typography.backgroundPreset.colorScheme)
-    }
-
-    private func togglePreviewMode() {
-        guard canPreviewActiveFile else { return }
-        withAnimation(.easeInOut(duration: 0.18)) {
-            isPreviewModeEnabled.toggle()
-        }
-    }
-
-    private func setFocusMode(_ enabled: Bool) {
-        guard isFocusModeEnabled != enabled else { return }
-        let window = hostedWindow ?? NSApp.keyWindow
-
-        if enabled {
-            savedColumnVisibility = columnVisibility
-            savedRightSidebarPresented = isRightSidebarPresented
-            savedFormattingBarVisible = typography.isFormattingBarVisible
-
-            withAnimation(.easeInOut(duration: 0.22)) {
-                isFocusModeEnabled = true
-                columnVisibility = .detailOnly
-                isRightSidebarPresented = false
-                typography.isFormattingBarVisible = false
+        private func togglePreviewMode() {
+            guard canPreviewActiveFile else { return }
+            withAnimation(.easeInOut(duration: 0.18)) {
+                isPreviewModeEnabled.toggle()
             }
-
-            if let window {
-                window.titleVisibility = .hidden
-                window.toolbar?.isVisible = false
-                if !window.styleMask.contains(.fullScreen) {
+        }
+        
+        private func setFocusMode(_ enabled: Bool) {
+            guard isFocusModeEnabled != enabled else { return }
+            let window = hostedWindow ?? NSApp.keyWindow
+            
+            if enabled {
+                savedColumnVisibility = columnVisibility
+                savedRightSidebarPresented = isRightSidebarPresented
+                savedFormattingBarVisible = typography.isFormattingBarVisible
+                
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    isFocusModeEnabled = true
+                    columnVisibility = .detailOnly
+                    isRightSidebarPresented = false
+                    typography.isFormattingBarVisible = false
+                }
+                
+                if let window {
+                    window.titleVisibility = .hidden
+                    window.toolbar?.isVisible = false
+                    if !window.styleMask.contains(.fullScreen) {
+                        window.toggleFullScreen(nil)
+                    }
+                }
+            } else {
+                restoreLayoutAfterFocusMode()
+                if let window, window.styleMask.contains(.fullScreen) {
                     window.toggleFullScreen(nil)
                 }
             }
-        } else {
-            restoreLayoutAfterFocusMode()
-            if let window, window.styleMask.contains(.fullScreen) {
-                window.toggleFullScreen(nil)
+        }
+        
+        private func restoreLayoutAfterFocusMode() {
+            withAnimation(.easeInOut(duration: 0.22)) {
+                isFocusModeEnabled = false
+                columnVisibility = savedColumnVisibility
+                isRightSidebarPresented = savedRightSidebarPresented
+                typography.isFormattingBarVisible = savedFormattingBarVisible
+            }
+            if let window = hostedWindow ?? NSApp.keyWindow {
+                window.titleVisibility = .visible
+                window.toolbar?.isVisible = true
             }
         }
     }
-
-    private func restoreLayoutAfterFocusMode() {
-        withAnimation(.easeInOut(duration: 0.22)) {
-            isFocusModeEnabled = false
-            columnVisibility = savedColumnVisibility
-            isRightSidebarPresented = savedRightSidebarPresented
-            typography.isFormattingBarVisible = savedFormattingBarVisible
-        }
-        if let window = hostedWindow ?? NSApp.keyWindow {
-            window.titleVisibility = .visible
-            window.toolbar?.isVisible = true
-        }
-    }
-}
-
-@main
-struct ValentineApp: App {
-    @FocusedValue(\.textView) private var focusedTextView
-    @ObservedObject private var typography = ValentineTypographySettings.shared
-
-    var body: some Scene {
-        WindowGroup {
-            ValentineMainView()
-        }
-        .commands {
-            CommandGroup(after: .newItem) {
-                Button("Choisir un dossier racine…") {
-                    ValentineWorkspaceManager.shared.chooseRootFolder()
-                }
-                .keyboardShortcut("o", modifiers: [.command, .shift])
-
-                Divider()
-
-                Button("Fermer la fenêtre") {
-                    NSApp.keyWindow?.performClose(nil)
-                }
-                .keyboardShortcut("w", modifiers: [.command])
-
-                Divider()
-
-                Menu("Exporter") {
-                    Button("Exporter en HTML…") {
-                        NotificationCenter.default.post(name: .valentineExportHTML, object: nil)
+    
+    @main
+    struct ValentineApp: App {
+        @FocusedValue(\.textView) private var focusedTextView
+        @ObservedObject private var typography = ValentineTypographySettings.shared
+        
+        var body: some Scene {
+            WindowGroup {
+                ValentineMainView()
+            }
+            .commands {
+                CommandGroup(after: .newItem) {
+                    Button("Choisir un dossier racine…") {
+                        ValentineWorkspaceManager.shared.chooseRootFolder()
                     }
-                    .keyboardShortcut("e", modifiers: [.command, .shift])
-
-                    Button("Exporter en PDF…") {
-                        NotificationCenter.default.post(name: .valentineExportPDF, object: nil)
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
+                    
+                    Divider()
+                    
+                    Button("Fermer la fenêtre") {
+                        NSApp.keyWindow?.performClose(nil)
                     }
-                    .keyboardShortcut("e", modifiers: [.command, .option])
+                    .keyboardShortcut("w", modifiers: [.command])
+                    
+                    Divider()
+                    
+                    Menu("Exporter") {
+                        Button("Exporter en HTML…") {
+                            NotificationCenter.default.post(name: .valentineExportHTML, object: nil)
+                        }
+                        .keyboardShortcut("e", modifiers: [.command, .shift])
+                        
+                        Button("Exporter en PDF…") {
+                            NotificationCenter.default.post(name: .valentineExportPDF, object: nil)
+                        }
+                        .keyboardShortcut("e", modifiers: [.command, .option])
+                    }
                 }
                 
+                CommandGroup(replacing: .printItem) {
+                    Button("Imprimer…") {
+                        NotificationCenter.default.post(name: .valentinePrintDocument, object: nil)
+                    }
+                    .keyboardShortcut("p", modifiers: [.command])
+                }
+                
+                CommandGroup(after: .toolbar) {
+                    Divider()
+                    
+                    Button("Aperçu du document") {
+                        NotificationCenter.default.post(name: .valentineTogglePreview, object: nil)
+                    }
+                    .keyboardShortcut("r", modifiers: [.command])
+                    
+                    Button("Mode Concentration") {
+                        NotificationCenter.default.post(name: .valentineToggleFocusMode, object: nil)
+                    }
+                    .keyboardShortcut("f", modifiers: [.command, .shift])
+                    
+                    Divider()
+                    
+                    Toggle("Barre de balisage flottante", isOn: $typography.isFormattingBarVisible)
+                        .keyboardShortcut("b", modifiers: [.command, .option])
+                    
+                    Toggle("Défilement machine à écrire", isOn: $typography.isTypewriterScrollingEnabled)
+                        .keyboardShortcut("t", modifiers: [.command, .shift])
+                    
+                    Divider()
+                    
+                    Button("Agrandir le texte") {
+                        typography.increaseFontSize()
+                    }
+                    .keyboardShortcut("+", modifiers: [.command])
+                    .disabled(typography.sizePreset == ValentineFontSizePreset.allCases.last)
+                    
+                    Button("Agrandir le texte (clavier QWERTY)") {
+                        typography.increaseFontSize()
+                    }
+                    .keyboardShortcut("=", modifiers: [.command])
+                    .hidden()
+                    
+                    Button("Réduire le texte") {
+                        typography.decreaseFontSize()
+                    }
+                    .keyboardShortcut("-", modifiers: [.command])
+                    .disabled(typography.sizePreset == ValentineFontSizePreset.allCases.first)
+                    
+                    Button("Taille par défaut") {
+                        typography.resetFontSize()
+                    }
+                    .keyboardShortcut("0", modifiers: [.command])
+                    .disabled(typography.sizePreset == .m)
+                }
+                
+                CommandMenu("Balisage") {
+                    Button("Gras") {
+                        postOrApply(.bold, notification: .valentineFormatBold)
+                    }
+                    .keyboardShortcut("b", modifiers: [.command])
+                    
+                    Button("Italique") {
+                        postOrApply(.italic, notification: .valentineFormatItalic)
+                    }
+                    .keyboardShortcut("i", modifiers: [.command])
+                    
+                    Button("Souligné") {
+                        postOrApply(.underline, notification: .valentineFormatUnderline)
+                    }
+                    .keyboardShortcut("u", modifiers: .command)
+                    
+                    Button("Barré") {
+                        postOrApply(.strikethrough, notification: .valentineFormatStrikethrough)
+                    }
+                    .keyboardShortcut("x", modifiers: [.command, .shift])
+                    
+                    Button("Surligné") {
+                        postOrApply(.highlight, notification: .valentineFormatHighlight)
+                    }
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
+                    
+                    Divider()
+                    
+                    Button("Code inline") {
+                        postOrApply(.inlineCode, notification: .valentineFormatInlineCode)
+                    }
+                    .keyboardShortcut("e", modifiers: [.command])
+                    
+                    Button("Bloc de code") {
+                        postOrApply(.codeBlock, notification: .valentineFormatCodeBlock)
+                    }
+                    .keyboardShortcut("k", modifiers: [.command, .shift])
+                    
+                    Menu("Titre") {
+                        ForEach(1...6, id: \.self) { level in
+                            Button("Titre \(level)") {
+                                if let textView = targetTextView() {
+                                    MarkdownFormatter.apply(.heading(level: level), to: textView)
+                                } else {
+                                    NotificationCenter.default.post(
+                                        name: .valentineFormatHeading,
+                                        object: level
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    
+                    Divider()
+                    
+                    Button("Citation") {
+                        postOrApply(.blockquote, notification: .valentineFormatBlockquote)
+                    }
+                    .keyboardShortcut("'", modifiers: [.command])
+                    
+                    Button("Liste à puces") {
+                        postOrApply(.bulletList, notification: .valentineFormatBulletList)
+                    }
+                    
+                    Button("Liste numérotée") {
+                        postOrApply(.numberedList, notification: .valentineFormatNumberedList)
+                    }
+                    
+                    Button("Liste de tâches") {
+                        postOrApply(.taskList, notification: .valentineFormatTaskList)
+                    }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
+                    
+                    Divider()
+                    
+                    Button("Lien") {
+                        postOrApply(.link, notification: .valentineFormatLink)
+                    }
+                    .keyboardShortcut("k", modifiers: [.command])
+                    
+                    Button("Image…") {
+                        if let textView = targetTextView() as? ValentineTextView {
+                            textView.presentImagePickerPanel()
+                        } else {
+                            NotificationCenter.default.post(name: .valentineInsertImage, object: nil)
+                        }
+                    }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
+                    
+                    Button("Séparateur") {
+                        postOrApply(.horizontalRule, notification: .valentineFormatHorizontalRule)
+                    }
+                    
+                    Button("Tableau") {
+                        postOrApply(.table, notification: .valentineFormatTable)
+                    }
+                    .keyboardShortcut("t", modifiers: [.command, .option])
+                    
+                    Button("Note de bas de page") {
+                        postOrApply(.footnote, notification: .valentineFormatFootnote)
+                    }
+                    
+                    Divider()
+                    
+                    Button("Commentaire") {
+                        postOrApply(.comment, notification: .valentineFormatComment)
+                    }
+                    .keyboardShortcut("c", modifiers: [.command, .shift])
+                }
             }
             
-            CommandGroup(replacing: .printItem) {
-                            Button("Imprimer…") {
-                                NotificationCenter.default.post(name: .valentinePrintDocument, object: nil)
-                            }
-                            .keyboardShortcut("p", modifiers: [.command])
-                        }
-
-            CommandGroup(after: .toolbar) {
-                Divider()
-
-                Button("Aperçu du document") {
-                    NotificationCenter.default.post(name: .valentineTogglePreview, object: nil)
-                }
-                .keyboardShortcut("r", modifiers: [.command])
-
-                Button("Mode Concentration") {
-                    NotificationCenter.default.post(name: .valentineToggleFocusMode, object: nil)
-                }
-                .keyboardShortcut("f", modifiers: [.command, .shift])
-
-                Divider()
-
-                Toggle("Barre de balisage flottante", isOn: $typography.isFormattingBarVisible)
-                    .keyboardShortcut("b", modifiers: [.command, .option])
-
-                Toggle("Défilement machine à écrire", isOn: $typography.isTypewriterScrollingEnabled)
-                    .keyboardShortcut("t", modifiers: [.command, .shift])
-
-                Divider()
-
-                Button("Agrandir le texte") {
-                    typography.increaseFontSize()
-                }
-                .keyboardShortcut("+", modifiers: [.command])
-                .disabled(typography.sizePreset == ValentineFontSizePreset.allCases.last)
-
-                Button("Agrandir le texte (clavier QWERTY)") {
-                    typography.increaseFontSize()
-                }
-                .keyboardShortcut("=", modifiers: [.command])
-                .hidden()
-
-                Button("Réduire le texte") {
-                    typography.decreaseFontSize()
-                }
-                .keyboardShortcut("-", modifiers: [.command])
-                .disabled(typography.sizePreset == ValentineFontSizePreset.allCases.first)
-
-                Button("Taille par défaut") {
-                    typography.resetFontSize()
-                }
-                .keyboardShortcut("0", modifiers: [.command])
-                .disabled(typography.sizePreset == .m)
+            Settings {
+                ValentineSettingsView()
             }
-
-            CommandMenu("Balisage") {
-                Button("Gras") {
-                    postOrApply(.bold, notification: .valentineFormatBold)
-                }
-                .keyboardShortcut("b", modifiers: [.command])
-
-                Button("Italique") {
-                    postOrApply(.italic, notification: .valentineFormatItalic)
-                }
-                .keyboardShortcut("i", modifiers: [.command])
-                
-                Button("Souligné") {
-                    postOrApply(.underline, notification: .valentineFormatUnderline)
-                }
-                .keyboardShortcut("u", modifiers: .command)
-
-                Button("Barré") {
-                    postOrApply(.strikethrough, notification: .valentineFormatStrikethrough)
-                }
-                .keyboardShortcut("x", modifiers: [.command, .shift])
-
-                Button("Surligné") {
-                    postOrApply(.highlight, notification: .valentineFormatHighlight)
-                }
-                .keyboardShortcut("h", modifiers: [.command, .shift])
-
-                Divider()
-
-                Button("Code inline") {
-                    postOrApply(.inlineCode, notification: .valentineFormatInlineCode)
-                }
-                .keyboardShortcut("e", modifiers: [.command])
-
-                Button("Bloc de code") {
-                    postOrApply(.codeBlock, notification: .valentineFormatCodeBlock)
-                }
-                .keyboardShortcut("k", modifiers: [.command, .shift])
-
-                Menu("Titre") {
-                    ForEach(1...6, id: \.self) { level in
-                        Button("Titre \(level)") {
-                            if let textView = targetTextView() {
-                                MarkdownFormatter.apply(.heading(level: level), to: textView)
-                            } else {
-                                NotificationCenter.default.post(
-                                    name: .valentineFormatHeading,
-                                    object: level
+        }
+        
+        private func targetTextView() -> NSTextView? {
+            if let focusedTextView {
+                return focusedTextView
+            }
+            return NSApp.keyWindow?.firstResponder as? NSTextView
+        }
+        
+        private func postOrApply(_ action: MarkdownFormattingAction, notification: Notification.Name) {
+            if let textView = targetTextView() {
+                MarkdownFormatter.apply(action, to: textView)
+            } else {
+                NotificationCenter.default.post(name: notification, object: nil)
+            }
+        }
+    }
+    
+    private struct ValentineTitlebarPreviewButton: View {
+        let isPreviewModeEnabled: Bool
+        let isEnabled: Bool
+        let action: () -> Void
+        
+        @ObservedObject private var typography = ValentineTypographySettings.shared
+        @State private var isHovered = false
+        
+        private var activeAccent: Color {
+            Color(nsColor: typography.snapshot.accentColor)
+        }
+        
+        private var isDosBlue: Bool {
+            typography.backgroundPreset == .dosBlue
+        }
+        
+        private var iconColor: Color {
+            if !isEnabled {
+                return .secondary.opacity(0.45)
+            }
+            if isPreviewModeEnabled || isHovered {
+                return activeAccent
+            }
+            return .primary
+        }
+        
+        var body: some View {
+            Button(action: action) {
+                Image(systemName: isPreviewModeEnabled ? "pencil" : "play.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(iconColor)
+                    .frame(width: 36, height: 36)
+                    .background {
+                        if isDosBlue {
+                            Circle()
+                                .fill(typography.snapshot.floatingBarBackgroundColor)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(
+                                            isHovered && isEnabled ? activeAccent : typography.snapshot.floatingBarBorderColor,
+                                            lineWidth: 1
+                                        )
                                 )
+                        } else {
+                            GlassEffectContainer(spacing: 4) {
+                                Circle()
+                                    .fill(.clear)
+                                    .glassEffect(.regular.interactive(), in: .circle)
                             }
+                            .allowsHitTesting(false)
                         }
                     }
-                }
-
-                Divider()
-
-                Button("Citation") {
-                    postOrApply(.blockquote, notification: .valentineFormatBlockquote)
-                }
-                .keyboardShortcut("'", modifiers: [.command])
-
-                Button("Liste à puces") {
-                    postOrApply(.bulletList, notification: .valentineFormatBulletList)
-                }
-
-                Button("Liste numérotée") {
-                    postOrApply(.numberedList, notification: .valentineFormatNumberedList)
-                }
-                
-                Button("Liste de tâches") {
-                    postOrApply(.taskList, notification: .valentineFormatTaskList)
-                }
-                .keyboardShortcut("l", modifiers: [.command, .shift])
-
-                Divider()
-
-                Button("Lien") {
-                    postOrApply(.link, notification: .valentineFormatLink)
-                }
-                .keyboardShortcut("k", modifiers: [.command])
-
-                Button("Image…") {
-                    if let textView = targetTextView() as? ValentineTextView {
-                        textView.presentImagePickerPanel()
-                    } else {
-                        NotificationCenter.default.post(name: .valentineInsertImage, object: nil)
-                    }
-                }
-                .keyboardShortcut("i", modifiers: [.command, .shift])
-
-                Button("Séparateur") {
-                    postOrApply(.horizontalRule, notification: .valentineFormatHorizontalRule)
-                }
-
-                Button("Tableau") {
-                    postOrApply(.table, notification: .valentineFormatTable)
-                }
-                .keyboardShortcut("t", modifiers: [.command, .option])
-
-                Button("Note de bas de page") {
-                    postOrApply(.footnote, notification: .valentineFormatFootnote)
-                }
-
-                Divider()
-
-                Button("Commentaire") {
-                    postOrApply(.comment, notification: .valentineFormatComment)
-                }
-                .keyboardShortcut("c", modifiers: [.command, .shift])
+                    .contentShape(Circle())
             }
-        }
-
-        Settings {
-            ValentineSettingsView()
-        }
-    }
-
-    private func targetTextView() -> NSTextView? {
-        if let focusedTextView {
-            return focusedTextView
-        }
-        return NSApp.keyWindow?.firstResponder as? NSTextView
-    }
-
-    private func postOrApply(_ action: MarkdownFormattingAction, notification: Notification.Name) {
-        if let textView = targetTextView() {
-            MarkdownFormatter.apply(action, to: textView)
-        } else {
-            NotificationCenter.default.post(name: notification, object: nil)
+            .buttonStyle(.plain)
+            .disabled(!isEnabled)
+            .onHover { hovering in
+                withAnimation(.easeOut(duration: 0.14)) {
+                    isHovered = hovering
+                }
+            }
+            .help(isPreviewModeEnabled ? "Revenir à l'éditeur (⌘R)" : "Aperçu du document interprété (⌘R)")
         }
     }
+    
 }
