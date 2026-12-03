@@ -184,6 +184,18 @@ enum ValentineCoreGraphicsPDFRenderer {
     private static let imageLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)[ \t]*$"#)
     private static let separatorCellRegex = try! NSRegularExpression(pattern: #"^:?-{3,}:?$"#)
 
+    private static func makePDFFont(size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
+        var font = NSFont(name: "Arial", size: size) ?? NSFont.systemFont(ofSize: size, weight: weight)
+        let manager = NSFontManager.shared
+        if weight == .bold {
+            font = manager.convert(font, toHaveTrait: .boldFontMask)
+        }
+        if italic {
+            font = manager.convert(font, toHaveTrait: .italicFontMask)
+        }
+        return font
+    }
+
     private final class PDFPageCursor {
         let context: CGContext
         let mediaBox: CGRect
@@ -260,10 +272,10 @@ enum ValentineCoreGraphicsPDFRenderer {
         }
 
         let baseSize: CGFloat = 11.0
-        let regularFont = ValentineFontFamily.courierPrime.makeFont(size: baseSize, weight: .regular)
-        let boldFont = ValentineFontFamily.courierPrime.makeFont(size: baseSize, weight: .bold)
-        let italicFont = ValentineFontFamily.courierPrime.makeFont(size: baseSize, weight: .regular, italic: true)
-        let boldItalicFont = ValentineFontFamily.courierPrime.makeFont(size: baseSize, weight: .bold, italic: true)
+        let regularFont = makePDFFont(size: baseSize, weight: .regular)
+        let boldFont = makePDFFont(size: baseSize, weight: .bold)
+        let italicFont = makePDFFont(size: baseSize, weight: .regular, italic: true)
+        let boldItalicFont = makePDFFont(size: baseSize, weight: .bold, italic: true)
         let codeFont = ValentineFontFamily.courierPrime.makeFont(size: 9.5, weight: .regular)
 
         let cursor = PDFPageCursor(
@@ -279,10 +291,17 @@ enum ValentineCoreGraphicsPDFRenderer {
 
             switch element {
             case .heading(let level, let rawText):
-                let sizes: [Int: CGFloat] = [1: 18.0, 2: 14.5, 3: 12.5, 4: 11.5, 5: 11.0, 6: 11.0]
+                let sizes: [Int: CGFloat] = [
+                    1: 27.5,
+                    2: 22.0,
+                    3: 19.25,
+                    4: 16.5,
+                    5: 13.75,
+                    6: 12.5
+                ]
                 let hSize = sizes[level] ?? 11.0
-                let hFont = ValentineFontFamily.courierPrime.makeFont(size: hSize, weight: level <= 4 ? .bold : .regular)
-                let hItalic = ValentineFontFamily.courierPrime.makeFont(size: hSize, weight: level <= 4 ? .bold : .regular, italic: true)
+                let hFont = makePDFFont(size: hSize, weight: level <= 4 ? .bold : .regular)
+                let hItalic = makePDFFont(size: hSize, weight: level <= 4 ? .bold : .regular, italic: true)
                 let hColor = level >= 5 ? secondaryColor : inkColor
 
                 let spaceBefore: CGFloat = isFirstOnPage ? 0 : (level <= 2 ? 16 : 12)
@@ -594,7 +613,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                 let imgWidth = round(image.size.width * scale)
                 let imgHeight = round(image.size.height * scale)
 
-                let capFont = ValentineFontFamily.courierPrime.makeFont(size: 9.5, weight: .regular, italic: true)
+                let capFont = makePDFFont(size: 9.5, weight: .regular, italic: true)
                 let capStyle = NSMutableParagraphStyle()
                 capStyle.alignment = .center
                 let capAttr: NSAttributedString? = caption.isEmpty ? nil : NSAttributedString(
@@ -649,9 +668,9 @@ enum ValentineCoreGraphicsPDFRenderer {
                 ctx.restoreGState()
                 cursor.y -= 10
 
-                let fnFont = ValentineFontFamily.courierPrime.makeFont(size: 9.5, weight: .regular)
-                let fnBold = ValentineFontFamily.courierPrime.makeFont(size: 9.5, weight: .bold)
-                let fnItalic = ValentineFontFamily.courierPrime.makeFont(size: 9.5, weight: .regular, italic: true)
+                let fnFont = makePDFFont(size: 9.5, weight: .regular)
+                let fnBold = makePDFFont(size: 9.5, weight: .bold)
+                let fnItalic = makePDFFont(size: 9.5, weight: .regular, italic: true)
 
                 for item in items {
                     let numAttr = NSAttributedString(
@@ -704,7 +723,7 @@ enum ValentineCoreGraphicsPDFRenderer {
             return rawPDFData
         }
 
-        let footerFont = ValentineFontFamily.courierPrime.makeFont(size: 9.0, weight: .regular)
+        let footerFont = makePDFFont(size: 9.0, weight: .regular)
         let footerStyle = NSMutableParagraphStyle()
         footerStyle.alignment = .center
 
@@ -970,7 +989,7 @@ enum ValentineCoreGraphicsPDFRenderer {
         applyPattern(#"\[\^([^\]]+)\]"#) { match, mutable in
             let id = (mutable.string as NSString).substring(with: match.range(at: 1))
             let num = footnoteNumbers[id] ?? 1
-            let supFont = ValentineFontFamily.courierPrime.makeFont(size: max(8.0, baseFont.pointSize - 2), weight: .bold)
+            let supFont = makePDFFont(size: max(8.0, baseFont.pointSize - 2), weight: .bold)
             let refAttr = NSAttributedString(
                 string: "[\(num)]",
                 attributes: [
@@ -1026,24 +1045,24 @@ enum ValentineCoreGraphicsPDFRenderer {
                 )
             )
         }
-        
+
         // Souligné (~texte~)
-                applyPattern(#"(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#) { match, mutable in
-                    let inner = (mutable.string as NSString).substring(with: match.range(at: 1))
-                    mutable.replaceCharacters(
-                        in: match.range,
-                        with: NSAttributedString(
-                            string: inner,
-                            attributes: [
-                                .font: baseFont,
-                                .foregroundColor: baseColor,
-                                .underlineStyle: NSUnderlineStyle.single.rawValue,
-                                .paragraphStyle: pStyle
-                            ]
-                        )
-                    )
-                }
-        
+        applyPattern(#"(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#) { match, mutable in
+            let inner = (mutable.string as NSString).substring(with: match.range(at: 1))
+            mutable.replaceCharacters(
+                in: match.range,
+                with: NSAttributedString(
+                    string: inner,
+                    attributes: [
+                        .font: baseFont,
+                        .foregroundColor: baseColor,
+                        .underlineStyle: NSUnderlineStyle.single.rawValue,
+                        .paragraphStyle: pStyle
+                    ]
+                )
+            )
+        }
+
         // Surlignage (==texte==)
         applyPattern(#"==([^=\n]+?)=="#) { match, mutable in
             let inner = (mutable.string as NSString).substring(with: match.range(at: 1))

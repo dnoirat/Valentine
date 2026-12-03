@@ -655,7 +655,6 @@ private struct ValentineViewCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .toolbar) {
             Group {
-                Divider()
 
                 Button("Aperçu du document") {
                     NotificationCenter.default.post(name: .valentineTogglePreview, object: nil)
