@@ -824,26 +824,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             super.keyDown(with: event)
         }
     
-    override func insertText(_ string: Any, replacementRange: NSRange) {
-            let isRepeat = NSApp.currentEvent?.isARepeat ?? false
-            if !isRepeat,
-               let text = (string as? String) ?? (string as? NSAttributedString)?.string,
-               !text.isEmpty {
-                if text == " " || text == "\u{00A0}" {
-                    TypewriterSoundPlayer.shared.play(.spacebar)
-                } else if text == "\n" || text == "\r" {
-                    TypewriterSoundPlayer.shared.play(.returnKey)
-                } else {
-                    TypewriterSoundPlayer.shared.play(.keystroke)
-                }
-            }
-            super.insertText(string, replacementRange: replacementRange)
-        }
-
-        override func insertNewline(_ sender: Any?) {
-            if !(NSApp.currentEvent?.isARepeat ?? false) {
-                TypewriterSoundPlayer.shared.play(.returnKey)
-            }
+    override func insertNewline(_ sender: Any?) {
             if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
                 hoveredTableCellContext = nil
                 updateNativeInsertionIndicatorVisibility()
@@ -852,13 +833,6 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                 return
             }
             super.insertNewline(sender)
-        }
-
-        override func deleteBackward(_ sender: Any?) {
-            if !(NSApp.currentEvent?.isARepeat ?? false) {
-                TypewriterSoundPlayer.shared.play(.backspace)
-            }
-            super.deleteBackward(sender)
         }
     
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {

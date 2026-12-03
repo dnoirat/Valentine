@@ -185,27 +185,27 @@ private struct ValentineAppearanceSettingsTab: View {
                     Spacer()
 
                     Picker("", selection: $typography.backgroundPreset) {
-                                            Label {
-                                                Text(ValentineBackgroundPreset.system.title)
-                                            } icon: {
-                                                themeSwatchImage(for: .system)
-                                            }
-                                            .tag(ValentineBackgroundPreset.system)
+                        Label {
+                            Text(ValentineBackgroundPreset.system.title)
+                        } icon: {
+                            themeSwatchImage(for: .system)
+                        }
+                        .tag(ValentineBackgroundPreset.system)
 
-                                            Divider()
+                        Divider()
 
-                                            ForEach(backgroundPresets.filter { $0 != .system }) { preset in
-                                                Label {
-                                                    Text(preset.title)
-                                                } icon: {
-                                                    themeSwatchImage(for: preset)
-                                                }
-                                                .tag(preset)
-                                            }
-                                        }
-                                        .labelsHidden()
-                                        .pickerStyle(.menu)
-                                        .frame(width: 190, alignment: .trailing)
+                        ForEach(backgroundPresets.filter { $0 != .system }) { preset in
+                            Label {
+                                Text(preset.title)
+                            } icon: {
+                                themeSwatchImage(for: preset)
+                            }
+                            .tag(preset)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 190, alignment: .trailing)
                 }
             }
 
@@ -311,59 +311,59 @@ private struct ValentineAppearanceSettingsTab: View {
     }
 
     @MainActor
-        private func themeSwatchImage(for preset: ValentineBackgroundPreset) -> Image {
-            let swatchView = ZStack {
-                if preset == .system {
-                    HStack(spacing: 0) {
-                        Color.white
-                        Color(red: 0.118, green: 0.118, blue: 0.125)
-                    }
-                } else if preset == .valentine {
-                    ZStack {
-                        Color(red: 0.969, green: 0.953, blue: 0.910)
-                        Circle()
-                            .fill(Color(red: 0.85, green: 0.18, blue: 0.16))
-                            .frame(width: 5.5, height: 5.5)
-                    }
-                } else if preset == .macintosh1984 {
-                    ZStack {
-                        Color.white
-                        Circle()
-                            .fill(Color.black)
-                            .frame(width: 5.5, height: 5.5)
-                    }
-                } else if preset == .wordStar {
-                    ZStack {
-                        Color.black
-                        Circle()
-                            .fill(Color(white: 0.72))
-                            .frame(width: 5.5, height: 5.5)
-                    }
-                } else if preset == .greenPhosphor {
-                    ZStack {
-                        Color(red: 0.020, green: 0.047, blue: 0.024)
-                        Circle()
-                            .fill(Color(red: 0.200, green: 1.0, blue: 0.400))
-                            .frame(width: 5.5, height: 5.5)
-                    }
-                } else if preset == .amberTerminal {
-                    ZStack {
-                        Color(red: 0.059, green: 0.035, blue: 0.008)
-                        Circle()
-                            .fill(Color(red: 1.0, green: 0.690, blue: 0.0))
-                            .frame(width: 5.5, height: 5.5)
-                    }
-                } else {
-                    preset.swatchColor
+    private func themeSwatchImage(for preset: ValentineBackgroundPreset) -> Image {
+        let swatchView = ZStack {
+            if preset == .system {
+                HStack(spacing: 0) {
+                    Color.white
+                    Color(red: 0.118, green: 0.118, blue: 0.125)
                 }
+            } else if preset == .valentine {
+                ZStack {
+                    Color(red: 0.969, green: 0.953, blue: 0.910)
+                    Circle()
+                        .fill(Color(red: 0.85, green: 0.18, blue: 0.16))
+                        .frame(width: 5.5, height: 5.5)
+                }
+            } else if preset == .macintosh1984 {
+                ZStack {
+                    Color.white
+                    Circle()
+                        .fill(Color.black)
+                        .frame(width: 5.5, height: 5.5)
+                }
+            } else if preset == .wordStar {
+                ZStack {
+                    Color.black
+                    Circle()
+                        .fill(Color(white: 0.72))
+                        .frame(width: 5.5, height: 5.5)
+                }
+            } else if preset == .greenPhosphor {
+                ZStack {
+                    Color(red: 0.020, green: 0.047, blue: 0.024)
+                    Circle()
+                        .fill(Color(red: 0.200, green: 1.0, blue: 0.400))
+                        .frame(width: 5.5, height: 5.5)
+                }
+            } else if preset == .amberTerminal {
+                ZStack {
+                    Color(red: 0.059, green: 0.035, blue: 0.008)
+                    Circle()
+                        .fill(Color(red: 1.0, green: 0.690, blue: 0.0))
+                        .frame(width: 5.5, height: 5.5)
+                }
+            } else {
+                preset.swatchColor
             }
-            .frame(width: 13, height: 13)
-            .clipShape(Circle())
-            .overlay(
-                Circle()
-                    .strokeBorder(Color.gray.opacity(0.45), lineWidth: 0.75)
-            )
-            .padding(1)
+        }
+        .frame(width: 13, height: 13)
+        .clipShape(Circle())
+        .overlay(
+            Circle()
+                .strokeBorder(Color.gray.opacity(0.45), lineWidth: 0.75)
+        )
+        .padding(1)
 
         let renderer = SwiftUI.ImageRenderer(content: swatchView)
         renderer.scale = NSScreen.main?.backingScaleFactor ?? 2.0
@@ -451,14 +451,13 @@ private struct ValentineWritingSettingsTab: View {
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
 
     private var isDefaultWriting: Bool {
-            !typography.isFormattingBarVisible
-                && !typography.isTypewriterScrollingEnabled
-                && !typography.isTypewriterSoundEnabled
-                && !typography.isFrenchQuotesEnabled
-                && !typography.isTypographicApostropheEnabled
-                && typography.isSmartEllipsisEnabled
-                && typography.isSmartEmDashEnabled
-        }
+        !typography.isFormattingBarVisible
+            && !typography.isTypewriterScrollingEnabled
+            && !typography.isFrenchQuotesEnabled
+            && !typography.isTypographicApostropheEnabled
+            && typography.isSmartEllipsisEnabled
+            && typography.isSmartEmDashEnabled
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -469,12 +468,6 @@ private struct ValentineWritingSettingsTab: View {
                     title: "Défilement machine à écrire",
                     subtitle: "Maintenir la ligne active centrée à l’écran (⌘⇧T)",
                     isOn: $typography.isTypewriterScrollingEnabled
-                )
-                
-                toggleRow(
-                    title: "Retour sonore machine à écrire",
-                    subtitle: "Émettre un son mécanique discret lors de la frappe",
-                    isOn: $typography.isTypewriterSoundEnabled
                 )
             }
 

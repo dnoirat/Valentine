@@ -692,18 +692,18 @@ private struct ValentineEditorPaneContainer: View {
         let isPreviewModeEnabled: Bool
         let isEnabled: Bool
         let action: () -> Void
-        
+
         @ObservedObject private var typography = ValentineTypographySettings.shared
         @State private var isHovered = false
-        
+
         private var activeAccent: Color {
             Color(nsColor: typography.snapshot.accentColor)
         }
-        
+
         private var isDosBlue: Bool {
             typography.backgroundPreset == .dosBlue
         }
-        
+
         private var iconColor: Color {
             if !isEnabled {
                 return .secondary.opacity(0.45)
@@ -713,44 +713,148 @@ private struct ValentineEditorPaneContainer: View {
             }
             return .primary
         }
-        
+
         var body: some View {
-            Button(action: action) {
-                Image(systemName: isPreviewModeEnabled ? "pencil" : "play.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(iconColor)
-                    .frame(width: 36, height: 36)
-                    .background {
-                        if isDosBlue {
-                            Circle()
-                                .fill(typography.snapshot.floatingBarBackgroundColor)
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(
-                                            isHovered && isEnabled ? activeAccent : typography.snapshot.floatingBarBorderColor,
-                                            lineWidth: 1
-                                        )
-                                )
-                        } else {
-                            GlassEffectContainer(spacing: 4) {
+            Image(systemName: isPreviewModeEnabled ? "pencil" : "play.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(iconColor)
+                .frame(width: 36, height: 36)
+                .background {
+                    if isDosBlue {
+                        Circle()
+                            .fill(typography.snapshot.floatingBarBackgroundColor)
+                            .overlay(
                                 Circle()
-                                    .fill(.clear)
-                                    .glassEffect(.regular.interactive(), in: .circle)
-                            }
-                            .allowsHitTesting(false)
+                                    .strokeBorder(
+                                        isHovered && isEnabled ? activeAccent : typography.snapshot.floatingBarBorderColor,
+                                        lineWidth: 1
+                                    )
+                            )
+                    } else {
+                        GlassEffectContainer(spacing: 4) {
+                            Circle()
+                                .fill(.clear)
+                                .glassEffect(.regular.interactive(), in: .circle)
                         }
+                        .allowsHitTesting(false)
                     }
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!isEnabled)
-            .onHover { hovering in
-                withAnimation(.easeOut(duration: 0.14)) {
-                    isHovered = hovering
                 }
-            }
-            .help(isPreviewModeEnabled ? "Revenir à l'éditeur (⌘R)" : "Aperçu du document interprété (⌘R)")
+                .overlay {
+                    ValentineTitlebarHitInterceptor(
+                        isEnabled: isEnabled,
+                        onHoverChanged: { hovering in
+                            withAnimation(.easeOut(duration: 0.14)) {
+                                isHovered = hovering
+                            }
+                        },
+                        onClick: action
+                    )
+                }
+                .contentShape(Circle())
+                .help(isPreviewModeEnabled ? "Revenir à l'éditeur (⌘R)" : "Aperçu du document interprété (⌘R)")
         }
     }
-    
-}
+
+    private struct ValentineTitlebarHitInterceptor: NSViewRepresentable {
+        let isEnabled: Bool
+        let onHoverChanged: (Bool) -> Void
+        let onClick: () -> Void
+
+        func makeCoordinator() -> Coordinator {
+            Coordinator(isEnabled: isEnabled, onHoverChanged: onHoverChanged, onClick: onClick)
+        }
+
+        func makeNSView(context: Context) -> TrackingNSView {
+            let view = TrackingNSView()
+            view.onHoverChanged = { hovering in
+                context.coordinator.onHoverChanged(hovering)
+            }
+            context.coordinator.attach(to: view)
+            return view
+        }
+
+        func updateNSView(_ nsView: TrackingNSView, context: Context) {
+            context.coordinator.isEnabled = isEnabled
+            context.coordinator.onHoverChanged = onHoverChanged
+            context.coordinator.onClick = onClick
+            nsView.onHoverChanged = { hovering in
+                context.coordinator.onHoverChanged(hovering)
+            }
+        }
+
+        final class TrackingNSView: NSView {
+            var onHoverChanged: ((Bool) -> Void)?
+            private var trackingArea: NSTrackingArea?
+
+            override var mouseDownCanMoveWindow: Bool { false }
+
+            override func updateTrackingAreas() {
+                super.updateTrackingAreas()
+                if let trackingArea {
+                    removeTrackingArea(trackingArea)
+                }
+                let area = NSTrackingArea(
+                    rect: bounds,
+                    options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                    owner: self,
+                    userInfo: nil
+                )
+                addTrackingArea(area)
+                trackingArea = area
+            }
+
+            override func mouseEntered(with event: NSEvent) {
+                onHoverChanged?(true)
+            }
+
+            override func mouseExited(with event: NSEvent) {
+                onHoverChanged?(false)
+            }
+        }
+
+        final class Coordinator {
+            var isEnabled: Bool
+            var onHoverChanged: (Bool) -> Void
+            var onClick: () -> Void
+            private var monitor: Any?
+            private weak var targetView: NSView?
+
+            init(isEnabled: Bool, onHoverChanged: @escaping (Bool) -> Void, onClick: @escaping () -> Void) {
+                self.isEnabled = isEnabled
+                self.onHoverChanged = onHoverChanged
+                self.onClick = onClick
+            }
+
+            deinit {
+                if let monitor {
+                    NSEvent.removeMonitor(monitor)
+                }
+            }
+
+            func attach(to view: NSView) {
+                targetView = view
+                guard monitor == nil else { return }
+                monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                    guard let self,
+                          self.isEnabled,
+                          let view = self.targetView,
+                          let window = view.window,
+                          event.window === window,
+                          window.attachedSheet == nil,
+                          !view.isHiddenOrHasHiddenAncestor else {
+                        return event
+                    }
+
+                    let rectInWindow = view.convert(view.bounds, to: nil)
+                    if rectInWindow.contains(event.locationInWindow) {
+                        DispatchQueue.main.async {
+                            self.onClick()
+                        }
+                        return nil
+                    }
+                    return event
+                }
+            }
+        }
+    }
+    }

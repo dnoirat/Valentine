@@ -150,22 +150,16 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
                     : NSColor(calibratedWhite: 1.0, alpha: 1.0)
             }
         case .valentine:
-            // Papier vergé ivoire (#F7F3E8)
             return NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 1.0)
         case .macintosh1984:
-            // Écran 1-bit papier pur (#FFFFFF)
             return NSColor(calibratedWhite: 1.0, alpha: 1.0)
         case .dosBlue:
-            // VGA Blue (#0000AA)
             return NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
         case .wordStar:
-            // Noir VGA pur (#000000)
             return NSColor(calibratedWhite: 0.0, alpha: 1.0)
         case .greenPhosphor:
-            // Noir cathodique P31 (#050C06)
             return NSColor(calibratedRed: 0.020, green: 0.047, blue: 0.024, alpha: 1.0)
         case .amberTerminal:
-            // Brun-noir cathodique P3 (#0F0902)
             return NSColor(calibratedRed: 0.059, green: 0.035, blue: 0.008, alpha: 1.0)
         }
     }
@@ -180,20 +174,16 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
                     : NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.110, alpha: 1.0)
             }
         case .valentine:
-            // Encre carbone dense (#1B1A18)
             return NSColor(calibratedRed: 0.106, green: 0.102, blue: 0.094, alpha: 1.0)
         case .macintosh1984:
-            // Encre 1-bit noire (#000000)
             return NSColor(calibratedWhite: 0.0, alpha: 1.0)
         case .dosBlue:
             return NSColor(calibratedWhite: 1.0, alpha: 1.0)
         case .wordStar:
             return NSColor(calibratedWhite: 0.667, alpha: 1.0)
         case .greenPhosphor:
-            // Vert phosphore P31 (#33FF66)
             return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 1.0)
         case .amberTerminal:
-            // Ambre P3 (#FFB000)
             return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 1.0)
         }
     }
@@ -327,10 +317,8 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
                     : NSColor(calibratedWhite: 0.34, alpha: 1.0)
             }
         case .valentine:
-            // Gris ardoise ruban noir (#5C5852)
             return NSColor(calibratedRed: 0.361, green: 0.345, blue: 0.322, alpha: 1.0)
         case .macintosh1984:
-            // Gris tramé 1-bit (#6E6E6E)
             return NSColor(calibratedWhite: 0.43, alpha: 1.0)
         case .dosBlue:
             return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.72)
@@ -372,20 +360,16 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .system:
             return .controlAccentColor
         case .valentine:
-            // Rouge ruban Olivetti Valentine (#D92E29)
             return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
         case .macintosh1984:
-            // Noir 1-bit Macintosh (#000000)
             return NSColor(calibratedWhite: 0.0, alpha: 1.0)
         case .dosBlue:
             return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 1.0)
         case .wordStar:
             return NSColor(calibratedWhite: 1.0, alpha: 1.0)
         case .greenPhosphor:
-            // Vert phosphore haute intensité (#80FF9E)
             return NSColor(calibratedRed: 0.502, green: 1.0, blue: 0.620, alpha: 1.0)
         case .amberTerminal:
-            // Ambre haute intensité (#FFD24D)
             return NSColor(calibratedRed: 1.0, green: 0.824, blue: 0.302, alpha: 1.0)
         }
     }
@@ -426,20 +410,16 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
                     : NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
             }
         case .valentine:
-            // Frappe au ruban rouge Olivetti
             return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.14)
         case .macintosh1984:
-            // Inversion vidéo 1-bit System 1
             return NSColor(calibratedWhite: 0.0, alpha: 0.92)
         case .dosBlue:
             return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 0.90)
         case .wordStar:
             return NSColor(calibratedWhite: 0.86, alpha: 0.92)
         case .greenPhosphor:
-            // Inversion vidéo phosphore vert
             return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 0.88)
         case .amberTerminal:
-            // Inversion vidéo ambre
             return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 0.88)
         }
     }
@@ -503,6 +483,7 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         }
     }
 }
+
 enum ValentineFontFamily {
     case courierPrime
 
@@ -545,7 +526,6 @@ struct ValentineTypographySnapshot: Equatable {
     let isTypographicApostropheEnabled: Bool
     let isSmartEllipsisEnabled: Bool
     let isSmartEmDashEnabled: Bool
-    let isTypewriterSoundEnabled: Bool
 
     var backgroundColor: NSColor { backgroundPreset.backgroundColor }
     var textColor: NSColor { backgroundPreset.textColor }
@@ -567,8 +547,8 @@ struct ValentineTypographySnapshot: Equatable {
     var isRetroTerminal: Bool { backgroundPreset.isRetroTerminal }
     var accentHexString: String { backgroundPreset.accentHexString }
     var usesThemedAccents: Bool {
-            backgroundPreset.usesThemedAccents
-        }
+        backgroundPreset.usesThemedAccents
+    }
 
     static let `default`: ValentineTypographySnapshot = {
         let size = ValentineFontSizePreset.m.points
@@ -589,8 +569,7 @@ struct ValentineTypographySnapshot: Equatable {
             isFrenchQuotesEnabled: false,
             isTypographicApostropheEnabled: false,
             isSmartEllipsisEnabled: true,
-            isSmartEmDashEnabled: true,
-            isTypewriterSoundEnabled: false
+            isSmartEmDashEnabled: true
         )
     }()
 }
@@ -610,7 +589,6 @@ final class ValentineTypographySettings: ObservableObject {
         static let typographicApostrophe = "valentine.typography.typographicApostrophe"
         static let smartEllipsis = "valentine.typography.smartEllipsis"
         static let smartEmDash = "valentine.typography.smartEmDash"
-        static let typewriterSound = "valentine.typography.typewriterSound"
     }
 
     @Published var sizePreset: ValentineFontSizePreset {
@@ -678,12 +656,6 @@ final class ValentineTypographySettings: ObservableObject {
             UserDefaults.standard.set(isSmartEmDashEnabled, forKey: Keys.smartEmDash)
         }
     }
-    
-    @Published var isTypewriterSoundEnabled: Bool {
-        didSet {
-            UserDefaults.standard.set(isTypewriterSoundEnabled, forKey: Keys.typewriterSound)
-        }
-    }
 
     private init() {
         let defaults = UserDefaults.standard
@@ -733,7 +705,6 @@ final class ValentineTypographySettings: ObservableObject {
         self.isSmartEmDashEnabled = defaults.object(forKey: Keys.smartEmDash) != nil
             ? defaults.bool(forKey: Keys.smartEmDash)
             : true
-        self.isTypewriterSoundEnabled = defaults.bool(forKey: Keys.typewriterSound)
     }
 
     var fontSize: CGFloat {
@@ -769,8 +740,7 @@ final class ValentineTypographySettings: ObservableObject {
             isFrenchQuotesEnabled: isFrenchQuotesEnabled,
             isTypographicApostropheEnabled: isTypographicApostropheEnabled,
             isSmartEllipsisEnabled: isSmartEllipsisEnabled,
-            isSmartEmDashEnabled: isSmartEmDashEnabled,
-            isTypewriterSoundEnabled: false
+            isSmartEmDashEnabled: isSmartEmDashEnabled
         )
     }
 
@@ -814,4 +784,3 @@ final class ValentineTypographySettings: ObservableObject {
         resetWritingToDefaults()
     }
 }
-
