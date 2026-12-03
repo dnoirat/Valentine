@@ -50,22 +50,65 @@ struct ValentineSettingsView: View {
     @ObservedObject private var navigation = ValentineSettingsNavigation.shared
     @ObservedObject private var typography = ValentineTypographySettings.shared
 
+    private var activeAccent: Color {
+        if typography.backgroundPreset == .system {
+            return .accentColor
+        }
+        return Color(nsColor: typography.snapshot.accentColor)
+    }
+
+    private var effectiveColorScheme: ColorScheme {
+        if let explicitScheme = typography.backgroundPreset.colorScheme {
+            return explicitScheme
+        }
+        let match = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
+        return match == .darkAqua ? .dark : .light
+    }
+
     var body: some View {
         TabView(selection: $navigation.selectedTab) {
-            ValentineAppearanceSettingsTab(typography: typography)
+            ValentineAppearanceSettingsTab(typography: typography, accentColor: activeAccent)
                 .tabItem {
                     Label("Apparence", systemImage: "paintbrush")
                 }
                 .tag(ValentineSettingsTab.appearance)
 
-            ValentineWritingSettingsTab(typography: typography)
+            ValentineWritingSettingsTab(typography: typography, accentColor: activeAccent)
                 .tabItem {
                     Label("Écriture", systemImage: "keyboard")
                 }
                 .tag(ValentineSettingsTab.writing)
         }
-        .tint(.accentColor)
+        .tint(activeAccent)
+        .preferredColorScheme(effectiveColorScheme)
+        .onChange(of: typography.backgroundPreset) { _, newPreset in
+            syncSettingsWindowAppearance(for: newPreset)
+        }
+        .onAppear {
+            syncSettingsWindowAppearance(for: typography.backgroundPreset)
+        }
         .frame(width: 440)
+    }
+
+    private func syncSettingsWindowAppearance(for preset: ValentineBackgroundPreset) {
+        let targetAppearance: NSAppearance?
+        switch preset.colorScheme {
+        case .dark:
+            targetAppearance = NSAppearance(named: .darkAqua)
+        case .light:
+            targetAppearance = NSAppearance(named: .aqua)
+        case nil:
+            targetAppearance = nil
+        @unknown default:
+            targetAppearance = nil
+        }
+
+        for window in NSApp.windows where window.canBecomeKey {
+            let identifier = window.identifier?.rawValue.lowercased() ?? ""
+            if identifier.contains("settings") || identifier.contains("preferences") {
+                window.appearance = targetAppearance
+            }
+        }
     }
 }
 
@@ -73,6 +116,7 @@ struct ValentineSettingsView: View {
 
 private struct ValentineAppearanceSettingsTab: View {
     @ObservedObject var typography: ValentineTypographySettings
+    let accentColor: Color
 
     private let inactiveLabelColor = Color.secondary.opacity(0.6)
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
@@ -332,6 +376,13 @@ private struct ValentineAppearanceSettingsTab: View {
                         .fill(Color.black)
                         .frame(width: 5.5, height: 5.5)
                 }
+            } else if preset == .dosBlue {
+                ZStack {
+                    Color(red: 0.0, green: 0.0, blue: 0.667)
+                    Circle()
+                        .fill(Color(red: 0.333, green: 1.0, blue: 1.0))
+                        .frame(width: 5.5, height: 5.5)
+                }
             } else if preset == .wordStar {
                 ZStack {
                     Color.black
@@ -390,7 +441,7 @@ private struct ValentineAppearanceSettingsTab: View {
                 in: 0...Double(maxIndex),
                 step: 1
             )
-            .tint(.accentColor)
+            .tint(accentColor)
 
             GeometryReader { geometry in
                 let usableWidth = max(0, geometry.size.width - (thumbInset * 2))
@@ -403,7 +454,7 @@ private struct ValentineAppearanceSettingsTab: View {
                         Text(label)
                             .font(.system(size: 10, weight: isSelected ? .semibold : .regular))
                             .monospacedDigit()
-                            .foregroundStyle(isSelected ? Color.accentColor : inactiveLabelColor)
+                            .foregroundStyle(isSelected ? accentColor : inactiveLabelColor)
                             .scaleEffect(isSelected ? 1.06 : 1.0)
                             .fixedSize()
                             .position(x: centerX, y: 7)
@@ -447,6 +498,7 @@ private struct ValentineAppearanceSettingsTab: View {
 
 private struct ValentineWritingSettingsTab: View {
     @ObservedObject var typography: ValentineTypographySettings
+    let accentColor: Color
 
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
 
@@ -562,7 +614,7 @@ private struct ValentineWritingSettingsTab: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .tint(.accentColor)
+                .tint(accentColor)
         }
     }
 }
