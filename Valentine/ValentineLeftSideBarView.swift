@@ -56,6 +56,14 @@ struct ValentineLeftSidebarView: View {
 
         return rootURL
     }
+    
+    private var exportableActiveFileURL: URL? {
+            guard let url = activeFileURL,
+                  !ValentineImageStore.isSupportedImageURL(url) else {
+                return nil
+            }
+            return url
+        }
 
     var body: some View {
         Group {
@@ -193,6 +201,28 @@ struct ValentineLeftSidebarView: View {
                         }
 
                         Divider()
+                        
+                        Menu {
+                                Button {
+                                    if let fileURL = exportableActiveFileURL {
+                                        ValentineDocumentExporter.shared.exportFile(at: fileURL, format: .html)
+                                    }
+                                } label: {
+                                    Label("HTML…", systemImage: "doc.richtext")
+                                }
+
+                                Button {
+                                    if let fileURL = exportableActiveFileURL {
+                                        ValentineDocumentExporter.shared.exportFile(at: fileURL, format: .pdf)
+                                                        }
+                                } label: {
+                                                        Label("PDF…", systemImage: "doc.fill")
+                                                    }
+                            } label: {
+                                Label("Exporter", systemImage: "square.and.arrow.up")
+                                                }
+                                                .disabled(exportableActiveFileURL == nil)
+                        
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 12, weight: .semibold))
