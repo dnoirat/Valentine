@@ -21,7 +21,7 @@ struct ValentineSelectionFormats: Equatable {
     var isStrikethrough = false
     var isInlineCode = false
     var isLink = false
-    
+
     static func detect(in text: NSString, range: NSRange) -> ValentineSelectionFormats {
         guard range.length > 0, range.location >= 0, NSMaxRange(range) <= text.length else {
             return ValentineSelectionFormats()
@@ -97,15 +97,131 @@ final class ValentineSelectionOverlayState: ObservableObject {
     }
 }
 
+// MARK: - Style unifié des surfaces flottantes selon le thème actif
+
+private struct ValentineFloatingChromeStyle {
+    let isSystem: Bool
+    let fillColor: Color
+    let borderColor: Color
+    let textColor: Color
+    let secondaryTextColor: Color
+    let accentColor: Color
+    let hoverFillColor: Color
+    let hoverIconColor: Color
+    let activeFillColor: Color
+    let activeIconColor: Color
+    let dividerOpacity: Double
+    let shadowOpacity: Double
+
+    init(typography: ValentineTypographySettings) {
+        let preset = typography.backgroundPreset
+        let snapshot = typography.snapshot
+        let accent = Color(nsColor: snapshot.accentColor)
+        self.isSystem = (preset == .system)
+        self.accentColor = accent
+
+        switch preset {
+        case .dosBlue:
+            let dosBg = Color(red: 0.0, green: 0.0, blue: 0.667)
+            let yellowHighlight = Color(red: 1.0, green: 1.0, blue: 0.333)
+            self.fillColor = snapshot.floatingBarBackgroundColor
+            self.borderColor = snapshot.floatingBarBorderColor
+            self.textColor = Color(nsColor: snapshot.textColor)
+            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
+            self.hoverFillColor = accent
+            self.hoverIconColor = dosBg
+            self.activeFillColor = yellowHighlight
+            self.activeIconColor = dosBg
+            self.dividerOpacity = 0.55
+            self.shadowOpacity = 0.35
+
+        case .wordStar:
+            let wsBlack = Color.black
+            self.fillColor = snapshot.floatingBarBackgroundColor
+            self.borderColor = snapshot.floatingBarBorderColor
+            self.textColor = Color(nsColor: snapshot.textColor)
+            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
+            self.hoverFillColor = Color(white: 0.84)
+            self.hoverIconColor = wsBlack
+            self.activeFillColor = accent
+            self.activeIconColor = wsBlack
+            self.dividerOpacity = 0.55
+            self.shadowOpacity = 0.35
+
+        case .greenPhosphor:
+            let crtBg = Color(red: 0.020, green: 0.047, blue: 0.024)
+            let phosphor = Color(red: 0.200, green: 1.0, blue: 0.400)
+            self.fillColor = snapshot.floatingBarBackgroundColor
+            self.borderColor = snapshot.floatingBarBorderColor
+            self.textColor = Color(nsColor: snapshot.textColor)
+            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
+            self.hoverFillColor = phosphor
+            self.hoverIconColor = crtBg
+            self.activeFillColor = accent
+            self.activeIconColor = crtBg
+            self.dividerOpacity = 0.55
+            self.shadowOpacity = 0.35
+
+        case .amberTerminal:
+            let crtBg = Color(red: 0.059, green: 0.035, blue: 0.008)
+            let amber = Color(red: 1.0, green: 0.690, blue: 0.0)
+            self.fillColor = snapshot.floatingBarBackgroundColor
+            self.borderColor = snapshot.floatingBarBorderColor
+            self.textColor = Color(nsColor: snapshot.textColor)
+            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
+            self.hoverFillColor = amber
+            self.hoverIconColor = crtBg
+            self.activeFillColor = accent
+            self.activeIconColor = crtBg
+            self.dividerOpacity = 0.55
+            self.shadowOpacity = 0.35
+
+        case .macintosh1984:
+            self.fillColor = snapshot.floatingBarBackgroundColor
+            self.borderColor = snapshot.floatingBarBorderColor
+            self.textColor = Color(nsColor: snapshot.textColor)
+            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
+            self.hoverFillColor = .black
+            self.hoverIconColor = .white
+            self.activeFillColor = .black
+            self.activeIconColor = .white
+            self.dividerOpacity = 0.38
+            self.shadowOpacity = 0.12
+
+        case .valentine:
+            self.fillColor = snapshot.floatingBarBackgroundColor
+            self.borderColor = snapshot.floatingBarBorderColor
+            self.textColor = Color(nsColor: snapshot.textColor)
+            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
+            self.hoverFillColor = accent
+            self.hoverIconColor = .white
+            self.activeFillColor = accent
+            self.activeIconColor = .white
+            self.dividerOpacity = 0.38
+            self.shadowOpacity = 0.12
+
+        case .system:
+            self.fillColor = .clear
+            self.borderColor = .clear
+            self.textColor = .primary
+            self.secondaryTextColor = .secondary
+            self.hoverFillColor = accent.opacity(0.12)
+            self.hoverIconColor = accent
+            self.activeFillColor = accent.opacity(0.18)
+            self.activeIconColor = accent
+            self.dividerOpacity = 0.35
+            self.shadowOpacity = 0.10
+        }
+    }
+}
+
+
+
 struct ValentineEmptyEditorView: View {
     @ObservedObject private var typography = ValentineTypographySettings.shared
     @State private var isKeyHovered = false
-    
-    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
 
-    private var systemAccent: Color {
-        Color(nsColor: .controlAccentColor)
-    }
+    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
 
     private var keycapNSImage: NSImage? {
         NSImage(named: "ValentineKeyIcon")
@@ -144,11 +260,11 @@ struct ValentineEmptyEditorView: View {
                 }
 
                 VStack(spacing: 8) {
-                                    Text("VALENTINE")
-                                        .font(Font(snapshot.fontFamily.makeFont(size: 28, weight: .bold)))
-                                        .tracking(6)
-                                        .foregroundStyle(olivettiRed)
-                                        .accessibilityLabel("Valentine")
+                    Text("VALENTINE")
+                        .font(Font(snapshot.fontFamily.makeFont(size: 28, weight: .bold)))
+                        .tracking(6)
+                        .foregroundStyle(olivettiRed)
+                        .accessibilityLabel("Valentine")
 
                     Text("L’éditeur markdown «\u{00A0}made in France\u{00A0}»")
                         .font(Font(snapshot.fontFamily.makeFont(size: 15, weight: .regular)))
@@ -239,45 +355,39 @@ struct ValentineFocusModeExitButton: View {
     @ObservedObject private var typography = ValentineTypographySettings.shared
     @State private var isHovered = false
 
-    private var activeAccent: Color {
-        Color(nsColor: typography.snapshot.accentColor)
-    }
-
-    private var isDosBlue: Bool {
-        typography.backgroundPreset == .dosBlue
-    }
-    
-    private var isRetroTheme: Bool {
-        typography.backgroundPreset.isRetroTerminal
+    private var chrome: ValentineFloatingChromeStyle {
+        ValentineFloatingChromeStyle(typography: typography)
     }
 
     var body: some View {
+        let style = chrome
+
         Button(action: action) {
             Image(systemName: "xmark")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isHovered ? activeAccent : .primary)
+                .foregroundStyle(isHovered ? style.accentColor : style.textColor)
                 .frame(width: 34, height: 34)
                 .background {
-                    if isDosBlue {
-                        Circle()
-                            .fill(typography.snapshot.floatingBarBackgroundColor)
-                            .overlay(
-                                Circle()
-                                    .strokeBorder(
-                                        isHovered ? activeAccent : typography.snapshot.floatingBarBorderColor,
-                                        lineWidth: 1
-                                    )
-                            )
-                    } else {
+                    if style.isSystem {
                         GlassEffectContainer(spacing: 4) {
                             Circle()
                                 .fill(.clear)
                                 .glassEffect(.regular.interactive(), in: .circle)
                         }
                         .allowsHitTesting(false)
+                    } else {
+                        Circle()
+                            .fill(style.fillColor)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(
+                                        isHovered ? style.accentColor : style.borderColor,
+                                        lineWidth: 1
+                                    )
+                            )
                     }
                 }
-                .shadow(color: Color.black.opacity(isDosBlue ? 0.35 : 0.12), radius: 10, x: 0, y: 4)
+                .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 10, x: 0, y: 4)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -318,16 +428,8 @@ struct ValentineBottomFormattingPalette: View {
     @ObservedObject var overlay: ValentineSelectionOverlayState
     @ObservedObject private var typography = ValentineTypographySettings.shared
 
-    private var activeAccent: Color {
-        Color(nsColor: typography.snapshot.accentColor)
-    }
-
-    private var isDosBlue: Bool {
-        typography.backgroundPreset == .dosBlue
-    }
-    
-    private var isRetroTheme: Bool {
-        typography.backgroundPreset.isRetroTerminal
+    private var chrome: ValentineFloatingChromeStyle {
+        ValentineFloatingChromeStyle(typography: typography)
     }
 
     private struct PaletteItem: Identifiable {
@@ -353,17 +455,17 @@ struct ValentineBottomFormattingPalette: View {
     }
 
     private var blockItems: [PaletteItem] {
-            [
-                PaletteItem(id: "quote", systemImage: "text.quote", help: "Citation (⌘')", isActive: false, isDisabled: false, action: .blockquote),
-                PaletteItem(id: "bullet", systemImage: "list.bullet", help: "Liste à puces", isActive: false, isDisabled: false, action: .bulletList),
-                PaletteItem(id: "numbered", systemImage: "list.number", help: "Liste numérotée", isActive: false, isDisabled: false, action: .numberedList),
-                PaletteItem(id: "task", systemImage: "checkmark.square", help: "Liste de tâches (⇧⌘L)", isActive: false, isDisabled: false, action: .taskList),
-                PaletteItem(id: "table", systemImage: "tablecells", help: "Tableau (⌥⌘T)", isActive: false, isDisabled: overlay.isInsideTable, action: .table)
-            ]
-        }
+        [
+            PaletteItem(id: "quote", systemImage: "text.quote", help: "Citation (⌘')", isActive: false, isDisabled: false, action: .blockquote),
+            PaletteItem(id: "bullet", systemImage: "list.bullet", help: "Liste à puces", isActive: false, isDisabled: false, action: .bulletList),
+            PaletteItem(id: "numbered", systemImage: "list.number", help: "Liste numérotée", isActive: false, isDisabled: false, action: .numberedList),
+            PaletteItem(id: "task", systemImage: "checkmark.square", help: "Liste de tâches (⇧⌘L)", isActive: false, isDisabled: false, action: .taskList),
+            PaletteItem(id: "table", systemImage: "tablecells", help: "Tableau (⌥⌘T)", isActive: false, isDisabled: overlay.isInsideTable, action: .table)
+        ]
+    }
 
     var body: some View {
-        let accent = activeAccent
+        let style = chrome
 
         HStack(spacing: 2) {
             ForEach(inlineItems) { item in
@@ -372,18 +474,18 @@ struct ValentineBottomFormattingPalette: View {
                     help: item.help,
                     isActive: item.isActive,
                     isDisabled: item.isDisabled,
-                    accentColor: accent
+                    style: style
                 ) {
                     overlay.apply(item.action)
                 }
             }
 
-            Divider()
-                .frame(height: 16)
-                .opacity(isDosBlue ? 0.55 : 0.35)
+            Rectangle()
+                .fill(style.borderColor == .clear ? Color.primary.opacity(style.dividerOpacity) : style.borderColor)
+                .frame(width: 1, height: 16)
                 .padding(.horizontal, 4)
 
-            ValentineHeadingHoverButton(accentColor: accent, isDosBlue: isDosBlue) { level in
+            ValentineHeadingHoverButton(style: style) { level in
                 overlay.apply(.heading(level: level))
             }
 
@@ -393,7 +495,7 @@ struct ValentineBottomFormattingPalette: View {
                     help: item.help,
                     isActive: item.isActive,
                     isDisabled: item.isDisabled,
-                    accentColor: accent
+                    style: style
                 ) {
                     overlay.apply(item.action)
                 }
@@ -404,7 +506,7 @@ struct ValentineBottomFormattingPalette: View {
                 help: "Insérer une image (⇧⌘I)",
                 isActive: false,
                 isDisabled: false,
-                accentColor: accent
+                style: style
             ) {
                 overlay.insertImage()
             }
@@ -412,29 +514,28 @@ struct ValentineBottomFormattingPalette: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background {
-            if isDosBlue {
-                Capsule()
-                    .fill(typography.snapshot.floatingBarBackgroundColor)
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(typography.snapshot.floatingBarBorderColor, lineWidth: 1)
-                    )
-            } else {
+            if style.isSystem {
                 GlassEffectContainer(spacing: 4) {
                     Capsule()
                         .fill(.clear)
                         .glassEffect(.regular.interactive(), in: .capsule)
                 }
                 .allowsHitTesting(false)
+            } else {
+                Capsule()
+                    .fill(style.fillColor)
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(style.borderColor, lineWidth: 1)
+                    )
             }
         }
-        .shadow(color: Color.black.opacity(isDosBlue ? 0.35 : 0.10), radius: 12, x: 0, y: 4)
+        .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 12, x: 0, y: 4)
     }
 }
 
 private struct ValentineHeadingHoverButton: View {
-    let accentColor: Color
-    let isDosBlue: Bool
+    let style: ValentineFloatingChromeStyle
     let onSelectLevel: (Int) -> Void
 
     @State private var isHoveringButton = false
@@ -471,12 +572,12 @@ private struct ValentineHeadingHoverButton: View {
             onSelectLevel(1)
         } label: {
             Image(systemName: "textformat.size")
-                .font(.system(size: 12, weight: .regular))
-                .foregroundStyle(isMenuVisible ? accentColor : .primary)
+                .font(.system(size: 12, weight: isMenuVisible ? .semibold : .regular))
+                .foregroundStyle(isMenuVisible ? style.hoverIconColor : style.textColor)
                 .frame(width: 30, height: 28)
                 .background {
                     Circle()
-                        .fill(accentColor.opacity(isMenuVisible ? 0.16 : 0.0))
+                        .fill(isMenuVisible ? style.hoverFillColor : .clear)
                 }
                 .contentShape(Circle())
         }
@@ -502,7 +603,7 @@ private struct ValentineHeadingHoverButton: View {
                         ForEach(1...6, id: \.self) { level in
                             ValentineHeadingLevelPill(
                                 level: level,
-                                accentColor: accentColor
+                                style: style
                             ) {
                                 closeImmediately()
                                 onSelectLevel(level)
@@ -512,23 +613,23 @@ private struct ValentineHeadingHoverButton: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 4)
                     .background {
-                        if isDosBlue {
-                            Capsule()
-                                .fill(ValentineTypographySettings.shared.snapshot.floatingBarBackgroundColor)
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(ValentineTypographySettings.shared.snapshot.floatingBarBorderColor, lineWidth: 1)
-                                )
-                        } else {
+                        if style.isSystem {
                             GlassEffectContainer(spacing: 2) {
                                 Capsule()
                                     .fill(.clear)
                                     .glassEffect(.regular.interactive(), in: .capsule)
                             }
                             .allowsHitTesting(false)
+                        } else {
+                            Capsule()
+                                .fill(style.fillColor)
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(style.borderColor, lineWidth: 1)
+                                )
                         }
                     }
-                    .shadow(color: Color.black.opacity(isDosBlue ? 0.35 : 0.12), radius: 10, x: 0, y: 4)
+                    .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 10, x: 0, y: 4)
 
                     // Pont transparent de 8 pt reliant la capsule au bouton pour éviter toute perte de survol
                     Color.clear
@@ -564,7 +665,7 @@ private struct ValentineHeadingHoverButton: View {
 
 private struct ValentineHeadingLevelPill: View {
     let level: Int
-    let accentColor: Color
+    let style: ValentineFloatingChromeStyle
     let action: () -> Void
 
     @State private var isHovered = false
@@ -573,11 +674,11 @@ private struct ValentineHeadingLevelPill: View {
         Button(action: action) {
             Text("H\(level)")
                 .font(.system(size: 11, weight: isHovered || level <= 2 ? .semibold : .regular))
-                .foregroundStyle(isHovered ? accentColor : .primary)
+                .foregroundStyle(isHovered ? style.hoverIconColor : style.textColor)
                 .frame(width: 26, height: 24)
                 .background {
                     Circle()
-                        .fill(accentColor.opacity(isHovered ? 0.18 : 0.0))
+                        .fill(isHovered ? style.hoverFillColor : .clear)
                 }
                 .contentShape(Circle())
         }
@@ -596,40 +697,46 @@ private struct ValentinePaletteButton: View {
     let help: String
     let isActive: Bool
     var isDisabled: Bool = false
-    let accentColor: Color
+    let style: ValentineFloatingChromeStyle
     let action: () -> Void
 
     @State private var isHovered = false
 
     private var iconColor: Color {
         if isDisabled {
-            return .secondary.opacity(0.45)
-        }
-        if isActive || isHovered {
-            return accentColor
-        }
-        return .primary
-    }
-
-    private var badgeOpacity: Double {
-        if isDisabled {
-            return 0.0
+            return style.secondaryTextColor.opacity(0.45)
         }
         if isActive {
-            return isHovered ? 0.24 : 0.16
+            return style.activeIconColor
         }
-        return isHovered ? 0.12 : 0.0
+        if isHovered {
+            return style.hoverIconColor
+        }
+        return style.textColor
+    }
+
+    private var fillBackground: Color {
+        if isDisabled {
+            return .clear
+        }
+        if isActive {
+            return style.activeFillColor
+        }
+        if isHovered {
+            return style.hoverFillColor
+        }
+        return .clear
     }
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 12, weight: isActive ? .semibold : .regular))
+                .font(.system(size: 12, weight: isActive || isHovered ? .semibold : .regular))
                 .foregroundStyle(iconColor)
                 .frame(width: 30, height: 28)
                 .background {
                     Circle()
-                        .fill(accentColor.opacity(badgeOpacity))
+                        .fill(fillBackground)
                 }
                 .contentShape(Circle())
         }
