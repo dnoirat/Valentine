@@ -512,15 +512,23 @@ final class MarkdownHighlighter {
     }
 
     private static func buildHeadingFonts(for typography: ValentineTypographySnapshot) -> [Int: NSFont] {
-        var result: [Int: NSFont] = [:]
-        for level in 1...6 {
-            let scaleOffset = CGFloat(7 - level) * 2
-            let size = typography.fontSize + max(1, scaleOffset)
-            let weight: NSFont.Weight = level >= 5 ? .regular : .bold
-            result[level] = typography.fontFamily.makeFont(size: size, weight: weight)
+            let sizes: [Int: CGFloat] = [
+                1: 40,
+                2: 32,
+                3: 28,
+                4: 24,
+                5: 20,
+                6: 18
+            ]
+
+            var result: [Int: NSFont] = [:]
+            for level in 1...6 {
+                let size = sizes[level] ?? typography.fontSize
+                let weight: NSFont.Weight = level >= 5 ? .regular : .bold
+                result[level] = typography.fontFamily.makeFont(size: size, weight: weight)
+            }
+            return result
         }
-        return result
-    }
 
     private static func buildParagraphStyle(
         lineSpacing: CGFloat,

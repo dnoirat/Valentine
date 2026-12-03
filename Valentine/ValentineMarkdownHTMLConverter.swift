@@ -505,17 +505,18 @@ enum ValentineMarkdownHTMLConverter {
             max-width: 68ch;
             margin: 0 auto;
           }
-          h1, h2, h3, h4, h5, h6 {
-            line-height: 1.3;
-            margin: 1.6em 0 0.6em;
-            font-weight: 700;
-            color: var(--text);
-          }
-          h1 { font-size: 1.75em; margin-top: 0; }
-          h2 { font-size: 1.40em; }
-          h3 { font-size: 1.20em; }
-          h4 { font-size: 1.08em; }
-          h5, h6 { font-size: 1em; font-weight: 400; color: var(--secondary); }
+        h1, h2, h3, h4, h5, h6 {
+                    line-height: 1.25;
+                    margin: 1.5em 0 0.55em;
+                    font-weight: 700;
+                    color: var(--text);
+                  }
+                  h1 { font-size: 40px; margin-top: 0; }
+                  h2 { font-size: 32px; }
+                  h3 { font-size: 28px; }
+                  h4 { font-size: 24px; }
+                  h5 { font-size: 20px; font-weight: 400; color: var(--secondary); }
+                  h6 { font-size: 18px; font-weight: 400; color: var(--secondary); }
           p {
             margin: 0 0 1.1em;
           }
