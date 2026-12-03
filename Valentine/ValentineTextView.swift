@@ -1224,89 +1224,134 @@ private extension ValentineTextView {
     }
     
     func handleSmartPairTyping(_ char: String) -> Bool {
-        guard isEditable, let storage = textStorage else { return false }
-        
-        let pairs: [String: String] = [
-            "(": ")",
-            "[": "]",
-            "{": "}",
-            "«": "»",
-            "\"": "\"",
-            "'": "'",
-            "`": "`"
-        ]
-        let closingChars: Set<String> = [")", "]", "}", "»", "\"", "'", "`"]
-        
-        let nsText = storage.string as NSString
-        let selection = selectedRange()
-        
-        // 1. Saut par-dessus le caractère fermant si déjà présent juste après le curseur
-                if selection.length == 0,
-                   closingChars.contains(char),
-                   selection.location < nsText.length {
-                    let nextChar = nsText.substring(with: NSRange(location: selection.location, length: 1))
-                    if nextChar == char {
-                        setSelectedRange(NSRange(location: selection.location + 1, length: 0))
-                        return true
-                    }
-                    // Si les guillemets français sont actifs, taper " devant » saute par-dessus »
-                    if char == "\"",
-                       ValentineTypographySettings.shared.isFrenchQuotesEnabled,
-                       nextChar == "»" {
-                        setSelectedRange(NSRange(location: selection.location + 1, length: 0))
-                        return true
-                    }
+            guard isEditable, let storage = textStorage else { return false }
+            
+            let pairs: [String: String] = [
+                "[": "]",
+                "{": "}",
+                "`": "`"
+            ]
+            let wrapOnlyPairs: [String: String] = [
+                "(": ")",
+                "\"": "\"",
+                "'": "'",
+                "«": "»"
+            ]
+            let closingChars: Set<String> = ["]", "}", "`"]
+            
+            let nsText = storage.string as NSString
+            let selection = selectedRange()
+            
+            // 1. Saut par-dessus le caractère fermant pour ], }, `
+            if selection.length == 0,
+               closingChars.contains(char),
+               selection.location < nsText.length {
+                let nextChar = nsText.substring(with: NSRange(location: selection.location, length: 1))
+                if nextChar == char {
+                    setSelectedRange(NSRange(location: selection.location + 1, length: 0))
+                    return true
                 }
-
-                // 2. Ouverture d'une paire
-                guard var closing = pairs[char] else { return false }
-                var opening = char
-                var innerPadding = ""
-
+            }
+            
+        // 2. Guillemets typographiques français « … » lors de la frappe de "
                 if char == "\"", ValentineTypographySettings.shared.isFrenchQuotesEnabled {
-                    opening = "«"
-                    closing = "»"
-                    innerPadding = "\u{00A0}" // Espace insécable typographique française
-                }
-
-                if selection.length > 0 {
-                    let selectedText = nsText.substring(with: selection)
-                    let wrapped = "\(opening)\(innerPadding)\(selectedText)\(innerPadding)\(closing)"
-                    if shouldChangeText(in: selection, replacementString: wrapped) {
-                        storage.replaceCharacters(in: selection, with: wrapped)
-                        didChangeText()
-                        let offset = (opening as NSString).length + (innerPadding as NSString).length
-                        setSelectedRange(NSRange(location: selection.location + offset, length: selection.length))
-                    }
-                    return true
-                } else {
-                    // Ne pas auto-fermer l'apostrophe ' après une lettre ou un chiffre (ex. "l'arbre", "aujourd'hui")
-                    if char == "'", selection.location > 0 {
-                        let prevChar = nsText.substring(with: NSRange(location: selection.location - 1, length: 1))
-                        if let scalar = prevChar.unicodeScalars.first,
-                           CharacterSet.alphanumerics.contains(scalar) {
-                            return false
+                    let opening = "«"
+                    let closing = "»"
+                    let innerPadding = "\u{00A0}" // Espace insécable typographique française
+                    
+                    if selection.length > 0 {
+                        let selectedText = nsText.substring(with: selection)
+                        let wrapped = "\(opening)\(innerPadding)\(selectedText)\(innerPadding)\(closing)"
+                        if shouldChangeText(in: selection, replacementString: wrapped) {
+                            storage.replaceCharacters(in: selection, with: wrapped)
+                            didChangeText()
+                            let offset = (opening as NSString).length + (innerPadding as NSString).length
+                            setSelectedRange(NSRange(location: selection.location + offset, length: selection.length))
+                        }
+                    } else {
+                        // Vérifie s'il existe un « non fermé sur la ligne courante avant le curseur
+                        let lineRange = nsText.lineRange(for: NSRange(location: selection.location, length: 0))
+                        let beforeLength = selection.location - lineRange.location
+                        let textBeforeCaret = beforeLength > 0
+                            ? nsText.substring(with: NSRange(location: lineRange.location, length: beforeLength))
+                            : ""
+                        let lastOpen = textBeforeCaret.range(of: opening, options: .backwards)?.lowerBound
+                        let lastClose = textBeforeCaret.range(of: closing, options: .backwards)?.lowerBound
+                        let hasUnclosedFrenchQuote: Bool = {
+                            guard let lastOpen else { return false }
+                            guard let lastClose else { return true }
+                            return lastOpen > lastClose
+                        }()
+                        
+                        if hasUnclosedFrenchQuote {
+                            // Évite un double espace si l'utilisateur a déjà tapé un espace avant de fermer
+                            let endsWithSpace = textBeforeCaret.hasSuffix(" ") || textBeforeCaret.hasSuffix(innerPadding)
+                            let closingText = endsWithSpace ? closing : "\(innerPadding)\(closing)"
+                            if shouldChangeText(in: selection, replacementString: closingText) {
+                                storage.replaceCharacters(in: selection, with: closingText)
+                                didChangeText()
+                                let offset = (closingText as NSString).length
+                                setSelectedRange(NSRange(location: selection.location + offset, length: 0))
+                            }
+                        } else {
+                            let openingText = "\(opening)\(innerPadding)"
+                            if shouldChangeText(in: selection, replacementString: openingText) {
+                                storage.replaceCharacters(in: selection, with: openingText)
+                                didChangeText()
+                                let offset = (openingText as NSString).length
+                                setSelectedRange(NSRange(location: selection.location + offset, length: 0))
+                            }
                         }
                     }
-
-                    // Évite le triple backtick (blocs de code ```) si deux backticks précèdent déjà
-                    if char == "`", selection.location >= 2 {
-                        let prevTwo = nsText.substring(with: NSRange(location: selection.location - 2, length: 2))
-                        if prevTwo == "``" {
-                            return false
-                        }
-                    }
-
-                    let pairText = "\(opening)\(innerPadding)\(innerPadding)\(closing)"
-                    if shouldChangeText(in: selection, replacementString: pairText) {
-                        storage.replaceCharacters(in: selection, with: pairText)
-                        didChangeText()
-                        let offset = (opening as NSString).length + (innerPadding as NSString).length
-                        setSelectedRange(NSRange(location: selection.location + offset, length: 0))
-                    }
                     return true
                 }
-    }
+            
+            // 3. Encadrement d'une sélection active avec (, ", ' ou « (sans auto-fermeture sans sélection)
+            if let wrapClosing = wrapOnlyPairs[char] {
+                guard selection.length > 0 else { return false }
+                let selectedText = nsText.substring(with: selection)
+                let wrapped = "\(char)\(selectedText)\(wrapClosing)"
+                if shouldChangeText(in: selection, replacementString: wrapped) {
+                    storage.replaceCharacters(in: selection, with: wrapped)
+                    didChangeText()
+                    let offset = (char as NSString).length
+                    setSelectedRange(NSRange(location: selection.location + offset, length: selection.length))
+                }
+                return true
+            }
+            
+            // 4. Auto-fermeture des paires restantes ([, {, `)
+            guard let closing = pairs[char] else { return false }
+            
+            if selection.length > 0 {
+                let selectedText = nsText.substring(with: selection)
+                let wrapped = "\(char)\(selectedText)\(closing)"
+                if shouldChangeText(in: selection, replacementString: wrapped) {
+                    storage.replaceCharacters(in: selection, with: wrapped)
+                    didChangeText()
+                    let offset = (char as NSString).length
+                    setSelectedRange(NSRange(location: selection.location + offset, length: selection.length))
+                }
+                return true
+            } else {
+                // Évite le triple backtick (blocs de code ```) si deux backticks précèdent déjà
+                if char == "`", selection.location >= 2 {
+                    let prevTwo = nsText.substring(with: NSRange(location: selection.location - 2, length: 2))
+                    if prevTwo == "``" {
+                        return false
+                    }
+                }
+                
+                let pairText = "\(char)\(closing)"
+                if shouldChangeText(in: selection, replacementString: pairText) {
+                    storage.replaceCharacters(in: selection, with: pairText)
+                    didChangeText()
+                    let offset = (char as NSString).length
+                    setSelectedRange(NSRange(location: selection.location + offset, length: 0))
+                }
+                return true
+            }
+        }
     
     // MARK: - Bouton contextuel de cellule de tableau
     
