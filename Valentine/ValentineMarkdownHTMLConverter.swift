@@ -399,8 +399,11 @@ enum ValentineMarkdownHTMLConverter {
                     "<del>\(ns.substring(with: match.range(at: 1)))</del>"
         }
         working = replacingRegex(#"~~([^~\n]+?)~~"#, in: working) { match, ns in
-            "<del>\(ns.substring(with: match.range(at: 1)))</del>"
-        }
+                    "<del>\(ns.substring(with: match.range(at: 1)))</del>"
+                }
+        working = replacingRegex(#"(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#, in: working) { match, ns in
+                    "<u>\(ns.substring(with: match.range(at: 1)))</u>"
+                }
         working = replacingRegex(#"==([^=\n]+?)=="#, in: working) { match, ns in
             "<mark>\(ns.substring(with: match.range(at: 1)))</mark>"
         }
