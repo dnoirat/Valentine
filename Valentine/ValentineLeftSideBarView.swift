@@ -7,6 +7,7 @@ struct ValentineLeftSidebarView: View {
     }
 
     @ObservedObject private var workspace = ValentineWorkspaceManager.shared
+    @ObservedObject private var typography = ValentineTypographySettings.shared
     let activeFileURL: URL?
     let onSelectFile: (URL) -> Void
     let onItemRenamed: (URL, URL) -> Void
@@ -21,7 +22,18 @@ struct ValentineLeftSidebarView: View {
     @State private var creationDraft: String = ""
     @State private var itemPendingDeletion: ValentineFileNode?
 
-    static let accentColor = Color.accentColor
+    static var accentColor: Color {
+        let settings = ValentineTypographySettings.shared
+        return settings.backgroundPreset == .system
+            ? .accentColor
+            : Color(nsColor: settings.snapshot.accentColor)
+    }
+
+    private var themeAccentColor: Color {
+        typography.backgroundPreset == .system
+            ? .accentColor
+            : Color(nsColor: typography.snapshot.accentColor)
+    }
 
     private var activeCreationDirectory: URL? {
         guard let rootURL = workspace.rootFolderURL else { return nil }
@@ -46,43 +58,44 @@ struct ValentineLeftSidebarView: View {
     }
 
     var body: some View {
-            Group {
-                if let rootURL = workspace.rootFolderURL {
-                    folderContentView(rootURL: rootURL)
-                } else {
-                    emptyStateView
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
-            .onChange(of: workspace.rootFolderURL) { _, _ in
-                expandedFolderIDs.removeAll()
-                selectedFolderURL = nil
-                renamingNodeURL = nil
-                pendingCreation = nil
-            }
-            .alert(
-                itemPendingDeletion?.isDirectory == true ? "Supprimer le dossier ?" : "Supprimer le fichier ?",
-                isPresented: Binding(
-                    get: { itemPendingDeletion != nil },
-                    set: { if !$0 { itemPendingDeletion = nil } }
-                ),
-                presenting: itemPendingDeletion
-            ) { node in
-                Button("Placer dans la corbeille", role: .destructive) {
-                    confirmDelete(node)
-                }
-                Button("Annuler", role: .cancel) {
-                    itemPendingDeletion = nil
-                }
-            } message: { node in
-                if node.isDirectory {
-                    Text("Le dossier « \(node.name) » et tout son contenu seront déplacés dans la corbeille.")
-                } else {
-                    Text("Le fichier « \(node.name) » sera déplacé dans la corbeille.")
-                }
+        Group {
+            if let rootURL = workspace.rootFolderURL {
+                folderContentView(rootURL: rootURL)
+            } else {
+                emptyStateView
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .tint(themeAccentColor)
+        .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
+        .onChange(of: workspace.rootFolderURL) { _, _ in
+            expandedFolderIDs.removeAll()
+            selectedFolderURL = nil
+            renamingNodeURL = nil
+            pendingCreation = nil
+        }
+        .alert(
+            itemPendingDeletion?.isDirectory == true ? "Supprimer le dossier ?" : "Supprimer le fichier ?",
+            isPresented: Binding(
+                get: { itemPendingDeletion != nil },
+                set: { if !$0 { itemPendingDeletion = nil } }
+            ),
+            presenting: itemPendingDeletion
+        ) { node in
+            Button("Placer dans la corbeille", role: .destructive) {
+                confirmDelete(node)
+            }
+            Button("Annuler", role: .cancel) {
+                itemPendingDeletion = nil
+            }
+        } message: { node in
+            if node.isDirectory {
+                Text("Le dossier « \(node.name) » et tout son contenu seront déplacés dans la corbeille.")
+            } else {
+                Text("Le fichier « \(node.name) » sera déplacé dans la corbeille.")
+            }
+        }
+    }
 
     private var emptyStateView: some View {
         VStack {
@@ -94,7 +107,7 @@ struct ValentineLeftSidebarView: View {
                     .font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(.borderedProminent)
-            .tint(Self.accentColor)
+            .tint(themeAccentColor)
             .controlSize(.regular)
             Spacer()
         }
@@ -122,77 +135,76 @@ struct ValentineLeftSidebarView: View {
                         } label: {
                             Label("Choisir un dossier racine…", systemImage: "folder")
                         }
-                        
+
                         Divider()
 
-                        
                         Button {
-                                                startInlineCreation(isDirectory: false)
-                                            } label: {
-                                                Label("Nouveau fichier", systemImage: "doc.badge.plus")
-                                            }
+                            startInlineCreation(isDirectory: false)
+                        } label: {
+                            Label("Nouveau fichier", systemImage: "doc.badge.plus")
+                        }
 
-                                            Button {
-                                                startInlineCreation(isDirectory: true)
-                                            } label: {
-                                                Label("Nouveau dossier", systemImage: "folder.badge.plus")
-                                            }
-
-                                            Divider()
-
-                                            Button {
-                                                workspace.isImgFolderHidden.toggle()
-                                            } label: {
-                                                Label(
-                                                    workspace.isImgFolderHidden
-                                                        ? "Afficher le dossier img"
-                                                        : "Masquer le dossier img",
-                                                    systemImage: workspace.isImgFolderHidden ? "eye" : "eye.slash"
-                                                )
-                                            }
-                        
                         Button {
-                                                    workspace.showFileExtensions.toggle()
-                                                } label: {
-                                                    Label(
-                                                        workspace.showFileExtensions
-                                                            ? "Masquer les extensions de fichiers"
-                                                            : "Afficher les extensions de fichiers",
-                                                        systemImage: workspace.showFileExtensions ? "eye.slash" : "eye"
-                                                    )
-                                                }
+                            startInlineCreation(isDirectory: true)
+                        } label: {
+                            Label("Nouveau dossier", systemImage: "folder.badge.plus")
+                        }
 
-                                            Divider()
+                        Divider()
 
-                                            Menu {
-                                                ForEach(ValentineWorkspaceSortOrder.allCases) { order in
-                                                    Button {
-                                                        workspace.sortOrder = order
-                                                    } label: {
-                                                        if workspace.sortOrder == order {
-                                                            Label(order.title, systemImage: "checkmark")
-                                                        } else {
-                                                            Text(order.title)
-                                                        }
-                                                    }
-                                                }
-                                            } label: {
-                                                Label("Trier par", systemImage: "arrow.up.arrow.down")
-                                            }
+                        Button {
+                            workspace.isImgFolderHidden.toggle()
+                        } label: {
+                            Label(
+                                workspace.isImgFolderHidden
+                                    ? "Afficher le dossier img"
+                                    : "Masquer le dossier img",
+                                systemImage: workspace.isImgFolderHidden ? "eye" : "eye.slash"
+                            )
+                        }
 
-                                            Divider()
+                        Button {
+                            workspace.showFileExtensions.toggle()
+                        } label: {
+                            Label(
+                                workspace.showFileExtensions
+                                    ? "Masquer les extensions de fichiers"
+                                    : "Afficher les extensions de fichiers",
+                                systemImage: workspace.showFileExtensions ? "eye.slash" : "eye"
+                            )
+                        }
 
-                                        } label: {
-                                            Image(systemName: "ellipsis")
-                                                .font(.system(size: 12, weight: .semibold))
-                                                .foregroundStyle(.secondary)
-                                                .frame(width: 22, height: 18)
-                                                .contentShape(Rectangle())
-                                        }
-                                        .menuStyle(.borderlessButton)
-                                        .menuIndicator(.hidden)
-                                        .fixedSize()
-                                        .help("Options du dossier")                }
+                        Divider()
+
+                        Menu {
+                            ForEach(ValentineWorkspaceSortOrder.allCases) { order in
+                                Button {
+                                    workspace.sortOrder = order
+                                } label: {
+                                    if workspace.sortOrder == order {
+                                        Label(order.title, systemImage: "checkmark")
+                                    } else {
+                                        Text(order.title)
+                                    }
+                                }
+                            }
+                        } label: {
+                            Label("Trier par", systemImage: "arrow.up.arrow.down")
+                        }
+
+                        Divider()
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 22, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Options du dossier")
+                }
 
                 if workspace.items.isEmpty && pendingCreation == nil {
                     VStack(spacing: 6) {
@@ -405,6 +417,7 @@ struct ValentineLeftSidebarView: View {
 // MARK: - Ligne de création inline
 
 private struct ValentineInlineCreationRow: View {
+    @ObservedObject private var typography = ValentineTypographySettings.shared
     let isDirectory: Bool
     let depth: Int
     @Binding var draft: String
@@ -413,11 +426,17 @@ private struct ValentineInlineCreationRow: View {
 
     @FocusState private var isFieldFocused: Bool
 
+    private var rowAccentColor: Color {
+        typography.backgroundPreset == .system
+            ? .accentColor
+            : Color(nsColor: typography.snapshot.accentColor)
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: isDirectory ? "folder" : "doc.text")
                 .font(.system(size: 11))
-                .foregroundStyle(ValentineLeftSidebarView.accentColor)
+                .foregroundStyle(rowAccentColor)
                 .frame(width: 14)
 
             TextField(isDirectory ? "Nom du dossier" : "Nom du fichier", text: $draft)
@@ -431,7 +450,7 @@ private struct ValentineInlineCreationRow: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(ValentineLeftSidebarView.accentColor.opacity(0.8), lineWidth: 1)
+                        .strokeBorder(rowAccentColor.opacity(0.8), lineWidth: 1)
                 )
                 .focused($isFieldFocused)
                 .onSubmit {
@@ -570,6 +589,7 @@ private struct ValentineFileBranchView: View {
 
 private struct ValentineFileRowView: View {
     @ObservedObject private var workspace = ValentineWorkspaceManager.shared
+    @ObservedObject private var typography = ValentineTypographySettings.shared
     let node: ValentineFileNode
     let depth: Int
     let isExpanded: Bool
@@ -590,6 +610,12 @@ private struct ValentineFileRowView: View {
         ValentineImageStore.isSupportedImageURL(node.url) ? "photo" : "doc.text"
     }
 
+    private var rowAccentColor: Color {
+        typography.backgroundPreset == .system
+            ? .accentColor
+            : Color(nsColor: typography.snapshot.accentColor)
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             if node.isDirectory {
@@ -605,7 +631,7 @@ private struct ValentineFileRowView: View {
             } else {
                 Image(systemName: fileIconName)
                     .font(.system(size: 11))
-                    .foregroundStyle(isActive ? ValentineLeftSidebarView.accentColor : .secondary)
+                    .foregroundStyle(isActive ? rowAccentColor : .secondary)
                     .frame(width: 14)
             }
 
@@ -621,7 +647,7 @@ private struct ValentineFileRowView: View {
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(ValentineLeftSidebarView.accentColor.opacity(0.8), lineWidth: 1)
+                            .strokeBorder(rowAccentColor.opacity(0.8), lineWidth: 1)
                     )
                     .focused($isRenameFieldFocused)
                     .onSubmit {
@@ -642,19 +668,19 @@ private struct ValentineFileRowView: View {
                     }
             } else {
                 Button(action: onTapLabel) {
-                                    HStack(spacing: 0) {
-                                        Text(workspace.showFileExtensions ? node.name : node.displayName)
-                                            .font(.system(size: 12, weight: isActive && !node.isDirectory ? .semibold : .regular))
-                                            .foregroundStyle(isActive && !node.isDirectory ? ValentineLeftSidebarView.accentColor : .primary)
-                                            .lineLimit(1)
-                                            .truncationMode(.tail)
+                    HStack(spacing: 0) {
+                        Text(workspace.showFileExtensions ? node.name : node.displayName)
+                            .font(.system(size: 12, weight: isActive && !node.isDirectory ? .semibold : .regular))
+                            .foregroundStyle(isActive && !node.isDirectory ? rowAccentColor : .primary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
 
-                                        Spacer(minLength: 0)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(.leading, CGFloat(depth) * 12 + 4)
@@ -668,47 +694,47 @@ private struct ValentineFileRowView: View {
             isHovering = hovering
         }
         .contextMenu {
-                    if !node.isDirectory && !ValentineImageStore.isSupportedImageURL(node.url) {
-                        Menu {
-                            Button {
-                                ValentineDocumentExporter.shared.exportFile(at: node.url, format: .html)
-                            } label: {
-                                Label("HTML…", systemImage: "doc.richtext")
-                            }
-
-                            Button {
-                                ValentineDocumentExporter.shared.exportFile(at: node.url, format: .pdf)
-                            } label: {
-                                Label("PDF…", systemImage: "doc.fill")
-                            }
-                        } label: {
-                            Label("Exporter", systemImage: "square.and.arrow.up")
-                        }
-
-                        Divider()
+            if !node.isDirectory && !ValentineImageStore.isSupportedImageURL(node.url) {
+                Menu {
+                    Button {
+                        ValentineDocumentExporter.shared.exportFile(at: node.url, format: .html)
+                    } label: {
+                        Label("HTML…", systemImage: "doc.richtext")
                     }
 
                     Button {
-                        onRequestRename()
+                        ValentineDocumentExporter.shared.exportFile(at: node.url, format: .pdf)
                     } label: {
-                        Label("Renommer", systemImage: "pencil")
+                        Label("PDF…", systemImage: "doc.fill")
                     }
-
-                    Divider()
-
-                    Button(role: .destructive) {
-                        onRequestDelete()
-                    } label: {
-                        Label("Placer dans la corbeille", systemImage: "trash")
-                    }
+                } label: {
+                    Label("Exporter", systemImage: "square.and.arrow.up")
                 }
+
+                Divider()
+            }
+
+            Button {
+                onRequestRename()
+            } label: {
+                Label("Renommer", systemImage: "pencil")
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                onRequestDelete()
+            } label: {
+                Label("Placer dans la corbeille", systemImage: "trash")
+            }
+        }
     }
 
     private var backgroundColor: Color {
         if isActive {
             return node.isDirectory
                 ? Color.primary.opacity(0.09)
-                : ValentineLeftSidebarView.accentColor.opacity(0.11)
+                : rowAccentColor.opacity(0.11)
         }
         if isHovering {
             return Color.primary.opacity(0.06)
