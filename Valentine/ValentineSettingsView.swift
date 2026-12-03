@@ -127,12 +127,13 @@ private struct ValentineAppearanceSettingsTab: View {
     private let backgroundPresets = ValentineBackgroundPreset.allCases
 
     private var isDefaultAppearance: Bool {
-        typography.sizePreset == .m
-            && typography.lineSpacingPreset == .oneHalf
-            && typography.columnWidthPreset == .sixtyFour
-            && typography.firstLineIndentPreset == .none
-            && typography.backgroundPreset == .system
-    }
+            typography.fontFamily == .courierPrime
+                && typography.sizePreset == .m
+                && typography.lineSpacingPreset == .oneHalf
+                && typography.columnWidthPreset == .sixtyFour
+                && typography.firstLineIndentPreset == .none
+                && typography.backgroundPreset == .system
+        }
 
     private var sizeIndex: Int {
         sizePresets.firstIndex(of: typography.sizePreset) ?? 2
@@ -256,12 +257,32 @@ private struct ValentineAppearanceSettingsTab: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 14) {
-                sectionHeader("TYPOGRAPHIE")
+                            sectionHeader("TYPOGRAPHIE")
 
-                settingBlock(
-                    title: "Taille de police",
-                    value: "\(typography.sizePreset.rawValue) · \(Int(typography.fontSize)) pt"
-                ) {
+                            HStack {
+                                Text("Police")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.primary)
+
+                                Spacer()
+
+                                Picker("", selection: $typography.fontFamily) {
+                                    ForEach(ValentineFontFamily.allCases) { family in
+                                        Text(family.title)
+                                            .font(Font(family.makeFont(size: 12)))
+                                            .tag(family)
+                                    }
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.menu)
+                                .frame(width: 190, alignment: .trailing)
+                            }
+
+                            settingBlock(
+                                title: "Taille de police",
+                                value: "\(typography.sizePreset.rawValue) · \(Int(typography.fontSize)) pt"
+                            ) {
+                                
                     tickSlider(
                         value: sizeIndexBinding,
                         labels: sizePresets.map(\.rawValue),

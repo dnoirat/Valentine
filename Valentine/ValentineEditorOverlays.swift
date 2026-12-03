@@ -219,7 +219,6 @@ private struct ValentineFloatingChromeStyle {
 
 struct ValentineEmptyEditorView: View {
     @ObservedObject private var typography = ValentineTypographySettings.shared
-    @State private var isKeyHovered = false
 
     private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
 
@@ -244,32 +243,21 @@ struct ValentineEmptyEditorView: View {
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 96, height: 96)
                         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .scaleEffect(isKeyHovered ? 0.945 : 1.0)
-                        .offset(y: isKeyHovered ? 3.5 : 0)
                         .shadow(
-                            color: Color.black.opacity(isKeyHovered ? 0.16 : 0.28),
-                            radius: isKeyHovered ? 4 : 14,
+                            color: Color.black.opacity(0.28),
+                            radius: 14,
                             x: 0,
-                            y: isKeyHovered ? 2 : 8
+                            y: 8
                         )
-                        .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isKeyHovered)
-                        .onHover { hovering in
-                            isKeyHovered = hovering
-                        }
                         .accessibilityHidden(true)
                 }
 
                 VStack(spacing: 8) {
                     Text("VALENTINE")
-                        .font(Font(snapshot.fontFamily.makeFont(size: 28, weight: .bold)))
+                        .font(Font(snapshot.fontFamily.makeFont(size: 40, weight: .bold)))
                         .tracking(6)
                         .foregroundStyle(olivettiRed)
                         .accessibilityLabel("Valentine")
-
-                    Text("L’éditeur markdown «\u{00A0}made in France\u{00A0}»")
-                        .font(Font(snapshot.fontFamily.makeFont(size: 15, weight: .regular)))
-                        .foregroundStyle(Color(nsColor: snapshot.secondaryTextColor))
-                        .multilineTextAlignment(.center)
                 }
             }
         }
