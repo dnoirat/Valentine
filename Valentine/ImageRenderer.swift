@@ -58,7 +58,9 @@ enum ImageRenderer {
         options: [.anchorsMatchLines]
     )
 
-    private static let captionFont = ValentineFontFamily.courierPrime.makeFont(size: 12, weight: .regular, italic: true)
+    private static var captionFont: NSFont {
+            ValentineTypographySettings.shared.snapshot.fontFamily.makeFont(size: 12, weight: .regular, italic: true)
+        }
 
     /// Détecte les images Markdown autonomes `![alt](chemin)` dont le fichier JPG/PNG existe sur le disque.
     static func findImages(

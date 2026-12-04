@@ -374,17 +374,12 @@ enum ValentineMarkdownHTMLConverter {
 
         working = escapeHTML(working)
 
-        working = replacingRegex(#"(?<!!)\[([^\]]+)\]\(([^)\s]+)\)"#, in: working) { match, ns in
-            let label = ns.substring(with: match.range(at: 1))
-            let url = ns.substring(with: match.range(at: 2))
-            return "<a href=\"\(url)\">\(label)</a>"
-        }
-
-        working = replacingRegex(#"\[\^([^\]]+)\]"#, in: working) { match, ns in
-            let id = ns.substring(with: match.range(at: 1))
-            let displayIndex = footnoteNumbers[id] ?? 1
-            return "<sup id=\"fnref-\(id)\"><a href=\"#fn-\(id)\">[\(displayIndex)]</a></sup>"
-        }
+        working = replacingRegex(#"~~([^~\n]+?)~~"#, in: working) { match, ns in
+                    "<del>\(ns.substring(with: match.range(at: 1)))</del>"
+                }
+        working = replacingRegex(#"(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#, in: working) { match, ns in
+                    "<u>\(ns.substring(with: match.range(at: 1)))</u>"
+                }
 
         working = replacingRegex(#"(?<!\*|_)(\*\*\*|___)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s)\1(?!\*|_)"#, in: working) { match, ns in
             "<strong><em>\(ns.substring(with: match.range(at: 2)))</em></strong>"

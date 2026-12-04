@@ -86,7 +86,7 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .system:        return "Système"
         case .valentine:     return "Valentine"
         case .macintosh1984: return "Macintosh 1984"
-        case .dosBlue:       return "Word pour DOS"
+        case .dosBlue:       return "Word 5.5"
         case .wordStar:      return "WordStar 4.0"
         case .greenPhosphor: return "Monochrome vert"
         case .amberTerminal: return "Monochrome ambre"
@@ -495,7 +495,7 @@ enum ValentineFontFamily: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .courierPrime:  return "Courier Prime"
-        case .plexMono:      return "Plex Mono"
+        case .plexMono:      return "IBM Plex Mono"
         case .jetBrainsMono: return "JetBrains Mono"
         case .menlo:         return "Menlo"
         }
@@ -845,12 +845,13 @@ final class ValentineTypographySettings: ObservableObject {
     }
 
     func resetAppearanceToDefaults() {
-        sizePreset = .m
-        lineSpacingPreset = .oneHalf
-        firstLineIndentPreset = .none
-        columnWidthPreset = .sixtyFour
-        backgroundPreset = .system
-    }
+            fontFamily = .courierPrime
+            sizePreset = .m
+            lineSpacingPreset = .oneHalf
+            firstLineIndentPreset = .none
+            columnWidthPreset = .sixtyFour
+            backgroundPreset = .system
+        }
 
     func resetWritingToDefaults() {
         isFormattingBarVisible = false
