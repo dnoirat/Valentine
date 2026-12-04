@@ -1,5 +1,7 @@
 import SwiftUI
 import AppKit
+import Combine
+import UserNotifications
 
 enum ValentineRightInspectorTab: String, CaseIterable, Identifiable {
     case outline
@@ -198,7 +200,7 @@ struct ValentineDocumentStatistics: Equatable {
         replaceMatches(blockquotePrefixRegex, template: "")
         replaceMatches(listPrefixRegex, template: "")
 
-        // 6. Retirer les marqueurs de formatage inline
+        // 6. Retirer les marqueurs de formatage inline (y compris ~souligné~)
         replaceMatches(inlineMarkersRegex, template: "$2")
 
         // 7. Remplacer les barres verticales de tableaux par des espaces pour éviter de coller les mots
@@ -229,10 +231,125 @@ struct ValentineDocumentStatistics: Equatable {
     }
 }
 
+@MainActor
+final class ValentinePomodoroTimer: ObservableObject {
+    static let shared = ValentinePomodoroTimer()
+    static let defaultDuration: TimeInterval = 25 * 60 // 25 minutes
+
+    @Published private(set) var remainingSeconds: Int = Int(defaultDuration)
+    @Published private(set) var isRunning: Bool = false
+    @Published var isCompletedAlertVisible: Bool = false
+
+    private var endDate: Date?
+    private var timer: Timer?
+
+    private init() {}
+
+    var progress: Double {
+        let elapsed = Self.defaultDuration - Double(remainingSeconds)
+        return min(max(elapsed / Self.defaultDuration, 0), 1)
+    }
+
+    var formattedRemaining: String {
+        let minutes = remainingSeconds / 60
+        let seconds = remainingSeconds % 60
+        return String(format: "%02d:%02d", minutes, seconds)
+    }
+
+    func toggleStartPause() {
+        if isRunning {
+            pause()
+        } else {
+            start()
+        }
+    }
+
+    func start() {
+        guard !isRunning else { return }
+        if remainingSeconds <= 0 {
+            remainingSeconds = Int(Self.defaultDuration)
+        }
+        isCompletedAlertVisible = false
+        isRunning = true
+        endDate = Date().addingTimeInterval(TimeInterval(remainingSeconds))
+        requestNotificationAuthorizationIfNeeded()
+
+        let newTimer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.tick()
+            }
+        }
+        newTimer.tolerance = 0.05
+        RunLoop.main.add(newTimer, forMode: .common)
+        timer = newTimer
+    }
+
+    func pause() {
+        guard isRunning else { return }
+        tick()
+        isRunning = false
+        endDate = nil
+        timer?.invalidate()
+        timer = nil
+    }
+
+    func reset() {
+        isRunning = false
+        isCompletedAlertVisible = false
+        endDate = nil
+        timer?.invalidate()
+        timer = nil
+        remainingSeconds = Int(Self.defaultDuration)
+    }
+
+    private func tick() {
+        guard isRunning, let endDate else { return }
+        let remaining = Int(ceil(endDate.timeIntervalSinceNow))
+        if remaining <= 0 {
+            remainingSeconds = 0
+            completeSession()
+        } else if remaining != remainingSeconds {
+            remainingSeconds = remaining
+        }
+    }
+
+    private func completeSession() {
+        isRunning = false
+        endDate = nil
+        timer?.invalidate()
+        timer = nil
+        isCompletedAlertVisible = true
+
+        if NSSound(named: NSSound.Name("Glass"))?.play() != true {
+                    NSSound.beep()
+                }
+        deliverSystemNotification()
+    }
+
+    private func requestNotificationAuthorizationIfNeeded() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    private func deliverSystemNotification() {
+        let content = UNMutableNotificationContent()
+        content.title = "Session Pomodoro terminée"
+        content.body = "Les 25 minutes d’écriture sont écoulées. Prenez une pause !"
+        content.sound = .default
+
+        let request = UNNotificationRequest(
+            identifier: "valentine.pomodoro.\(UUID().uuidString)",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request)
+    }
+}
+
 struct ValentineRightSidebarView: View {
     let text: String
 
     @ObservedObject private var typography = ValentineTypographySettings.shared
+    @ObservedObject private var pomodoro = ValentinePomodoroTimer.shared
     @State private var selectedTab: ValentineRightInspectorTab = .outline
     @State private var headingTree: [ValentineHeadingNode] = []
     @State private var flatHeadings: [ValentineHeadingNode] = []
@@ -258,10 +375,10 @@ struct ValentineRightSidebarView: View {
     }
 
     private var themeAccentColor: Color {
-        typography.backgroundPreset == .system
-            ? .accentColor
-            : Color(nsColor: typography.snapshot.accentColor)
-    }
+            typography.backgroundPreset == .system
+                ? Color(nsColor: .labelColor)
+                : Color(nsColor: typography.snapshot.accentColor)
+        }
 
     static let goalCompletedGreen = Color(red: 0.18, green: 0.68, blue: 0.36)
 
@@ -821,6 +938,8 @@ struct ValentineRightSidebarView: View {
                         .fill(Color.primary.opacity(0.045))
                 )
                 .opacity(isGoalEnabled ? 1.0 : 0.55)
+
+                pomodoroSection(springAnimation: springAnimation)
             }
             .padding(.horizontal, 12)
             .padding(.top, 8)
@@ -828,6 +947,153 @@ struct ValentineRightSidebarView: View {
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private func pomodoroSection(springAnimation: Animation) -> some View {
+        let isCompleted = pomodoro.isCompletedAlertVisible
+        let statusColor = isCompleted ? Self.goalCompletedGreen : themeAccentColor
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("POMODORO")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+
+                Text("25 min")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle()
+                            .stroke(Color.primary.opacity(0.08), lineWidth: 4)
+
+                        Circle()
+                            .trim(from: 0, to: pomodoro.progress)
+                            .stroke(
+                                statusColor,
+                                style: StrokeStyle(lineWidth: 4, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .animation(springAnimation, value: pomodoro.progress)
+
+                        Image(systemName: isCompleted ? "checkmark" : "timer")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(statusColor)
+                    }
+                    .frame(width: 34, height: 34)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(pomodoro.formattedRemaining)
+                            .font(.system(size: 20, weight: .semibold))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .foregroundStyle(isCompleted ? Self.goalCompletedGreen : .primary)
+
+                        Text(pomodoroStatusSubtitle)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    HStack(spacing: 6) {
+                        Button {
+                            withAnimation(springAnimation) {
+                                pomodoro.toggleStartPause()
+                            }
+                        } label: {
+                            Image(systemName: pomodoro.isRunning ? "pause.fill" : "play.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 28, height: 28)
+                                .background(
+                                    Circle()
+                                        .fill(statusColor)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .help(pomodoro.isRunning ? "Mettre en pause" : "Démarrer le chrono de 25 min")
+
+                        Button {
+                            withAnimation(springAnimation) {
+                                pomodoro.reset()
+                            }
+                        } label: {
+                            Image(systemName: "arrow.counterclockwise")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 28)
+                                .background(
+                                    Circle()
+                                        .fill(Color.primary.opacity(0.07))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!pomodoro.isRunning && pomodoro.remainingSeconds == Int(ValentinePomodoroTimer.defaultDuration) && !isCompleted)
+                        .help("Réinitialiser le minuteur")
+                    }
+                }
+
+                if isCompleted {
+                    HStack(spacing: 8) {
+                        Image(systemName: "bell.badge.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Self.goalCompletedGreen)
+
+                        Text("Temps écoulé ! Les 25 minutes sont terminées.")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Spacer(minLength: 4)
+
+                        Button("OK") {
+                            withAnimation(springAnimation) {
+                                pomodoro.reset()
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Self.goalCompletedGreen)
+                        .controlSize(.mini)
+                    }
+                    .padding(9)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Self.goalCompletedGreen.opacity(0.14))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(Self.goalCompletedGreen.opacity(0.35), lineWidth: 1)
+                            )
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.045))
+            )
+        }
+    }
+
+    private var pomodoroStatusSubtitle: String {
+        if pomodoro.isCompletedAlertVisible {
+            return "Terminé"
+        }
+        if pomodoro.isRunning {
+            return "En cours…"
+        }
+        if pomodoro.remainingSeconds < Int(ValentinePomodoroTimer.defaultDuration) {
+            return "En pause"
+        }
+        return "Prêt"
     }
 
     private func goalStatusSummary(current: Int, target: Int, unit: ValentineGoalUnit) -> String {
