@@ -35,7 +35,9 @@ enum CodeBlockRenderer {
         let origin = textView.textContainerOrigin
         let insetX = origin.x
         let blockWidth = textView.textContainer?.size.width ?? max(0, textView.bounds.width - (insetX * 2))
-        let borderColor = ValentineTypographySettings.shared.snapshot.borderColor
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let fillColor = snapshot.codeFillColor
+        let borderColor = snapshot.borderColor
 
         textView.effectiveAppearance.performAsCurrentDrawingAppearance {
             textStorage.enumerateAttribute(.valentineCodeBlock, in: fullCharRange, options: []) { value, attrRange, _ in
@@ -87,8 +89,8 @@ enum CodeBlockRenderer {
                 guard rect.insetBy(dx: -strokeMargin, dy: -strokeMargin).intersects(dirtyRect) else { return }
 
                 let fillPath = NSBezierPath(roundedRect: rect, xRadius: cornerRadius, yRadius: cornerRadius)
-                backgroundColor.setFill()
-                fillPath.fill()
+                                fillColor.setFill()
+                                fillPath.fill()
 
                 let insetRect = rect.insetBy(dx: borderWidth / 2, dy: borderWidth / 2)
                 let innerRadius = max(0, cornerRadius - (borderWidth / 2))

@@ -1253,55 +1253,21 @@ private extension ValentineTextView {
                 }
             }
             
-        // 2. Guillemets typographiques français « … » lors de la frappe de "
+        // 2. Encadrement d'une sélection active avec « … » lors de la frappe de "
                 if char == "\"", ValentineTypographySettings.shared.isFrenchQuotesEnabled {
+                    guard selection.length > 0 else { return false }
+
                     let opening = "«"
                     let closing = "»"
-                    let innerPadding = "\u{00A0}" // Espace insécable typographique française
-                    
-                    if selection.length > 0 {
-                        let selectedText = nsText.substring(with: selection)
-                        let wrapped = "\(opening)\(innerPadding)\(selectedText)\(innerPadding)\(closing)"
-                        if shouldChangeText(in: selection, replacementString: wrapped) {
-                            storage.replaceCharacters(in: selection, with: wrapped)
-                            didChangeText()
-                            let offset = (opening as NSString).length + (innerPadding as NSString).length
-                            setSelectedRange(NSRange(location: selection.location + offset, length: selection.length))
-                        }
-                    } else {
-                        // Vérifie s'il existe un « non fermé sur la ligne courante avant le curseur
-                        let lineRange = nsText.lineRange(for: NSRange(location: selection.location, length: 0))
-                        let beforeLength = selection.location - lineRange.location
-                        let textBeforeCaret = beforeLength > 0
-                            ? nsText.substring(with: NSRange(location: lineRange.location, length: beforeLength))
-                            : ""
-                        let lastOpen = textBeforeCaret.range(of: opening, options: .backwards)?.lowerBound
-                        let lastClose = textBeforeCaret.range(of: closing, options: .backwards)?.lowerBound
-                        let hasUnclosedFrenchQuote: Bool = {
-                            guard let lastOpen else { return false }
-                            guard let lastClose else { return true }
-                            return lastOpen > lastClose
-                        }()
-                        
-                        if hasUnclosedFrenchQuote {
-                            // Évite un double espace si l'utilisateur a déjà tapé un espace avant de fermer
-                            let endsWithSpace = textBeforeCaret.hasSuffix(" ") || textBeforeCaret.hasSuffix(innerPadding)
-                            let closingText = endsWithSpace ? closing : "\(innerPadding)\(closing)"
-                            if shouldChangeText(in: selection, replacementString: closingText) {
-                                storage.replaceCharacters(in: selection, with: closingText)
-                                didChangeText()
-                                let offset = (closingText as NSString).length
-                                setSelectedRange(NSRange(location: selection.location + offset, length: 0))
-                            }
-                        } else {
-                            let openingText = "\(opening)\(innerPadding)"
-                            if shouldChangeText(in: selection, replacementString: openingText) {
-                                storage.replaceCharacters(in: selection, with: openingText)
-                                didChangeText()
-                                let offset = (openingText as NSString).length
-                                setSelectedRange(NSRange(location: selection.location + offset, length: 0))
-                            }
-                        }
+                    let innerPadding = "\u{00A0}"
+                    let selectedText = nsText.substring(with: selection)
+                    let wrapped = "\(opening)\(innerPadding)\(selectedText)\(innerPadding)\(closing)"
+
+                    if shouldChangeText(in: selection, replacementString: wrapped) {
+                        storage.replaceCharacters(in: selection, with: wrapped)
+                        didChangeText()
+                        let offset = (opening as NSString).length + (innerPadding as NSString).length
+                        setSelectedRange(NSRange(location: selection.location + offset, length: selection.length))
                     }
                     return true
                 }

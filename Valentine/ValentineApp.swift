@@ -616,13 +616,6 @@ private struct ValentineFileCommands: Commands {
 
             Divider()
 
-            Button("Fermer la fenêtre") {
-                NSApp.keyWindow?.performClose(nil)
-            }
-            .keyboardShortcut("w", modifiers: [.command])
-
-            Divider()
-
             Menu("Exporter") {
                 Button("Exporter en HTML…") {
                     NotificationCenter.default.post(name: .valentineExportHTML, object: nil)

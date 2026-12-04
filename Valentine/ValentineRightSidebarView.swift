@@ -111,7 +111,7 @@ struct ValentineDocumentStatistics: Equatable {
     private static let listPrefixRegex = try! NSRegularExpression(pattern: #"(?m)^[ \t]*(?:[-*+]|\d+\.)[ \t]+"#)
     private static let hrLineRegex = try! NSRegularExpression(pattern: #"(?m)^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
     private static let tableSeparatorRegex = try! NSRegularExpression(pattern: #"(?m)^[ \t]*\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*$"#)
-    private static let inlineMarkersRegex = try! NSRegularExpression(pattern: #"(\*\*\*|___|\*\*|__|~~|==|`)"#)
+    private static let inlineMarkersRegex = try! NSRegularExpression(pattern: #"(\*\*\*|___|\*\*|__|~~|==|`)|(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#)
 
     static func compute(from text: String) -> ValentineDocumentStatistics {
         guard !text.isEmpty else { return .empty }
@@ -199,7 +199,7 @@ struct ValentineDocumentStatistics: Equatable {
         replaceMatches(listPrefixRegex, template: "")
 
         // 6. Retirer les marqueurs de formatage inline
-        replaceMatches(inlineMarkersRegex, template: "")
+        replaceMatches(inlineMarkersRegex, template: "$2")
 
         // 7. Remplacer les barres verticales de tableaux par des espaces pour éviter de coller les mots
         let pipeRange = NSRange(location: 0, length: mutable.length)
