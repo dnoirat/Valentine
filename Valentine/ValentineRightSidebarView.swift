@@ -1005,21 +1005,22 @@ struct ValentineRightSidebarView: View {
 
                     HStack(spacing: 6) {
                         Button {
-                            withAnimation(springAnimation) {
-                                pomodoro.toggleStartPause()
-                            }
-                        } label: {
-                            Image(systemName: pomodoro.isRunning ? "pause.fill" : "play.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 28, height: 28)
-                                .background(
-                                    Circle()
-                                        .fill(statusColor)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .help(pomodoro.isRunning ? "Mettre en pause" : "Démarrer le chrono de 25 min")
+                                                    withAnimation(springAnimation) {
+                                                        pomodoro.toggleStartPause()
+                                                    }
+                                                } label: {
+                                                    Image(systemName: pomodoro.isRunning ? "pause.fill" : "play.fill")
+                                                        .font(.system(size: 12, weight: .bold))
+                                                        .foregroundStyle(pomodoroButtonIconColor)
+                                                        .offset(x: pomodoro.isRunning ? 0 : 0.75)
+                                                        .frame(width: 28, height: 28)
+                                                        .background(
+                                                            Circle()
+                                                                .fill(statusColor)
+                                                        )
+                                                }
+                                                .buttonStyle(.plain)
+                                                .help(pomodoro.isRunning ? "Mettre en pause" : "Démarrer le chrono de 25 min")
 
                         Button {
                             withAnimation(springAnimation) {
@@ -1083,6 +1084,28 @@ struct ValentineRightSidebarView: View {
         }
     }
 
+    private var pomodoroButtonIconColor: Color {
+            if pomodoro.isCompletedAlertVisible {
+                return .white
+            }
+            switch typography.backgroundPreset {
+            case .system:
+                return Color(nsColor: .windowBackgroundColor)
+            case .macintosh1984:
+                return .white
+            case .dosBlue:
+                return Color(red: 0.0, green: 0.0, blue: 0.667)
+            case .wordStar:
+                return .black
+            case .greenPhosphor:
+                return Color(red: 0.020, green: 0.047, blue: 0.024)
+            case .amberTerminal:
+                return Color(red: 0.059, green: 0.035, blue: 0.008)
+            case .valentine:
+                return .white
+            }
+        }
+    
     private var pomodoroStatusSubtitle: String {
         if pomodoro.isCompletedAlertVisible {
             return "Terminé"
