@@ -654,9 +654,9 @@ private struct ValentineViewCommands: Commands {
                 }
                 .keyboardShortcut("r", modifiers: [.command])
 
-                Button("Mode Concentration") {
+                Button("Mode Focus") {
                     NotificationCenter.default.post(name: .valentineToggleFocusMode, object: nil)
-                }
+                                }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
 
                 Divider()

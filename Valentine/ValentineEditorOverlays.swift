@@ -201,16 +201,20 @@ private struct ValentineFloatingChromeStyle {
             self.shadowOpacity = 0.12
 
         case .system:
-            self.fillColor = .clear
-            self.borderColor = .clear
+        // Effet vidéo inverse dynamique (noir sur blanc en mode clair, blanc sur noir en mode sombre)
+            let inverseBg = Color(nsColor: .labelColor)
+            let inverseFg = Color(nsColor: .windowBackgroundColor)
+
+            self.fillColor = Color(nsColor: .windowBackgroundColor)
+            self.borderColor = Color(nsColor: .separatorColor)
             self.textColor = .primary
             self.secondaryTextColor = .secondary
-            self.hoverFillColor = accent.opacity(0.12)
-            self.hoverIconColor = accent
-            self.activeFillColor = accent.opacity(0.18)
-            self.activeIconColor = accent
+            self.hoverFillColor = inverseBg.opacity(0.85)
+            self.hoverIconColor = inverseFg
+            self.activeFillColor = inverseBg
+            self.activeIconColor = inverseFg
             self.dividerOpacity = 0.35
-            self.shadowOpacity = 0.10
+            self.shadowOpacity = 0.14
         }
     }
 }
@@ -384,8 +388,8 @@ struct ValentineFocusModeExitButton: View {
                 isHovered = hovering
             }
         }
-        .accessibilityLabel("Quitter le mode concentration")
-        .help("Quitter le mode concentration (⇧⌘F)")
+        .accessibilityLabel("Quitter le mode focus")
+        .help("Quitter le mode focus (⇧⌘F)")
     }
 }
 
@@ -736,5 +740,192 @@ private struct ValentinePaletteButton: View {
             }
         }
         .help(help)
+    }
+}
+// MARK: - Indicateur discret d'objectif et de Pomodoro (bas droite de l'éditeur)
+
+struct ValentineEditorStatusHUD: View {
+    let text: String
+
+    @ObservedObject private var typography = ValentineTypographySettings.shared
+    @ObservedObject private var pomodoro = ValentinePomodoroTimer.shared
+
+    @AppStorage("valentine.goal.isEnabled") private var isGoalEnabled: Bool = true
+    @AppStorage("valentine.goal.unit") private var goalUnitRaw: String = ValentineGoalUnit.words.rawValue
+    @AppStorage("valentine.goal.target") private var goalTarget: Int = 1_000
+
+    @State private var currentCount: Int = 0
+    @State private var countWorkItem: DispatchWorkItem?
+    @State private var isHovered: Bool = false
+
+    private var chrome: ValentineFloatingChromeStyle {
+        ValentineFloatingChromeStyle(typography: typography)
+    }
+
+    private var goalUnit: ValentineGoalUnit {
+        ValentineGoalUnit(rawValue: goalUnitRaw) ?? .words
+    }
+
+    private var shouldShowPomodoro: Bool {
+        pomodoro.isRunning
+            || pomodoro.isCompletedAlertVisible
+            || pomodoro.remainingSeconds < Int(ValentinePomodoroTimer.defaultDuration)
+    }
+
+    private var isVisible: Bool {
+        isGoalEnabled || shouldShowPomodoro
+    }
+
+    var body: some View {
+        let style = chrome
+        let safeTarget = max(1, goalTarget)
+        let rawRatio = Double(currentCount) / Double(safeTarget)
+        let clampedProgress = min(max(rawRatio, 0), 1)
+        let percentage = Int((rawRatio * 100).rounded(.down))
+        let isGoalCompleted = currentCount >= safeTarget
+        let goalRingColor = isGoalCompleted ? Color(nsColor: .systemGreen) : style.accentColor
+        let pomodoroColor = pomodoro.isCompletedAlertVisible ? Color(nsColor: .systemGreen) : style.accentColor
+
+        Group {
+            if isVisible {
+                HStack(spacing: 10) {
+                    if isGoalEnabled {
+                        HStack(spacing: 6) {
+                            ZStack {
+                                Circle()
+                                    .stroke(style.secondaryTextColor.opacity(0.28), lineWidth: 2.2)
+
+                                Circle()
+                                    .trim(from: 0, to: clampedProgress)
+                                    .stroke(
+                                        goalRingColor,
+                                        style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+                                    )
+                                    .rotationEffect(.degrees(-90))
+                                    .animation(.easeOut(duration: 0.25), value: clampedProgress)
+
+                                if isGoalCompleted {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 7.5, weight: .bold))
+                                        .foregroundStyle(goalRingColor)
+                                }
+                            }
+                            .frame(width: 15, height: 15)
+
+                            Text(isHovered ? "\(currentCount) / \(safeTarget)" : "\(percentage) %")
+                                .font(.system(size: 11, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(isGoalCompleted ? goalRingColor : style.textColor)
+                        }
+                        .help("Objectif : \(currentCount) / \(safeTarget) \(goalUnit == .words ? "mots" : "signes")")
+                    }
+
+                    if isGoalEnabled && shouldShowPomodoro {
+                        Rectangle()
+                            .fill(style.borderColor == .clear ? Color.primary.opacity(0.18) : style.borderColor)
+                            .frame(width: 1, height: 12)
+                    }
+
+                    if shouldShowPomodoro {
+                        Button {
+                            if pomodoro.isCompletedAlertVisible {
+                                pomodoro.reset()
+                            } else {
+                                pomodoro.toggleStartPause()
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                ZStack {
+                                    Circle()
+                                        .stroke(style.secondaryTextColor.opacity(0.28), lineWidth: 2.2)
+
+                                    Circle()
+                                        .trim(from: 0, to: pomodoro.progress)
+                                        .stroke(
+                                            pomodoroColor,
+                                            style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+                                        )
+                                        .rotationEffect(.degrees(-90))
+                                        .animation(.linear(duration: 0.2), value: pomodoro.progress)
+
+                                    Image(systemName: pomodoro.isCompletedAlertVisible ? "bell.fill" : (pomodoro.isRunning ? "timer" : "pause.fill"))
+                                        .font(.system(size: 7, weight: .bold))
+                                        .foregroundStyle(pomodoroColor)
+                                }
+                                .frame(width: 15, height: 15)
+
+                                Text(pomodoro.isCompletedAlertVisible ? "Terminé" : pomodoro.formattedRemaining)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(pomodoro.isCompletedAlertVisible ? pomodoroColor : style.textColor)
+                            }
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help(pomodoro.isCompletedAlertVisible ? "Session terminée — cliquer pour réinitialiser" : (pomodoro.isRunning ? "Mettre le Pomodoro en pause" : "Reprendre le Pomodoro"))
+                    }
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background {
+                    if style.isSystem {
+                        Capsule()
+                            .fill(.regularMaterial)
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.8)
+                            )
+                    } else {
+                        Capsule()
+                            .fill(style.fillColor)
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(style.borderColor, lineWidth: 1)
+                            )
+                    }
+                }
+                .shadow(color: Color.black.opacity(0.14), radius: 8, x: 0, y: 3)
+                .opacity(isHovered || pomodoro.isCompletedAlertVisible ? 1.0 : 0.92)
+                .onHover { hovering in
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        isHovered = hovering
+                    }
+                }
+            }
+        }
+        .onAppear {
+            updateCountImmediately(from: text)
+        }
+        .onChange(of: text) { _, newText in
+            scheduleCountUpdate(from: newText)
+        }
+        .onChange(of: goalUnitRaw) { _, _ in
+            updateCountImmediately(from: text)
+        }
+        .onDisappear {
+            countWorkItem?.cancel()
+            countWorkItem = nil
+        }
+    }
+
+    private func updateCountImmediately(from source: String) {
+        countWorkItem?.cancel()
+        countWorkItem = nil
+        let stats = ValentineDocumentStatistics.compute(from: source)
+        currentCount = (goalUnit == .words) ? stats.words : stats.characters
+    }
+
+    private func scheduleCountUpdate(from source: String) {
+        countWorkItem?.cancel()
+        let unit = goalUnit
+        let workItem = DispatchWorkItem {
+            let stats = ValentineDocumentStatistics.compute(from: source)
+            let value = (unit == .words) ? stats.words : stats.characters
+            DispatchQueue.main.async {
+                self.currentCount = value
+            }
+        }
+        countWorkItem = workItem
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.15, execute: workItem)
     }
 }

@@ -30,28 +30,40 @@ struct ValentineEditorView: View {
     @ObservedObject private var typography = ValentineTypographySettings.shared
 
     var body: some View {
-        let isBarVisible = typography.isFormattingBarVisible && !isPreviewModeEnabled
-
-        ZStack(alignment: .topLeading) {
-            ValentineEditorRepresentable(
-                text: $text,
-                isModified: $isModified,
-                fileURL: fileURL,
-                isPreviewModeEnabled: isPreviewModeEnabled,
-                scrollProgress: $scrollProgress,
-                selectionOverlay: selectionOverlay
-            )
-
-            if !isFocusModeEnabled && !isPreviewModeEnabled && selectionOverlay.titlebarHeight > 0 && selectionOverlay.titlebarGlassOpacity > 0.001 {
-                ValentineTitlebarGlassOverlay(
-                    height: selectionOverlay.titlebarHeight,
-                    opacity: selectionOverlay.titlebarGlassOpacity
+            ZStack(alignment: .topLeading) {
+                ValentineEditorRepresentable(
+                    text: $text,
+                    isModified: $isModified,
+                    fileURL: fileURL,
+                    isPreviewModeEnabled: isPreviewModeEnabled,
+                    scrollProgress: $scrollProgress,
+                    selectionOverlay: selectionOverlay
                 )
-                .animation(.easeInOut(duration: 0.35), value: selectionOverlay.titlebarGlassOpacity)
-                .zIndex(10)
-            }
 
-            VStack {
+                if !isFocusModeEnabled && !isPreviewModeEnabled && selectionOverlay.titlebarHeight > 0 && selectionOverlay.titlebarGlassOpacity > 0.001 {
+                    ValentineTitlebarGlassOverlay(
+                        height: selectionOverlay.titlebarHeight,
+                        opacity: selectionOverlay.titlebarGlassOpacity
+                    )
+                    .animation(.easeInOut(duration: 0.35), value: selectionOverlay.titlebarGlassOpacity)
+                    .zIndex(10)
+                }
+
+                bottomPaletteOverlay
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !isPreviewModeEnabled {
+                    ValentineEditorStatusHUD(text: text)
+                        .padding(.trailing, 18)
+                        .padding(.bottom, 18)
+                }
+            }
+        }
+
+        private var bottomPaletteOverlay: some View {
+            let isBarVisible = typography.isFormattingBarVisible && !isPreviewModeEnabled
+
+            return VStack {
                 Spacer()
                 HStack {
                     Spacer()
@@ -72,8 +84,6 @@ struct ValentineEditorView: View {
             .allowsHitTesting(isBarVisible)
             .zIndex(20)
         }
-    }
-}
 
 private struct ValentineEditorRepresentable: NSViewRepresentable {
     @Binding var text: String
@@ -301,7 +311,12 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.parent = self
         context.coordinator.updateFileURL(fileURL)
         guard let textView = nsView.documentView as? ValentineTextView else { return }
-        textView.activeDocumentURL = fileURL
+                textView.activeDocumentURL = fileURL
+
+        // Ne jamais interrompre une touche morte ou une composition clavier en cours (^, ¨, `, etc.)
+        if textView.hasMarkedText() {
+            return
+        }
 
         let currentTypography = typography.snapshot
         context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
@@ -851,12 +866,17 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         // MARK: - Cycle d'édition
 
         func textDidChange(_ notification: Notification) {
-            guard let textView = notification.object as? NSTextView else { return }
-            let selection = textView.selectedRange()
+                    guard let textView = notification.object as? NSTextView else { return }
+                    let selection = textView.selectedRange()
 
-            parent.text = textView.string
-            setModified(true)
+                    // Laisser AppKit terminer la composition de la touche morte (^, ¨, `) avant de modifier les attributs du textStorage
+                    if textView.hasMarkedText() {
+                        return
+                    }
 
+                    parent.text = textView.string
+                    setModified(true)
+            
             highlightPreservingScroll(in: textView, selection: selection)
 
             if let valentineTextView = textView as? ValentineTextView {
@@ -986,3 +1006,4 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
     }
 }
+    }
