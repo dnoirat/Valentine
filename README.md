@@ -27,3 +27,34 @@ Valentine fonctionne sur tous les ordinateurs Mac capables de faire tourner *mac
 - Balise spéciale commentaire (%%) pour annoter vos documents.
 - **Typographie française** : guillemets, cadratins, demi-cadratins, points de suspension.
 
+----------------------
+English version below.
+
+## What is Valentine?
+
+Valentine is a **Markdown editor for Mac** "made in France," featuring a minimalist interface that lets you focus on content rather than formatting. It is a subtle cross between *iA Writer, Ulysses, Obsidian, and Lettera*.
+
+Unlike Ulysses, it does not store your content in a proprietary library, but in plain text files that can be edited in any text editor.
+
+Files supported by Valentine are displayed in the left sidebar, based on the root folder you select (which you can change at any time). The file browser also lets you create, rename, and delete files and folders.
+
+On the right, another pane called the "Inspector" displays the open document's table of contents, as well as statistics about its content. It also includes a writing goal feature.
+
+## Why the name?
+Valentine takes its name from the iconic Olivetti typewriter of the same name, famous for its red color and revolutionary look, designed in 1969 by [Ettore Sottsass](https://en.wikipedia.org/wiki/Ettore_Sottsass).
+
+## System Requirements
+Valentine runs on any Mac capable of running *macOS 26 Tahoe* or later. The application uses *Liquid Glass* visual elements.
+
+## Key Features
+- **Advanced Markdown editor** with customizable display themes, font size, line spacing, first-line indentation, and line width.
+- **File browser** (left sidebar) to select a root folder and display text files (`.md`, `.markdown`, `.txt`) as well as images (`.jpg` and `.png`).
+- **Table of contents, document statistics**, writing **goals**, and a "Pomodoro" timer (right sidebar).
+- **On-the-fly autosave**.
+- **Floating formatting bar** (can be toggled off) at the bottom of the editor.
+- **Typewriter** mode.
+- **Focus** mode for completely distraction-free writing.
+- Image insertion.
+- Formatted tables and code blocks.
+- Special comment tag (`%%`) to annotate your documents.
+- **French typography**: guillemets, em dashes, en dashes, and ellipses.
