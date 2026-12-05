@@ -6,9 +6,9 @@ enum ValentineMarkdownHTMLConverter {
     private static let commentRegex = try! NSRegularExpression(pattern: #"%%[\s\S]*?%%"#)
     private static let headingRegex = try! NSRegularExpression(pattern: #"^(#{1,6})[ \t]+(.*)$"#)
     private static let hrRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
-    private static let taskRegex = try! NSRegularExpression(pattern: #"^[ \t]*[-*+][ \t]+\[([ xX])\][ \t]+(.*)$"#)
-    private static let bulletRegex = try! NSRegularExpression(pattern: #"^[ \t]*[-*+][ \t]+(.*)$"#)
-    private static let numberedRegex = try! NSRegularExpression(pattern: #"^[ \t]*\d+\.[ \t]+(.*)$"#)
+    private static let taskRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+\[([ xX])\][ \t]+(.*)$"#)
+    private static let bulletRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+(.*)$"#)
+    private static let numberedRegex = try! NSRegularExpression(pattern: #"^([ \t]*)\d+\.[ \t]+(.*)$"#)
     private static let blockquoteRegex = try! NSRegularExpression(pattern: #"^[ \t]*>[ \t]+(.*)$"#)
     private static let footnoteDefRegex = try! NSRegularExpression(pattern: #"^\[\^([^\]]+)\]:[ \t]*(.*)$"#)
     private static let footnoteRefRegex = try! NSRegularExpression(pattern: #"\[\^([^\]]+)\]"#)
@@ -179,55 +179,13 @@ enum ValentineMarkdownHTMLConverter {
                 continue
             }
 
-            if taskRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) != nil {
-                var itemsHTML: [String] = []
-                while index < bodyLines.count {
-                    let candidate = bodyLines[index]
-                    let nsCand = candidate as NSString
-                    guard let tMatch = taskRegex.firstMatch(in: candidate, range: NSRange(location: 0, length: nsCand.length)) else {
-                        break
-                    }
-                    let state = nsCand.substring(with: tMatch.range(at: 1))
-                    let isChecked = (state == "x" || state == "X")
-                    let labelHTML = formatInline(nsCand.substring(with: tMatch.range(at: 2)), footnoteNumbers: footnoteNumbers)
-                    let checkedAttr = isChecked ? " checked" : ""
-                    let itemClass = isChecked ? "task-item is-checked" : "task-item"
-                    itemsHTML.append("<li class=\"\(itemClass)\"><input type=\"checkbox\" disabled\(checkedAttr)><span class=\"task-label\">\(labelHTML)</span></li>")
-                    index += 1
-                }
-                htmlBlocks.append("<ul class=\"task-list\">\n\(itemsHTML.joined(separator: "\n"))\n</ul>")
-                continue
-            }
-
-            if bulletRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) != nil {
-                var items: [String] = []
-                while index < bodyLines.count {
-                    let candidate = bodyLines[index]
-                    let nsCand = candidate as NSString
-                    guard let bMatch = bulletRegex.firstMatch(in: candidate, range: NSRange(location: 0, length: nsCand.length)) else {
-                        break
-                    }
-                    items.append(formatInline(nsCand.substring(with: bMatch.range(at: 1)), footnoteNumbers: footnoteNumbers))
-                    index += 1
-                }
-                let listHTML = items.map { "<li>\($0)</li>" }.joined(separator: "\n")
-                htmlBlocks.append("<ul>\n\(listHTML)\n</ul>")
-                continue
-            }
-
-            if numberedRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) != nil {
-                var items: [String] = []
-                while index < bodyLines.count {
-                    let candidate = bodyLines[index]
-                    let nsCand = candidate as NSString
-                    guard let nMatch = numberedRegex.firstMatch(in: candidate, range: NSRange(location: 0, length: nsCand.length)) else {
-                        break
-                    }
-                    items.append(formatInline(nsCand.substring(with: nMatch.range(at: 1)), footnoteNumbers: footnoteNumbers))
-                    index += 1
-                }
-                let listHTML = items.map { "<li>\($0)</li>" }.joined(separator: "\n")
-                htmlBlocks.append("<ol>\n\(listHTML)\n</ol>")
+            if isListLine(line) {
+                let listHTML = parseNestedListHTML(
+                    lines: bodyLines,
+                    index: &index,
+                    footnoteNumbers: footnoteNumbers
+                )
+                htmlBlocks.append(listHTML)
                 continue
             }
 
@@ -302,6 +260,135 @@ enum ValentineMarkdownHTMLConverter {
         }
         return false
     }
+    
+    private enum HTMLListKind {
+        case bullet
+        case numbered
+        case task
+    }
+
+    private struct ParsedHTMLListLine {
+        let indentColumns: Int
+        let kind: HTMLListKind
+        let isChecked: Bool
+        let content: String
+    }
+
+    private static func isListLine(_ line: String) -> Bool {
+        parseListLine(line) != nil
+    }
+
+    private static func parseListLine(_ line: String) -> ParsedHTMLListLine? {
+        let ns = line as NSString
+        let range = NSRange(location: 0, length: ns.length)
+
+        func indentWidth(from rawIndent: String) -> Int {
+            rawIndent.reduce(0) { acc, ch in
+                acc + (ch == "\t" ? 2 : 1)
+            }
+        }
+
+        if let tMatch = taskRegex.firstMatch(in: line, range: range) {
+            let rawIndent = ns.substring(with: tMatch.range(at: 1))
+            let state = ns.substring(with: tMatch.range(at: 2))
+            let content = ns.substring(with: tMatch.range(at: 3))
+            return ParsedHTMLListLine(
+                indentColumns: indentWidth(from: rawIndent),
+                kind: .task,
+                isChecked: state == "x" || state == "X",
+                content: content
+            )
+        }
+
+        if let bMatch = bulletRegex.firstMatch(in: line, range: range) {
+            let rawIndent = ns.substring(with: bMatch.range(at: 1))
+            let content = ns.substring(with: bMatch.range(at: 2))
+            return ParsedHTMLListLine(
+                indentColumns: indentWidth(from: rawIndent),
+                kind: .bullet,
+                isChecked: false,
+                content: content
+            )
+        }
+
+        if let nMatch = numberedRegex.firstMatch(in: line, range: range) {
+            let rawIndent = ns.substring(with: nMatch.range(at: 1))
+            let content = ns.substring(with: nMatch.range(at: 2))
+            return ParsedHTMLListLine(
+                indentColumns: indentWidth(from: rawIndent),
+                kind: .numbered,
+                isChecked: false,
+                content: content
+            )
+        }
+
+        return nil
+    }
+
+    private static func parseNestedListHTML(
+        lines: [String],
+        index: inout Int,
+        footnoteNumbers: [String: Int]
+    ) -> String {
+        guard index < lines.count, let firstItem = parseListLine(lines[index]) else {
+            return ""
+        }
+
+        let baseIndent = firstItem.indentColumns
+        let listKind = firstItem.kind
+        var itemsHTML: [String] = []
+
+        while index < lines.count, let item = parseListLine(lines[index]) {
+            // Si l'indentation remonte en deçà du niveau courant, on rend la main au parent
+            if item.indentColumns < baseIndent {
+                break
+            }
+            // Au même niveau, si le type de liste change (ex. puces -> numérotée), on ferme cette liste
+            if item.indentColumns == baseIndent && item.kind != listKind {
+                break
+            }
+
+            index += 1
+            let labelHTML = formatInline(item.content, footnoteNumbers: footnoteNumbers)
+
+            // Sous-éléments plus indentés imbriqués à l'intérieur du <li> courant
+            var nestedHTML = ""
+            if index < lines.count,
+               let nextItem = parseListLine(lines[index]),
+               nextItem.indentColumns > baseIndent {
+                nestedHTML = "\n" + parseNestedListHTML(
+                    lines: lines,
+                    index: &index,
+                    footnoteNumbers: footnoteNumbers
+                )
+            }
+
+            switch item.kind {
+            case .task:
+                let checkedAttr = item.isChecked ? " checked" : ""
+                let itemClass = item.isChecked ? "task-item is-checked" : "task-item"
+                itemsHTML.append("<li class=\"\(itemClass)\"><input type=\"checkbox\" disabled\(checkedAttr)><span class=\"task-label\">\(labelHTML)\(nestedHTML)</span></li>")
+            case .bullet, .numbered:
+                itemsHTML.append("<li>\(labelHTML)\(nestedHTML)</li>")
+            }
+        }
+
+        let openTag: String
+        let closeTag: String
+        switch listKind {
+        case .task:
+            openTag = "<ul class=\"task-list\">"
+            closeTag = "</ul>"
+        case .bullet:
+            openTag = "<ul>"
+            closeTag = "</ul>"
+        case .numbered:
+            openTag = "<ol>"
+            closeTag = "</ol>"
+        }
+
+        return "\(openTag)\n\(itemsHTML.joined(separator: "\n"))\n\(closeTag)"
+    }
 
     private static func parseTableSeparator(_ line: String) -> [String]? {
         var trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -355,61 +442,158 @@ enum ValentineMarkdownHTMLConverter {
     }
 
     private static func formatInline(_ raw: String, footnoteNumbers: [String: Int]) -> String {
-        var codePlaceholders: [String] = []
-        let inlineCodeRegex = try! NSRegularExpression(pattern: #"(?<!`)`([^`\n]+)`(?!`)"#)
-        var working = raw
+            var protectedTokens: [String] = []
+            var working = raw
 
-        let nsWorking = working as NSString
-        let codeMatches = inlineCodeRegex.matches(in: working, range: NSRange(location: 0, length: nsWorking.length))
-        if !codeMatches.isEmpty {
-            let mutable = NSMutableString(string: working)
-            for match in codeMatches.reversed() {
-                let inner = nsWorking.substring(with: match.range(at: 1))
-                let token = "\u{E000}CODE\(codePlaceholders.count)\u{E001}"
-                codePlaceholders.append("<code>\(escapeHTML(inner))</code>")
-                mutable.replaceCharacters(in: match.range, with: token)
+            func protect(_ htmlSnippet: String) -> String {
+                let token = "\u{E000}TOK\(protectedTokens.count)\u{E001}"
+                protectedTokens.append(htmlSnippet)
+                return token
             }
-            working = mutable as String
-        }
 
-        working = escapeHTML(working)
-
-        working = replacingRegex(#"~~([^~\n]+?)~~"#, in: working) { match, ns in
-                    "<del>\(ns.substring(with: match.range(at: 1)))</del>"
+            // 1. Protéger le code inline (`...`)
+            let inlineCodeRegex = try! NSRegularExpression(pattern: #"(?<!`)`([^`\n]+)`(?!`)"#)
+            let nsCode = working as NSString
+            let codeMatches = inlineCodeRegex.matches(in: working, range: NSRange(location: 0, length: nsCode.length))
+            if !codeMatches.isEmpty {
+                let mutable = NSMutableString(string: working)
+                for match in codeMatches.reversed() {
+                    let inner = nsCode.substring(with: match.range(at: 1))
+                    mutable.replaceCharacters(in: match.range, with: protect("<code>\(escapeHTML(inner))</code>"))
                 }
-        working = replacingRegex(#"(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#, in: working) { match, ns in
-                    "<u>\(ns.substring(with: match.range(at: 1)))</u>"
+                working = mutable as String
+            }
+
+            // 2. Protéger les liens Markdown [texte](url "titre optionnel")
+            let markdownLinkRegex = try! NSRegularExpression(pattern: #"\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)"#)
+            let nsLink = working as NSString
+            let linkMatches = markdownLinkRegex.matches(in: working, range: NSRange(location: 0, length: nsLink.length))
+            if !linkMatches.isEmpty {
+                let mutable = NSMutableString(string: working)
+                for match in linkMatches.reversed() {
+                    let rawLabel = nsLink.substring(with: match.range(at: 1))
+                    let rawURL = nsLink.substring(with: match.range(at: 2))
+                    let titleAttr: String
+                    if match.range(at: 3).location != NSNotFound {
+                        let rawTitle = nsLink.substring(with: match.range(at: 3))
+                        titleAttr = " title=\"\(escapeHTML(rawTitle))\""
+                    } else {
+                        titleAttr = ""
+                    }
+                    let formattedLabel = formatInlineStyles(escapeHTML(rawLabel))
+                    let safeHref = sanitizeURL(rawURL)
+                    mutable.replaceCharacters(in: match.range, with: protect("<a href=\"\(safeHref)\"\(titleAttr)>\(formattedLabel)</a>"))
+                }
+                working = mutable as String
+            }
+
+            // 3. Protéger les liens automatiques entre chevrons <https://...>
+            let angleLinkRegex = try! NSRegularExpression(pattern: #"<(https?://[^\s<>]+)>"#, options: [.caseInsensitive])
+            let nsAngle = working as NSString
+            let angleMatches = angleLinkRegex.matches(in: working, range: NSRange(location: 0, length: nsAngle.length))
+            if !angleMatches.isEmpty {
+                let mutable = NSMutableString(string: working)
+                for match in angleMatches.reversed() {
+                    let rawURL = nsAngle.substring(with: match.range(at: 1))
+                    let safeHref = sanitizeURL(rawURL)
+                    mutable.replaceCharacters(in: match.range, with: protect("<a href=\"\(safeHref)\">\(escapeHTML(rawURL))</a>"))
+                }
+                working = mutable as String
+            }
+
+            // 4. Échapper le HTML restant et détecter les URL brutes (http://, https://, www.)
+            working = escapeHTML(working)
+            working = autolinkPlainURLs(in: working)
+
+            // 5. Appliquer les styles typographiques (gras, italique, souligné, biffé, surligné)
+            working = formatInlineStyles(working)
+
+            // 6. Convertir les appels de notes de bas de page [^id]
+            working = replacingRegex(#"\[\^([^\]]+)\]"#, in: working) { match, ns in
+                let id = ns.substring(with: match.range(at: 1))
+                let number = footnoteNumbers[id] ?? 0
+                let escapedID = escapeHTML(id)
+                return "<sup id=\"fnref-\(escapedID)\"><a href=\"#fn-\(escapedID)\">\(number)</a></sup>"
+            }
+
+            // 7. Restaurer les jetons protégés (code inline et liens)
+            for (idx, htmlSnippet) in protectedTokens.enumerated() {
+                working = working.replacingOccurrences(of: "\u{E000}TOK\(idx)\u{E001}", with: htmlSnippet)
+            }
+
+            return working
+        }
+
+        private static func formatInlineStyles(_ text: String) -> String {
+            var result = text
+            result = replacingRegex(#"~~([^~\n]+?)~~"#, in: result) { match, ns in
+                "<del>\(ns.substring(with: match.range(at: 1)))</del>"
+            }
+            result = replacingRegex(#"(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#, in: result) { match, ns in
+                "<u>\(ns.substring(with: match.range(at: 1)))</u>"
+            }
+            result = replacingRegex(#"(?<!\*|_)(\*\*\*|___)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s)\1(?!\*|_)"#, in: result) { match, ns in
+                "<strong><em>\(ns.substring(with: match.range(at: 2)))</em></strong>"
+            }
+            result = replacingRegex(#"\*\*([^\*\n]+?)\*\*"#, in: result) { match, ns in
+                "<strong>\(ns.substring(with: match.range(at: 1)))</strong>"
+            }
+            result = replacingRegex(#"(?<!\*|_)(\*|_)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s)\1(?!\*|_)"#, in: result) { match, ns in
+                "<em>\(ns.substring(with: match.range(at: 2)))</em>"
+            }
+            result = replacingRegex(#"==([^=\n]+?)=="#, in: result) { match, ns in
+                "<mark>\(ns.substring(with: match.range(at: 1)))</mark>"
+            }
+            return result
+        }
+
+        private static func sanitizeURL(_ rawURL: String) -> String {
+            let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lower = trimmed.lowercased()
+            if lower.hasPrefix("javascript:") || lower.hasPrefix("data:") || lower.hasPrefix("vbscript:") {
+                return "#"
+            }
+            return escapeHTML(trimmed)
+        }
+
+        private static func autolinkPlainURLs(in html: String) -> String {
+            let pattern = #"(<[^>]+>)|((?:https?://|www\.)[^\s<>"'()]+(?:\([^\s<>"']*\)[^\s<>"'()]*)*)"#
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+                return html
+            }
+
+            let nsString = html as NSString
+            let matches = regex.matches(in: html, range: NSRange(location: 0, length: nsString.length))
+            guard !matches.isEmpty else { return html }
+
+            var result = html
+            let trailingChars = CharacterSet(charactersIn: ".,;:!?»”’")
+
+            for match in matches.reversed() {
+                if match.range(at: 1).location != NSNotFound { continue }
+                let urlRange = match.range(at: 2)
+                guard urlRange.location != NSNotFound else { continue }
+
+                var rawURL = nsString.substring(with: urlRange)
+                var trailingPunctuation = ""
+
+                while let lastScalar = rawURL.unicodeScalars.last, trailingChars.contains(lastScalar) {
+                    trailingPunctuation.insert(Character(lastScalar), at: trailingPunctuation.startIndex)
+                    rawURL.removeLast()
                 }
 
-        working = replacingRegex(#"(?<!\*|_)(\*\*\*|___)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s)\1(?!\*|_)"#, in: working) { match, ns in
-            "<strong><em>\(ns.substring(with: match.range(at: 2)))</em></strong>"
-        }
-        working = replacingRegex(#"\*\*([^\*\n]+?)\*\*"#, in: working) { match, ns in
-            "<strong>\(ns.substring(with: match.range(at: 1)))</strong>"
-        }
-        working = replacingRegex(#"(?<!\*|_)(\*|_)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s)\1(?!\*|_)"#, in: working) { match, ns in
-            "<em>\(ns.substring(with: match.range(at: 2)))</em>"
-        }
-        working = replacingRegex(#"~~([^~\n]+?)~~"#, in: working) { match, ns in
-                    "<del>\(ns.substring(with: match.range(at: 1)))</del>"
-        }
-        working = replacingRegex(#"~~([^~\n]+?)~~"#, in: working) { match, ns in
-                    "<del>\(ns.substring(with: match.range(at: 1)))</del>"
+                guard !rawURL.isEmpty else { continue }
+
+                let href = rawURL.lowercased().hasPrefix("www.") ? "https://\(rawURL)" : rawURL
+                let replacement = "<a href=\"\(sanitizeURL(href))\">\(rawURL)</a>\(trailingPunctuation)"
+                if let swiftRange = Range(urlRange, in: result) {
+                    result.replaceSubrange(swiftRange, with: replacement)
                 }
-        working = replacingRegex(#"(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#, in: working) { match, ns in
-                    "<u>\(ns.substring(with: match.range(at: 1)))</u>"
-                }
-        working = replacingRegex(#"==([^=\n]+?)=="#, in: working) { match, ns in
-            "<mark>\(ns.substring(with: match.range(at: 1)))</mark>"
+            }
+
+            return result
         }
-
-        for (idx, htmlSnippet) in codePlaceholders.enumerated() {
-            working = working.replacingOccurrences(of: "\u{E000}CODE\(idx)\u{E001}", with: htmlSnippet)
-        }
-
-        return working
-    }
-
+    
     private static func replacingRegex(
         _ pattern: String,
         in text: String,
@@ -572,6 +756,10 @@ enum ValentineMarkdownHTMLConverter {
             list-style: none;
             padding-left: 0.35em;
           }
+        li > ul, li > ol {
+          margin-top: 0.35em;
+          margin-bottom: 0.2em;
+        }
           li.task-item {
             display: flex;
             align-items: baseline;

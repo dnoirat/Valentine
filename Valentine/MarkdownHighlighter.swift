@@ -326,11 +326,23 @@ final class MarkdownHighlighter {
             }
         }
 
-        // 5. Listes à puces (- / * / +) — sans alinéa
-        applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
-            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 2))
-        }
+        // 5. Listes à puces (- / * / +) — avec retrait suspendu selon le niveau
+                applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                    let indentStr = nsText.substring(with: match.range(at: 1))
+                    let expandedIndent = indentStr.replacingOccurrences(of: "\t", with: "  ")
+                    let prefixChars = CGFloat(expandedIndent.count + 2) // indentation + "- "
+                    let charWidth = ("0" as NSString).size(withAttributes: [.font: self.baseFont]).width
+                    let hangIndent = round(charWidth * prefixChars)
+
+                    let listStyle = NSMutableParagraphStyle()
+                    listStyle.lineSpacing = self.typography.lineSpacing
+                    listStyle.lineBreakMode = .byWordWrapping
+                    listStyle.firstLineHeadIndent = 0
+                    listStyle.headIndent = hangIndent
+
+                    textStorage.addAttribute(.paragraphStyle, value: listStyle, range: match.range)
+                    textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 2))
+                }
 
         // 5 bis. Listes de tâches (- [ ] / - [x])
         applyRegex(Self.taskListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in

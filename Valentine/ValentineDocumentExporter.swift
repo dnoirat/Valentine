@@ -175,9 +175,9 @@ enum ValentineCoreGraphicsPDFRenderer {
     // Expressions régulières
     private static let headingRegex = try! NSRegularExpression(pattern: #"^(#{1,6})[ \t]+(.*)$"#)
     private static let hrRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
-    private static let taskRegex = try! NSRegularExpression(pattern: #"^[ \t]*[-*+][ \t]+\[([ xX])\][ \t]+(.*)$"#)
-    private static let bulletRegex = try! NSRegularExpression(pattern: #"^[ \t]*[-*+][ \t]+(.*)$"#)
-    private static let numberedRegex = try! NSRegularExpression(pattern: #"^[ \t]*(\d+\.)[ \t]+(.*)$"#)
+    private static let taskRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+\[([ xX])\][ \t]+(.*)$"#)
+    private static let bulletRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+(.*)$"#)
+    private static let numberedRegex = try! NSRegularExpression(pattern: #"^([ \t]*)(\d+\.)[ \t]+(.*)$"#)
     private static let blockquoteRegex = try! NSRegularExpression(pattern: #"^[ \t]*>[ \t]+(.*)$"#)
     private static let footnoteDefRegex = try! NSRegularExpression(pattern: #"^\[\^([^\]]+)\]:[ \t]*(.*)$"#)
     private static let footnoteRefRegex = try! NSRegularExpression(pattern: #"\[\^([^\]]+)\]"#)
@@ -240,9 +240,9 @@ enum ValentineCoreGraphicsPDFRenderer {
         case heading(level: Int, text: String)
         case paragraph(text: String)
         case blockquote(text: String)
-        case taskItem(isChecked: Bool, text: String)
-        case bulletItem(text: String)
-        case numberedItem(marker: String, text: String)
+        case taskItem(indentLevel: Int, isChecked: Bool, text: String)
+        case bulletItem(indentLevel: Int, text: String)
+        case numberedItem(indentLevel: Int, marker: String, text: String)
         case codeBlock(code: String)
         case horizontalRule
         case table(headers: [String], alignments: [NSTextAlignment], rows: [[String]])
@@ -380,9 +380,11 @@ enum ValentineCoreGraphicsPDFRenderer {
                 drawText(attr, in: CGRect(x: leftMargin + indent, y: cursor.y - textHeight, width: quoteWidth, height: textHeight), context: ctx)
                 cursor.y -= (textHeight + spaceAfter)
 
-            case .taskItem(let isChecked, let rawText):
+            case .taskItem(let indentLevel, let isChecked, let rawText):
+                let levelOffset = CGFloat(min(indentLevel, 6)) * 16
+                let baseX = leftMargin + levelOffset
                 let textIndent: CGFloat = 20
-                let itemWidth = contentWidth - textIndent
+                let itemWidth = max(60, contentWidth - levelOffset - textIndent)
                 let isNextTask: Bool = {
                     guard index + 1 < elements.count else { return false }
                     if case .taskItem = elements[index + 1] { return true }
@@ -416,7 +418,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                 let boxSize: CGFloat = 9.5
                 let firstLineCenterY = cursor.y - (regularFont.ascender * 0.62)
                 let boxRect = CGRect(
-                    x: leftMargin + 3,
+                    x: baseX + 3,
                     y: firstLineCenterY - (boxSize / 2),
                     width: boxSize,
                     height: boxSize
@@ -445,12 +447,14 @@ enum ValentineCoreGraphicsPDFRenderer {
                 }
                 ctx.restoreGState()
 
-                drawText(finalAttr, in: CGRect(x: leftMargin + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)
+                drawText(finalAttr, in: CGRect(x: baseX + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)
                 cursor.y -= (textHeight + spaceAfter)
 
-            case .bulletItem(let rawText):
+            case .bulletItem(let indentLevel, let rawText):
+                let levelOffset = CGFloat(min(indentLevel, 6)) * 16
+                let baseX = leftMargin + levelOffset
                 let textIndent: CGFloat = 18
-                let itemWidth = contentWidth - textIndent
+                let itemWidth = max(60, contentWidth - levelOffset - textIndent)
                 let isNextBullet: Bool = {
                     guard index + 1 < elements.count else { return false }
                     if case .bulletItem = elements[index + 1] { return true }
@@ -474,27 +478,40 @@ enum ValentineCoreGraphicsPDFRenderer {
 
                 let bulletRadius: CGFloat = 2.1
                 let firstLineCenterY = cursor.y - (regularFont.ascender * 0.62)
-                ctx.saveGState()
-                ctx.setFillColor(accentColor.cgColor)
-                ctx.fillEllipse(in: CGRect(
-                    x: leftMargin + 5,
+                let bulletRect = CGRect(
+                    x: baseX + 5,
                     y: firstLineCenterY - bulletRadius,
                     width: bulletRadius * 2,
                     height: bulletRadius * 2
-                ))
+                )
+
+                ctx.saveGState()
+                if indentLevel == 0 {
+                    ctx.setFillColor(accentColor.cgColor)
+                    ctx.fillEllipse(in: bulletRect)
+                } else if indentLevel == 1 {
+                    ctx.setStrokeColor(accentColor.cgColor)
+                    ctx.setLineWidth(0.9)
+                    ctx.strokeEllipse(in: bulletRect)
+                } else {
+                    ctx.setFillColor(accentColor.cgColor)
+                    ctx.fill(bulletRect)
+                }
                 ctx.restoreGState()
 
-                drawText(attr, in: CGRect(x: leftMargin + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)
+                drawText(attr, in: CGRect(x: baseX + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)
                 cursor.y -= (textHeight + spaceAfter)
 
-            case .numberedItem(let marker, let rawText):
+            case .numberedItem(let indentLevel, let marker, let rawText):
+                let levelOffset = CGFloat(min(indentLevel, 6)) * 16
+                let baseX = leftMargin + levelOffset
                 let markerAttr = NSAttributedString(
                     string: marker,
                     attributes: [.font: boldFont, .foregroundColor: accentColor]
                 )
                 let markerWidth = ceil(markerAttr.size().width) + 7
                 let textIndent = max(22, markerWidth + 4)
-                let itemWidth = contentWidth - textIndent
+                let itemWidth = max(60, contentWidth - levelOffset - textIndent)
                 let isNextNumbered: Bool = {
                     guard index + 1 < elements.count else { return false }
                     if case .numberedItem = elements[index + 1] { return true }
@@ -517,8 +534,8 @@ enum ValentineCoreGraphicsPDFRenderer {
                 let markerHeight = measureTextHeight(markerAttr, width: markerWidth)
                 cursor.ensureVerticalSpace(textHeight + spaceAfter)
 
-                drawText(markerAttr, in: CGRect(x: leftMargin + 2, y: cursor.y - markerHeight, width: markerWidth, height: markerHeight), context: ctx)
-                drawText(attr, in: CGRect(x: leftMargin + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)
+                drawText(markerAttr, in: CGRect(x: baseX + 2, y: cursor.y - markerHeight, width: markerWidth, height: markerHeight), context: ctx)
+                drawText(attr, in: CGRect(x: baseX + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)
                 cursor.y -= (textHeight + spaceAfter)
 
             case .codeBlock(let code):
@@ -1102,6 +1119,11 @@ enum ValentineCoreGraphicsPDFRenderer {
 
     // MARK: - Analyseur de blocs Markdown
 
+    private static func computeIndentLevel(from rawIndent: String) -> Int {
+        let columns = rawIndent.reduce(0) { $0 + ($1 == "\t" ? 2 : 1) }
+        return max(0, columns / 2)
+    }
+
     private static func parseElements(
         from markdown: String,
         sourceFileURL: URL?
@@ -1233,9 +1255,10 @@ enum ValentineCoreGraphicsPDFRenderer {
                     guard let tMatch = taskRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
                         break
                     }
-                    let state = nsCand.substring(with: tMatch.range(at: 1))
-                    let body = nsCand.substring(with: tMatch.range(at: 2))
-                    elements.append(.taskItem(isChecked: state == "x" || state == "X", text: body))
+                    let level = computeIndentLevel(from: nsCand.substring(with: tMatch.range(at: 1)))
+                    let state = nsCand.substring(with: tMatch.range(at: 2))
+                    let body = nsCand.substring(with: tMatch.range(at: 3))
+                    elements.append(.taskItem(indentLevel: level, isChecked: state == "x" || state == "X", text: body))
                     index += 1
                 }
                 continue
@@ -1248,7 +1271,9 @@ enum ValentineCoreGraphicsPDFRenderer {
                     guard let bMatch = bulletRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
                         break
                     }
-                    elements.append(.bulletItem(text: nsCand.substring(with: bMatch.range(at: 1))))
+                    let level = computeIndentLevel(from: nsCand.substring(with: bMatch.range(at: 1)))
+                    let body = nsCand.substring(with: bMatch.range(at: 2))
+                    elements.append(.bulletItem(indentLevel: level, text: body))
                     index += 1
                 }
                 continue
@@ -1261,9 +1286,10 @@ enum ValentineCoreGraphicsPDFRenderer {
                     guard let nMatch = numberedRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
                         break
                     }
-                    let marker = nsCand.substring(with: nMatch.range(at: 1))
-                    let body = nsCand.substring(with: nMatch.range(at: 2))
-                    elements.append(.numberedItem(marker: marker, text: body))
+                    let level = computeIndentLevel(from: nsCand.substring(with: nMatch.range(at: 1)))
+                    let marker = nsCand.substring(with: nMatch.range(at: 2))
+                    let body = nsCand.substring(with: nMatch.range(at: 3))
+                    elements.append(.numberedItem(indentLevel: level, marker: marker, text: body))
                     index += 1
                 }
                 continue

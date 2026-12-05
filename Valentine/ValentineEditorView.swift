@@ -525,12 +525,19 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-            if commandSelector == #selector(NSResponder.insertNewline(_:)) {
-                return MarkdownFormatter.handleNewline(in: textView)
-            }
-            return false
-        }
-
+                    if commandSelector == #selector(NSResponder.insertTab(_:)) {
+                        if TableRenderer.handleNavigation(.nextCell, in: textView) { return true }
+                        return MarkdownFormatter.handleListIndentation(indent: true, in: textView)
+                    }
+                    if commandSelector == #selector(NSResponder.insertBacktab(_:)) {
+                        if TableRenderer.handleNavigation(.previousCell, in: textView) { return true }
+                        return MarkdownFormatter.handleListIndentation(indent: false, in: textView)
+                    }
+                    if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+                        return MarkdownFormatter.handleNewline(in: textView)
+                    }
+                    return false
+                }
         private func observeScrollBoundsIfNeeded(for textView: NSTextView) {
             guard boundsObserver == nil, let clipView = textView.enclosingScrollView?.contentView else { return }
             clipView.postsBoundsChangedNotifications = true
