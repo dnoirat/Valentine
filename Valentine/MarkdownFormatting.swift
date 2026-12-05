@@ -148,6 +148,87 @@ enum MarkdownFormatter {
         let trimmedLine = nsString.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmedLine.hasPrefix("|")
     }
+    
+    // MARK: - Indentation / désindentation des listes (Tab / Maj+Tab)
+
+        static func handleListIndentation(indent: Bool, in textView: NSTextView) -> Bool {
+            guard let textStorage = textView.textStorage else { return false }
+            let selectedRange = textView.selectedRange()
+            let nsString = textView.string as NSString
+            guard nsString.length > 0 else { return false }
+
+            let codeBlocks = CodeBlockRenderer.findCodeBlockRanges(in: textView.string)
+            if codeBlocks.contains(where: { NSIntersectionRange($0, selectedRange).length > 0 || NSLocationInRange(selectedRange.location, $0) }) {
+                return false
+            }
+
+            let lineRange = nsString.lineRange(for: selectedRange)
+            let blockText = nsString.substring(with: lineRange)
+            let hasTrailingNewline = blockText.hasSuffix("\n")
+            let body = hasTrailingNewline ? String(blockText.dropLast()) : blockText
+            let lines = body.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+
+            let anyListLine = lines.contains { line in
+                let ns = line as NSString
+                let r = NSRange(location: 0, length: ns.length)
+                return taskPrefixRegex.firstMatch(in: line, range: r) != nil
+                    || bulletPrefixRegex.firstMatch(in: line, range: r) != nil
+                    || numberedPrefixRegex.firstMatch(in: line, range: r) != nil
+            }
+            guard anyListLine else { return false }
+
+            let indentUnit = "  " // 2 espaces par niveau
+            var updatedLines: [String] = []
+            var firstLineDelta = 0
+            var totalDelta = 0
+
+            for (idx, line) in lines.enumerated() {
+                let ns = line as NSString
+                let r = NSRange(location: 0, length: ns.length)
+                let isList = taskPrefixRegex.firstMatch(in: line, range: r) != nil
+                    || bulletPrefixRegex.firstMatch(in: line, range: r) != nil
+                    || numberedPrefixRegex.firstMatch(in: line, range: r) != nil
+
+                guard isList else {
+                    updatedLines.append(line)
+                    continue
+                }
+
+                if indent {
+                    updatedLines.append(indentUnit + line)
+                    if idx == 0 { firstLineDelta = 2 }
+                    totalDelta += 2
+                } else {
+                    if line.hasPrefix("\t") {
+                        updatedLines.append(String(line.dropFirst()))
+                        if idx == 0 { firstLineDelta = -1 }
+                        totalDelta -= 1
+                    } else {
+                        let spacesToRemove = min(2, line.prefix(while: { $0 == " " }).count)
+                        updatedLines.append(String(line.dropFirst(spacesToRemove)))
+                        if idx == 0 { firstLineDelta = -spacesToRemove }
+                        totalDelta -= spacesToRemove
+                    }
+                }
+            }
+
+            var replacement = updatedLines.joined(separator: "\n")
+            if hasTrailingNewline { replacement += "\n" }
+
+            let newSelection: NSRange
+            if selectedRange.length == 0 {
+                let newLoc = max(lineRange.location, selectedRange.location + firstLineDelta)
+                newSelection = NSRange(location: newLoc, length: 0)
+            } else {
+                let newLoc = max(lineRange.location, selectedRange.location + firstLineDelta)
+                let newLen = max(0, selectedRange.length + (totalDelta - firstLineDelta))
+                newSelection = NSRange(location: newLoc, length: newLen)
+            }
+
+            replace(range: lineRange, with: replacement, in: textView, storage: textStorage, newSelection: newSelection)
+            return true
+        }
+    
 
     // MARK: - Continuation et sortie de liste / tâche / citation (Entrée / double Entrée)
 
@@ -183,17 +264,20 @@ enum MarkdownFormatter {
             let body = cleanLineNS.substring(with: taskMatch.range(at: 5))
 
             if body.trimmingCharacters(in: .whitespaces).isEmpty {
-                let replacement = hasTrailingNewline ? "\n" : ""
-                replace(
-                    range: lineRange,
-                    with: replacement,
-                    in: textView,
-                    storage: textStorage,
-                    newSelection: NSRange(location: lineRange.location, length: 0)
-                )
-                return true
-            }
-
+                // Si la puce vide est indentée, désindenter d'un niveau plutôt que quitter la liste
+                            if !indent.isEmpty {
+                                let reducedIndent = indent.hasSuffix("\t")
+                                    ? String(indent.dropLast())
+                                    : String(indent.dropLast(min(2, indent.count)))
+                                let outdented = "\(reducedIndent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)" + (hasTrailingNewline ? "\n" : "")
+                                let newCaret = lineRange.location + (outdented as NSString).length - (hasTrailingNewline ? 1 : 0)
+                                replace(range: lineRange, with: outdented, in: textView, storage: textStorage, newSelection: NSRange(location: newCaret, length: 0))
+                                return true
+                            }
+            let replacement = hasTrailingNewline ? "\n" : ""
+                replace(range: lineRange, with: replacement, in: textView, storage: textStorage, newSelection: NSRange(location: lineRange.location, length: 0))
+                    return true
+                        }
             let insertion = "\n\(indent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)"
             let newCaret = caret + (insertion as NSString).length
             replace(
@@ -252,19 +336,35 @@ enum MarkdownFormatter {
         let marker = cleanLineNS.substring(with: match.range(at: 2))
         let spacing = cleanLineNS.substring(with: match.range(at: 4))
         let body = cleanLineNS.substring(with: match.range(at: 5))
+        
+        // Second appui sur Entrée sur une ligne de liste vide -> désindenter d'un niveau ou arrêter la liste
+                if body.trimmingCharacters(in: .whitespaces).isEmpty {
+                    if !indent.isEmpty {
+                        let reducedIndent = indent.hasSuffix("\t")
+                            ? String(indent.dropLast())
+                            : String(indent.dropLast(min(2, indent.count)))
+                        let outdented = "\(reducedIndent)\(marker)\(spacing)" + (hasTrailingNewline ? "\n" : "")
+                        let newCaret = lineRange.location + (outdented as NSString).length - (hasTrailingNewline ? 1 : 0)
+                        replace(
+                            range: lineRange,
+                            with: outdented,
+                            in: textView,
+                            storage: textStorage,
+                            newSelection: NSRange(location: newCaret, length: 0)
+                        )
+                        return true
+                    }
 
-        // Second appui sur Entrée sur une ligne de liste vide -> arrêter la liste
-        if body.trimmingCharacters(in: .whitespaces).isEmpty {
-            let replacement = hasTrailingNewline ? "\n" : ""
-            replace(
-                range: lineRange,
-                with: replacement,
-                in: textView,
-                storage: textStorage,
-                newSelection: NSRange(location: lineRange.location, length: 0)
-            )
-            return true
-        }
+                    let replacement = hasTrailingNewline ? "\n" : ""
+                    replace(
+                        range: lineRange,
+                        with: replacement,
+                        in: textView,
+                        storage: textStorage,
+                        newSelection: NSRange(location: lineRange.location, length: 0)
+                    )
+                    return true
+                }
 
         // Premier appui sur Entrée -> continuer la liste avec le marqueur suivant
         let nextMarker: String
