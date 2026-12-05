@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     var activeDocumentURL: URL?
     var onRequestImageLayoutRefresh: ((NSRange) -> Void)?
+    var onToggleHeadingFold: ((NSPoint) -> Bool)?
 
     var maxColumnWidth: CGFloat = ValentineTypographySnapshot.default.maxColumnWidth {
         didSet {
@@ -35,16 +36,23 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
     }
 
-    private let minimumHorizontalInset: CGFloat = 32
+    private let minimumHorizontalInset: CGFloat = 52
     private let defaultVerticalInset: CGFloat = 28
-    private var columnOriginX: CGFloat = 48
+    private var columnOriginX: CGFloat = 52
     private var cachedDefaultSelectedTextAttributes: [NSAttributedString.Key: Any]?
     private var quickLookImageURL: URL?
 
     // Poignée contextuelle de cellule active/survolée dans les tableaux
     private var hoveredTableCellContext: ActiveTableCellContext?
     private lazy var tableCellHandleView: ValentineTableCellHandleView = {
-        let view = ValentineTableCellHandleView()
+        let view = ValentineTableCellHandleView(
+            frame: NSRect(
+                x: 0,
+                y: 0,
+                width: ValentineTableCellHandleView.handleSize,
+                height: ValentineTableCellHandleView.handleSize
+            )
+        )
         view.onWillOpenMenu = { [weak self] context in
             guard let self else { return }
             self.window?.makeFirstResponder(self)
@@ -134,6 +142,13 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             hoveredImagePath = newHoveredPath
             updateImageResizeHandles()
         }
+
+        if let hoveredHeading = HeadingRenderer.headingBadge(at: point, in: self),
+           hoveredHeading.hasFoldableContent {
+            NSCursor.pointingHand.set()
+            return
+        }
+
         if TaskListRenderer.taskItemForCheckboxClick(at: point, in: self) != nil {
             NSCursor.pointingHand.set()
             return
@@ -321,7 +336,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             if let existing = imageResizeHandles[key] {
                 handleView = existing
             } else {
-                let created = ValentineImageResizeHandleView()
+                let created = ValentineImageResizeHandleView(frame: .zero)
                 addSubview(created)
                 imageResizeHandles[key] = created
                 handleView = created
@@ -329,7 +344,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
 
             handleView.renderedImage = layout.rendered
-                        handleView.updateAppearance()
+            handleView.updateAppearance()
             handleView.onDragBegan = { [weak self] rendered, windowPoint in
                 self?.beginImageResize(for: rendered, at: windowPoint)
             }
@@ -718,25 +733,33 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     override func draw(_ dirtyRect: NSRect) {
-            editorBackgroundColor.setFill()
-            dirtyRect.fill()
+        editorBackgroundColor.setFill()
+        dirtyRect.fill()
 
-            CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
-            BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
-            HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
-            TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
-            TaskListRenderer.drawCheckboxes(in: self, dirtyRect: dirtyRect)
+        CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
+        BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
+        HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
+        HeadingRenderer.drawBadges(in: self, dirtyRect: dirtyRect)
+        TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
+        TaskListRenderer.drawCheckboxes(in: self, dirtyRect: dirtyRect)
 
-            let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
-                (rawPath: $0.baseRendered.rawPath, size: $0.currentSize)
-            }
-            ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
-
-            super.draw(dirtyRect)
+        let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
+            (rawPath: $0.baseRendered.rawPath, size: $0.currentSize)
         }
+        ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
+
+        super.draw(dirtyRect)
+    }
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+
+        if event.clickCount == 1,
+           let onToggleHeadingFold,
+           onToggleHeadingFold(point) {
+            window?.makeFirstResponder(self)
+            return
+        }
 
         if let hitImage = ImageRenderer.renderedImage(at: point, in: self) {
             window?.makeFirstResponder(self)
@@ -781,60 +804,60 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     override func keyDown(with event: NSEvent) {
-            if event.keyCode == 49,
-               selectedRange().length > 0,
-               let selectedImage = ImageRenderer.selectedRenderedImage(in: self),
-               selectedRange() == selectedImage.lineRange {
-                openQuickLook(for: selectedImage.resolvedURL)
-                return
-            }
+        if event.keyCode == 49,
+           selectedRange().length > 0,
+           let selectedImage = ImageRenderer.selectedRenderedImage(in: self),
+           selectedRange() == selectedImage.lineRange {
+            openQuickLook(for: selectedImage.resolvedURL)
+            return
+        }
 
-            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
-            // ⌥↑ / ⌥↓ : Déplacer la ligne ou la sélection vers le haut / bas
-            if flags == [.option, .numericPad, .function] || flags == [.option, .function] || flags == [.option] {
-                if event.keyCode == 126 { // Flèche haut
-                    if moveSelectedLines(direction: .up) {
-                        return
-                    }
-                } else if event.keyCode == 125 { // Flèche bas
-                    if moveSelectedLines(direction: .down) {
-                        return
-                    }
+        // ⌥↑ / ⌥↓ : Déplacer la ligne ou la sélection vers le haut / bas
+        if flags == [.option, .numericPad, .function] || flags == [.option, .function] || flags == [.option] {
+            if event.keyCode == 126 { // Flèche haut
+                if moveSelectedLines(direction: .up) {
+                    return
                 }
-            }
-
-            // ⌘/ (AZERTY Shift+⌘+: ou clavier QWERTY ⌘/) : Commenter / décommenter (%% ... %%)
-            if flags.contains(.command),
-               !flags.contains(.option),
-               !flags.contains(.control),
-               event.charactersIgnoringModifiers == "/" || event.characters == "/" {
-                if toggleMarkdownComment() {
+            } else if event.keyCode == 125 { // Flèche bas
+                if moveSelectedLines(direction: .down) {
                     return
                 }
             }
+        }
+
+        // ⌘/ (AZERTY Shift+⌘+: ou clavier QWERTY ⌘/) : Commenter / décommenter (%% ... %%)
+        if flags.contains(.command),
+           !flags.contains(.option),
+           !flags.contains(.control),
+           event.charactersIgnoringModifiers == "/" || event.characters == "/" {
+            if toggleMarkdownComment() {
+                return
+            }
+        }
 
         // Auto-fermeture intelligente des paires (, [, {, «, ` (y compris via Option sur clavier AZERTY)
-                if flags.subtracting([.shift, .option, .capsLock]).isEmpty,
-                   let typed = event.characters,
-                   typed.count == 1,
-                   handleSmartPairTyping(typed) {
-                    return
-                }
-
-            super.keyDown(with: event)
+        if flags.subtracting([.shift, .option, .capsLock]).isEmpty,
+           let typed = event.characters,
+           typed.count == 1,
+           handleSmartPairTyping(typed) {
+            return
         }
+
+        super.keyDown(with: event)
+    }
     
     override func insertNewline(_ sender: Any?) {
-            if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
-                hoveredTableCellContext = nil
-                updateNativeInsertionIndicatorVisibility()
-                updateTableCellHandle()
-                centerCurrentLineIfNeeded(animated: false)
-                return
-            }
-            super.insertNewline(sender)
+        if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
+            hoveredTableCellContext = nil
+            updateNativeInsertionIndicatorVisibility()
+            updateTableCellHandle()
+            centerCurrentLineIfNeeded(animated: false)
+            return
         }
+        super.insertNewline(sender)
+    }
     
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
         if TableRenderer.isLocationInsideTable(selectedRange().location, in: self) {
@@ -1224,100 +1247,100 @@ private extension ValentineTextView {
     }
     
     func handleSmartPairTyping(_ char: String) -> Bool {
-            guard isEditable, let storage = textStorage else { return false }
-            
-            let pairs: [String: String] = [
-                "[": "]",
-                "{": "}",
-                "`": "`"
-            ]
-            let wrapOnlyPairs: [String: String] = [
-                "(": ")",
-                "\"": "\"",
-                "'": "'",
-                "«": "»"
-            ]
-            let closingChars: Set<String> = ["]", "}", "`"]
-            
-            let nsText = storage.string as NSString
-            let selection = selectedRange()
-            
-            // 1. Saut par-dessus le caractère fermant pour ], }, `
-            if selection.length == 0,
-               closingChars.contains(char),
-               selection.location < nsText.length {
-                let nextChar = nsText.substring(with: NSRange(location: selection.location, length: 1))
-                if nextChar == char {
-                    setSelectedRange(NSRange(location: selection.location + 1, length: 0))
-                    return true
-                }
-            }
-            
-        // 2. Encadrement d'une sélection active avec « … » lors de la frappe de "
-                if char == "\"", ValentineTypographySettings.shared.isFrenchQuotesEnabled {
-                    guard selection.length > 0 else { return false }
-
-                    let opening = "«"
-                    let closing = "»"
-                    let innerPadding = "\u{00A0}"
-                    let selectedText = nsText.substring(with: selection)
-                    let wrapped = "\(opening)\(innerPadding)\(selectedText)\(innerPadding)\(closing)"
-
-                    if shouldChangeText(in: selection, replacementString: wrapped) {
-                        storage.replaceCharacters(in: selection, with: wrapped)
-                        didChangeText()
-                        let offset = (opening as NSString).length + (innerPadding as NSString).length
-                        setSelectedRange(NSRange(location: selection.location + offset, length: selection.length))
-                    }
-                    return true
-                }
-            
-            // 3. Encadrement d'une sélection active avec (, ", ' ou « (sans auto-fermeture sans sélection)
-            if let wrapClosing = wrapOnlyPairs[char] {
-                guard selection.length > 0 else { return false }
-                let selectedText = nsText.substring(with: selection)
-                let wrapped = "\(char)\(selectedText)\(wrapClosing)"
-                if shouldChangeText(in: selection, replacementString: wrapped) {
-                    storage.replaceCharacters(in: selection, with: wrapped)
-                    didChangeText()
-                    let offset = (char as NSString).length
-                    setSelectedRange(NSRange(location: selection.location + offset, length: selection.length))
-                }
-                return true
-            }
-            
-            // 4. Auto-fermeture des paires restantes ([, {, `)
-            guard let closing = pairs[char] else { return false }
-            
-            if selection.length > 0 {
-                let selectedText = nsText.substring(with: selection)
-                let wrapped = "\(char)\(selectedText)\(closing)"
-                if shouldChangeText(in: selection, replacementString: wrapped) {
-                    storage.replaceCharacters(in: selection, with: wrapped)
-                    didChangeText()
-                    let offset = (char as NSString).length
-                    setSelectedRange(NSRange(location: selection.location + offset, length: selection.length))
-                }
-                return true
-            } else {
-                // Évite le triple backtick (blocs de code ```) si deux backticks précèdent déjà
-                if char == "`", selection.location >= 2 {
-                    let prevTwo = nsText.substring(with: NSRange(location: selection.location - 2, length: 2))
-                    if prevTwo == "``" {
-                        return false
-                    }
-                }
-                
-                let pairText = "\(char)\(closing)"
-                if shouldChangeText(in: selection, replacementString: pairText) {
-                    storage.replaceCharacters(in: selection, with: pairText)
-                    didChangeText()
-                    let offset = (char as NSString).length
-                    setSelectedRange(NSRange(location: selection.location + offset, length: 0))
-                }
+        guard isEditable, let storage = textStorage else { return false }
+        
+        let pairs: [String: String] = [
+            "[": "]",
+            "{": "}",
+            "`": "`"
+        ]
+        let wrapOnlyPairs: [String: String] = [
+            "(": ")",
+            "\"": "\"",
+            "'": "'",
+            "«": "»"
+        ]
+        let closingChars: Set<String> = ["]", "}", "`"]
+        
+        let nsText = storage.string as NSString
+        let selection = selectedRange()
+        
+        // 1. Saut par-dessus le caractère fermant pour ], }, `
+        if selection.length == 0,
+           closingChars.contains(char),
+           selection.location < nsText.length {
+            let nextChar = nsText.substring(with: NSRange(location: selection.location, length: 1))
+            if nextChar == char {
+                setSelectedRange(NSRange(location: selection.location + 1, length: 0))
                 return true
             }
         }
+        
+        // 2. Encadrement d'une sélection active avec « … » lors de la frappe de "
+        if char == "\"", ValentineTypographySettings.shared.isFrenchQuotesEnabled {
+            guard selection.length > 0 else { return false }
+
+            let opening = "«"
+            let closing = "»"
+            let innerPadding = "\u{00A0}"
+            let selectedText = nsText.substring(with: selection)
+            let wrapped = "\(opening)\(innerPadding)\(selectedText)\(innerPadding)\(closing)"
+
+            if shouldChangeText(in: selection, replacementString: wrapped) {
+                storage.replaceCharacters(in: selection, with: wrapped)
+                didChangeText()
+                let offset = (opening as NSString).length + (innerPadding as NSString).length
+                setSelectedRange(NSRange(location: selection.location + offset, length: selection.length))
+            }
+            return true
+        }
+        
+        // 3. Encadrement d'une sélection active avec (, ", ' ou « (sans auto-fermeture sans sélection)
+        if let wrapClosing = wrapOnlyPairs[char] {
+            guard selection.length > 0 else { return false }
+            let selectedText = nsText.substring(with: selection)
+            let wrapped = "\(char)\(selectedText)\(wrapClosing)"
+            if shouldChangeText(in: selection, replacementString: wrapped) {
+                storage.replaceCharacters(in: selection, with: wrapped)
+                didChangeText()
+                let offset = (char as NSString).length
+                setSelectedRange(NSRange(location: selection.location + offset, length: selection.length))
+            }
+            return true
+        }
+        
+        // 4. Auto-fermeture des paires restantes ([, {, `)
+        guard let closing = pairs[char] else { return false }
+        
+        if selection.length > 0 {
+            let selectedText = nsText.substring(with: selection)
+            let wrapped = "\(char)\(selectedText)\(closing)"
+            if shouldChangeText(in: selection, replacementString: wrapped) {
+                storage.replaceCharacters(in: selection, with: wrapped)
+                didChangeText()
+                let offset = (char as NSString).length
+                setSelectedRange(NSRange(location: selection.location + offset, length: selection.length))
+            }
+            return true
+        } else {
+            // Évite le triple backtick (blocs de code ```) si deux backticks précèdent déjà
+            if char == "`", selection.location >= 2 {
+                let prevTwo = nsText.substring(with: NSRange(location: selection.location - 2, length: 2))
+                if prevTwo == "``" {
+                    return false
+                }
+            }
+            
+            let pairText = "\(char)\(closing)"
+            if shouldChangeText(in: selection, replacementString: pairText) {
+                storage.replaceCharacters(in: selection, with: pairText)
+                didChangeText()
+                let offset = (char as NSString).length
+                setSelectedRange(NSRange(location: selection.location + offset, length: 0))
+            }
+            return true
+        }
+    }
     
     // MARK: - Bouton contextuel de cellule de tableau
     
@@ -1419,109 +1442,109 @@ private extension ValentineTextView {
         }
         
         private var activePreset: ValentineBackgroundPreset {
-                    ValentineTypographySettings.shared.backgroundPreset
-                }
-                
-                func updateAppearance() {
-                    let accent = activeAccentColor
-                    let preset = activePreset
-                    let isHighlighted = isHovered || isPressed || isMenuOpen
+            ValentineTypographySettings.shared.backgroundPreset
+        }
+        
+        func updateAppearance() {
+            let accent = activeAccentColor
+            let preset = activePreset
+            let isHighlighted = isHovered || isPressed || isMenuOpen
+            
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                switch preset {
+                case .dosBlue:
+                    let dosNavy = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.45, alpha: 1.0)
+                    let dosBg = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
+                    let yellowHighlight = NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0)
                     
-                    effectiveAppearance.performAsCurrentDrawingAppearance {
-                        switch preset {
-                        case .dosBlue:
-                            let dosNavy = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.45, alpha: 1.0)
-                            let dosBg = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
-                            let yellowHighlight = NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0)
-                            
-                            if isPressed || isMenuOpen {
-                                applyBackgroundTint(yellowHighlight, borderColor: yellowHighlight, iconColor: dosBg)
-                            } else if isHovered {
-                                applyBackgroundTint(accent, borderColor: .white, iconColor: dosBg)
-                            } else {
-                                applyBackgroundTint(dosNavy.withAlphaComponent(0.92), borderColor: accent.withAlphaComponent(0.65), iconColor: accent)
-                            }
-                            
-                        case .wordStar:
-                            let wsBar = NSColor(calibratedWhite: 0.12, alpha: 1.0)
-                            let wsBlack = NSColor(calibratedWhite: 0.0, alpha: 1.0)
-                            let wsLightGray = NSColor(calibratedWhite: 0.667, alpha: 1.0)
-                            
-                            if isHighlighted {
-                                let activeFill = (isPressed || isMenuOpen) ? accent : NSColor(calibratedWhite: 0.84, alpha: 1.0)
-                                applyBackgroundTint(activeFill, borderColor: accent, iconColor: wsBlack)
-                            } else {
-                                applyBackgroundTint(wsBar.withAlphaComponent(0.94), borderColor: wsLightGray.withAlphaComponent(0.60), iconColor: wsLightGray)
-                            }
-                            
-                        case .greenPhosphor:
-                            let crtBar = NSColor(calibratedRed: 0.035, green: 0.085, blue: 0.045, alpha: 1.0)
-                            let crtBg = NSColor(calibratedRed: 0.020, green: 0.047, blue: 0.024, alpha: 1.0)
-                            let phosphor = NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 1.0)
-                            
-                            if isHighlighted {
-                                let activeFill = (isPressed || isMenuOpen) ? accent : phosphor
-                                applyBackgroundTint(activeFill, borderColor: accent, iconColor: crtBg)
-                            } else {
-                                applyBackgroundTint(crtBar.withAlphaComponent(0.94), borderColor: phosphor.withAlphaComponent(0.55), iconColor: accent)
-                            }
-                            
-                        case .amberTerminal:
-                            let crtBar = NSColor(calibratedRed: 0.105, green: 0.065, blue: 0.015, alpha: 1.0)
-                            let crtBg = NSColor(calibratedRed: 0.059, green: 0.035, blue: 0.008, alpha: 1.0)
-                            let amber = NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 1.0)
-                            
-                            if isHighlighted {
-                                let activeFill = (isPressed || isMenuOpen) ? accent : amber
-                                applyBackgroundTint(activeFill, borderColor: accent, iconColor: crtBg)
-                            } else {
-                                applyBackgroundTint(crtBar.withAlphaComponent(0.94), borderColor: amber.withAlphaComponent(0.55), iconColor: accent)
-                            }
-                            
-                        case .macintosh1984:
-                            if isHighlighted {
-                                applyBackgroundTint(.black, borderColor: .black, iconColor: .white)
-                            } else {
-                                applyBackgroundTint(.white, borderColor: NSColor.black.withAlphaComponent(0.55), iconColor: .black)
-                            }
-                            
-                        case .valentine:
-                            let ivory = NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 0.95)
-                            if isHighlighted {
-                                applyBackgroundTint(accent, borderColor: accent, iconColor: .white)
-                            } else {
-                                applyBackgroundTint(ivory, borderColor: accent.withAlphaComponent(0.45), iconColor: accent)
-                            }
-                            
-                        case .system:
-                            if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
-                                glass.tintColor = nil
-                            }
-                            if isPressed || isMenuOpen {
-                                layer?.backgroundColor = accent.withAlphaComponent(0.18).cgColor
-                                layer?.borderColor = accent.withAlphaComponent(0.65).cgColor
-                                button.contentTintColor = accent
-                            } else if isHovered {
-                                layer?.backgroundColor = accent.withAlphaComponent(0.11).cgColor
-                                layer?.borderColor = accent.withAlphaComponent(0.45).cgColor
-                                button.contentTintColor = accent
-                            } else {
-                                layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.82).cgColor
-                                layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.22).cgColor
-                                button.contentTintColor = .labelColor
-                            }
-                        }
+                    if isPressed || isMenuOpen {
+                        applyBackgroundTint(yellowHighlight, borderColor: yellowHighlight, iconColor: dosBg)
+                    } else if isHovered {
+                        applyBackgroundTint(accent, borderColor: .white, iconColor: dosBg)
+                    } else {
+                        applyBackgroundTint(dosNavy.withAlphaComponent(0.92), borderColor: accent.withAlphaComponent(0.65), iconColor: accent)
                     }
-                }
-                
-                private func applyBackgroundTint(_ fillColor: NSColor, borderColor: NSColor, iconColor: NSColor) {
-                    layer?.backgroundColor = fillColor.cgColor
-                    layer?.borderColor = borderColor.cgColor
-                    button.contentTintColor = iconColor
+                    
+                case .wordStar:
+                    let wsBar = NSColor(calibratedWhite: 0.12, alpha: 1.0)
+                    let wsBlack = NSColor(calibratedWhite: 0.0, alpha: 1.0)
+                    let wsLightGray = NSColor(calibratedWhite: 0.667, alpha: 1.0)
+                    
+                    if isHighlighted {
+                        let activeFill = (isPressed || isMenuOpen) ? accent : NSColor(calibratedWhite: 0.84, alpha: 1.0)
+                        applyBackgroundTint(activeFill, borderColor: accent, iconColor: wsBlack)
+                    } else {
+                        applyBackgroundTint(wsBar.withAlphaComponent(0.94), borderColor: wsLightGray.withAlphaComponent(0.60), iconColor: wsLightGray)
+                    }
+                    
+                case .greenPhosphor:
+                    let crtBar = NSColor(calibratedRed: 0.035, green: 0.085, blue: 0.045, alpha: 1.0)
+                    let crtBg = NSColor(calibratedRed: 0.020, green: 0.047, blue: 0.024, alpha: 1.0)
+                    let phosphor = NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 1.0)
+                    
+                    if isHighlighted {
+                        let activeFill = (isPressed || isMenuOpen) ? accent : phosphor
+                        applyBackgroundTint(activeFill, borderColor: accent, iconColor: crtBg)
+                    } else {
+                        applyBackgroundTint(crtBar.withAlphaComponent(0.94), borderColor: phosphor.withAlphaComponent(0.55), iconColor: accent)
+                    }
+                    
+                case .amberTerminal:
+                    let crtBar = NSColor(calibratedRed: 0.105, green: 0.065, blue: 0.015, alpha: 1.0)
+                    let crtBg = NSColor(calibratedRed: 0.059, green: 0.035, blue: 0.008, alpha: 1.0)
+                    let amber = NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 1.0)
+                    
+                    if isHighlighted {
+                        let activeFill = (isPressed || isMenuOpen) ? accent : amber
+                        applyBackgroundTint(activeFill, borderColor: accent, iconColor: crtBg)
+                    } else {
+                        applyBackgroundTint(crtBar.withAlphaComponent(0.94), borderColor: amber.withAlphaComponent(0.55), iconColor: accent)
+                    }
+                    
+                case .macintosh1984:
+                    if isHighlighted {
+                        applyBackgroundTint(.black, borderColor: .black, iconColor: .white)
+                    } else {
+                        applyBackgroundTint(.white, borderColor: NSColor.black.withAlphaComponent(0.55), iconColor: .black)
+                    }
+                    
+                case .valentine:
+                    let ivory = NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 0.95)
+                    if isHighlighted {
+                        applyBackgroundTint(accent, borderColor: accent, iconColor: .white)
+                    } else {
+                        applyBackgroundTint(ivory, borderColor: accent.withAlphaComponent(0.45), iconColor: accent)
+                    }
+                    
+                case .system:
                     if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
-                        glass.tintColor = fillColor
+                        glass.tintColor = nil
+                    }
+                    if isPressed || isMenuOpen {
+                        layer?.backgroundColor = accent.withAlphaComponent(0.18).cgColor
+                        layer?.borderColor = accent.withAlphaComponent(0.65).cgColor
+                        button.contentTintColor = accent
+                    } else if isHovered {
+                        layer?.backgroundColor = accent.withAlphaComponent(0.11).cgColor
+                        layer?.borderColor = accent.withAlphaComponent(0.45).cgColor
+                        button.contentTintColor = accent
+                    } else {
+                        layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.82).cgColor
+                        layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.22).cgColor
+                        button.contentTintColor = .labelColor
                     }
                 }
+            }
+        }
+        
+        private func applyBackgroundTint(_ fillColor: NSColor, borderColor: NSColor, iconColor: NSColor) {
+            layer?.backgroundColor = fillColor.cgColor
+            layer?.borderColor = borderColor.cgColor
+            button.contentTintColor = iconColor
+            if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                glass.tintColor = fillColor
+            }
+        }
         
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
@@ -1700,296 +1723,296 @@ private extension ValentineTextView {
     
     // MARK: - Bouton poignée Liquid Glass (images)
         
-        private final class ValentineImageResizeHandleView: NSView {
-            var renderedImage: ValentineRenderedImage?
-            var onDragBegan: ((ValentineRenderedImage, NSPoint) -> Void)?
-            var onDragChanged: ((NSPoint) -> Void)?
-            var onDragEnded: (() -> Void)?
-            var onDoubleClickReset: ((ValentineRenderedImage) -> Void)?
+    private final class ValentineImageResizeHandleView: NSView {
+        var renderedImage: ValentineRenderedImage?
+        var onDragBegan: ((ValentineRenderedImage, NSPoint) -> Void)?
+        var onDragChanged: ((NSPoint) -> Void)?
+        var onDragEnded: (() -> Void)?
+        var onDoubleClickReset: ((ValentineRenderedImage) -> Void)?
+        
+        private(set) var isPointerInside = false
+        private var isDragging = false
+        private var trackingArea: NSTrackingArea?
+        private let iconView = NSImageView()
+        private var glassEffectView: NSView?
+        private var visualEffectView: NSVisualEffectView?
+        
+        private var activeAccentColor: NSColor {
+            ValentineTypographySettings.shared.snapshot.accentColor
+        }
+        
+        private var activePreset: ValentineBackgroundPreset {
+            ValentineTypographySettings.shared.backgroundPreset
+        }
+        
+        static var grabHoverCursor: NSCursor { .openHand }
+        static var grabbingDragCursor: NSCursor { .closedHand }
+        
+        convenience init() {
+            self.init(frame: .zero)
+        }
+        
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            setupView()
+        }
+        
+        required init?(coder: NSCoder) {
+            super.init(coder: coder)
+            setupView()
+        }
+        
+        private func setupView() {
+            wantsLayer = true
+            alphaValue = 0
+            isHidden = true
+            toolTip = "Glisser pour redimensionner (double-clic pour réinitialiser)"
             
-            private(set) var isPointerInside = false
-            private var isDragging = false
-            private var trackingArea: NSTrackingArea?
-            private let iconView = NSImageView()
-            private var glassEffectView: NSView?
-            private var visualEffectView: NSVisualEffectView?
+            let cornerRadius = ImageRenderer.handleSize / 2
             
-            private var activeAccentColor: NSColor {
-                ValentineTypographySettings.shared.snapshot.accentColor
+            if #available(macOS 26.0, *) {
+                let glassView = NSGlassEffectView(frame: bounds)
+                glassView.autoresizingMask = [.width, .height]
+                glassView.cornerRadius = cornerRadius
+                glassView.style = .regular
+                addSubview(glassView)
+                glassEffectView = glassView
+            } else {
+                let visualEffect = NSVisualEffectView(frame: bounds)
+                visualEffect.autoresizingMask = [.width, .height]
+                visualEffect.material = .hudWindow
+                visualEffect.blendingMode = .withinWindow
+                visualEffect.state = .active
+                visualEffect.wantsLayer = true
+                visualEffect.layer?.cornerRadius = cornerRadius
+                visualEffect.layer?.masksToBounds = true
+                addSubview(visualEffect)
+                visualEffectView = visualEffect
             }
             
-            private var activePreset: ValentineBackgroundPreset {
-                ValentineTypographySettings.shared.backgroundPreset
-            }
+            layer?.cornerRadius = cornerRadius
+            layer?.borderWidth = 0.75
+            layer?.shadowColor = NSColor.black.cgColor
+            layer?.shadowOpacity = 0.16
+            layer?.shadowRadius = 3.0
+            layer?.shadowOffset = CGSize(width: 0, height: -1)
             
-            static var grabHoverCursor: NSCursor { .openHand }
-            static var grabbingDragCursor: NSCursor { .closedHand }
+            let symbolConfig = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .semibold)
+            iconView.image = NSImage(
+                systemSymbolName: "arrow.up.left.and.arrow.down.right",
+                accessibilityDescription: "Redimensionner l'image"
+            )?.withSymbolConfiguration(symbolConfig)
+            iconView.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(iconView)
             
-            convenience init() {
-                self.init(frame: .zero)
-            }
+            NSLayoutConstraint.activate([
+                iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
+                iconView.centerYAnchor.constraint(equalTo: centerYAnchor)
+            ])
             
-            override init(frame frameRect: NSRect) {
-                super.init(frame: frameRect)
-                setupView()
-            }
+            updateAppearance()
+        }
+        
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            updateAppearance()
+        }
+        
+        func updateAppearance() {
+            let accent = activeAccentColor
+            let preset = activePreset
+            let isHighlighted = isPointerInside || isDragging
             
-            required init?(coder: NSCoder) {
-                super.init(coder: coder)
-                setupView()
-            }
-            
-            private func setupView() {
-                wantsLayer = true
-                alphaValue = 0
-                isHidden = true
-                toolTip = "Glisser pour redimensionner (double-clic pour réinitialiser)"
-                
-                let cornerRadius = ImageRenderer.handleSize / 2
-                
-                if #available(macOS 26.0, *) {
-                    let glassView = NSGlassEffectView(frame: bounds)
-                    glassView.autoresizingMask = [.width, .height]
-                    glassView.cornerRadius = cornerRadius
-                    glassView.style = .regular
-                    addSubview(glassView)
-                    glassEffectView = glassView
-                } else {
-                    let visualEffect = NSVisualEffectView(frame: bounds)
-                    visualEffect.autoresizingMask = [.width, .height]
-                    visualEffect.material = .hudWindow
-                    visualEffect.blendingMode = .withinWindow
-                    visualEffect.state = .active
-                    visualEffect.wantsLayer = true
-                    visualEffect.layer?.cornerRadius = cornerRadius
-                    visualEffect.layer?.masksToBounds = true
-                    addSubview(visualEffect)
-                    visualEffectView = visualEffect
-                }
-                
-                layer?.cornerRadius = cornerRadius
-                layer?.borderWidth = 0.75
-                layer?.shadowColor = NSColor.black.cgColor
-                layer?.shadowOpacity = 0.16
-                layer?.shadowRadius = 3.0
-                layer?.shadowOffset = CGSize(width: 0, height: -1)
-                
-                let symbolConfig = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .semibold)
-                iconView.image = NSImage(
-                    systemSymbolName: "arrow.up.left.and.arrow.down.right",
-                    accessibilityDescription: "Redimensionner l'image"
-                )?.withSymbolConfiguration(symbolConfig)
-                iconView.translatesAutoresizingMaskIntoConstraints = false
-                addSubview(iconView)
-                
-                NSLayoutConstraint.activate([
-                    iconView.centerXAnchor.constraint(equalTo: centerXAnchor),
-                    iconView.centerYAnchor.constraint(equalTo: centerYAnchor)
-                ])
-                
-                updateAppearance()
-            }
-            
-            override func viewDidChangeEffectiveAppearance() {
-                super.viewDidChangeEffectiveAppearance()
-                updateAppearance()
-            }
-            
-            func updateAppearance() {
-                let accent = activeAccentColor
-                let preset = activePreset
-                let isHighlighted = isPointerInside || isDragging
-                
-                effectiveAppearance.performAsCurrentDrawingAppearance {
-                    switch preset {
-                    case .dosBlue:
-                        let dosNavy = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.45, alpha: 1.0)
-                        let dosBg = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
-                        let yellowHighlight = NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0)
-                        
-                        if isDragging {
-                            applyBackgroundTint(yellowHighlight, borderColor: yellowHighlight, iconColor: dosBg)
-                        } else if isPointerInside {
-                            applyBackgroundTint(accent, borderColor: .white, iconColor: dosBg)
-                        } else {
-                            applyBackgroundTint(dosNavy.withAlphaComponent(0.92), borderColor: accent.withAlphaComponent(0.75), iconColor: accent)
-                        }
-                        
-                    case .wordStar:
-                        let wsBar = NSColor(calibratedWhite: 0.12, alpha: 1.0)
-                        let wsBlack = NSColor(calibratedWhite: 0.0, alpha: 1.0)
-                        let wsLightGray = NSColor(calibratedWhite: 0.667, alpha: 1.0)
-                        
-                        if isHighlighted {
-                            let fill = isDragging ? accent : NSColor(calibratedWhite: 0.84, alpha: 1.0)
-                            applyBackgroundTint(fill, borderColor: accent, iconColor: wsBlack)
-                        } else {
-                            applyBackgroundTint(wsBar.withAlphaComponent(0.94), borderColor: wsLightGray.withAlphaComponent(0.65), iconColor: wsLightGray)
-                        }
-                        
-                    case .greenPhosphor:
-                        let crtBar = NSColor(calibratedRed: 0.035, green: 0.085, blue: 0.045, alpha: 1.0)
-                        let crtBg = NSColor(calibratedRed: 0.020, green: 0.047, blue: 0.024, alpha: 1.0)
-                        let phosphor = NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 1.0)
-                        
-                        if isHighlighted {
-                            let fill = isDragging ? accent : phosphor
-                            applyBackgroundTint(fill, borderColor: accent, iconColor: crtBg)
-                        } else {
-                            applyBackgroundTint(crtBar.withAlphaComponent(0.94), borderColor: phosphor.withAlphaComponent(0.55), iconColor: accent)
-                        }
-                        
-                    case .amberTerminal:
-                        let crtBar = NSColor(calibratedRed: 0.105, green: 0.065, blue: 0.015, alpha: 1.0)
-                        let crtBg = NSColor(calibratedRed: 0.059, green: 0.035, blue: 0.008, alpha: 1.0)
-                        let amber = NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 1.0)
-                        
-                        if isHighlighted {
-                            let fill = isDragging ? accent : amber
-                            applyBackgroundTint(fill, borderColor: accent, iconColor: crtBg)
-                        } else {
-                            applyBackgroundTint(crtBar.withAlphaComponent(0.94), borderColor: amber.withAlphaComponent(0.55), iconColor: accent)
-                        }
-                        
-                    case .macintosh1984:
-                        if isHighlighted {
-                            applyBackgroundTint(.black, borderColor: .black, iconColor: .white)
-                        } else {
-                            applyBackgroundTint(.white, borderColor: NSColor.black.withAlphaComponent(0.55), iconColor: .black)
-                        }
-                        
-                    case .valentine:
-                        let ivory = NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 0.95)
-                        if isHighlighted {
-                            applyBackgroundTint(accent, borderColor: accent, iconColor: .white)
-                        } else {
-                            applyBackgroundTint(ivory, borderColor: accent.withAlphaComponent(0.45), iconColor: accent)
-                        }
-                        
-                    case .system:
-                        if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
-                            glass.tintColor = nil
-                        }
-                        if isDragging {
-                            layer?.backgroundColor = accent.withAlphaComponent(0.20).cgColor
-                            layer?.borderColor = accent.withAlphaComponent(0.70).cgColor
-                            iconView.contentTintColor = accent
-                        } else if isPointerInside {
-                            layer?.backgroundColor = accent.withAlphaComponent(0.12).cgColor
-                            layer?.borderColor = accent.withAlphaComponent(0.50).cgColor
-                            iconView.contentTintColor = accent
-                        } else {
-                            layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.84).cgColor
-                            layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.22).cgColor
-                            iconView.contentTintColor = .labelColor
-                        }
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                switch preset {
+                case .dosBlue:
+                    let dosNavy = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.45, alpha: 1.0)
+                    let dosBg = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
+                    let yellowHighlight = NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0)
+                    
+                    if isDragging {
+                        applyBackgroundTint(yellowHighlight, borderColor: yellowHighlight, iconColor: dosBg)
+                    } else if isPointerInside {
+                        applyBackgroundTint(accent, borderColor: .white, iconColor: dosBg)
+                    } else {
+                        applyBackgroundTint(dosNavy.withAlphaComponent(0.92), borderColor: accent.withAlphaComponent(0.75), iconColor: accent)
+                    }
+                    
+                case .wordStar:
+                    let wsBar = NSColor(calibratedWhite: 0.12, alpha: 1.0)
+                    let wsBlack = NSColor(calibratedWhite: 0.0, alpha: 1.0)
+                    let wsLightGray = NSColor(calibratedWhite: 0.667, alpha: 1.0)
+                    
+                    if isHighlighted {
+                        let fill = isDragging ? accent : NSColor(calibratedWhite: 0.84, alpha: 1.0)
+                        applyBackgroundTint(fill, borderColor: accent, iconColor: wsBlack)
+                    } else {
+                        applyBackgroundTint(wsBar.withAlphaComponent(0.94), borderColor: wsLightGray.withAlphaComponent(0.65), iconColor: wsLightGray)
+                    }
+                    
+                case .greenPhosphor:
+                    let crtBar = NSColor(calibratedRed: 0.035, green: 0.085, blue: 0.045, alpha: 1.0)
+                    let crtBg = NSColor(calibratedRed: 0.020, green: 0.047, blue: 0.024, alpha: 1.0)
+                    let phosphor = NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 1.0)
+                    
+                    if isHighlighted {
+                        let fill = isDragging ? accent : phosphor
+                        applyBackgroundTint(fill, borderColor: accent, iconColor: crtBg)
+                    } else {
+                        applyBackgroundTint(crtBar.withAlphaComponent(0.94), borderColor: phosphor.withAlphaComponent(0.55), iconColor: accent)
+                    }
+                    
+                case .amberTerminal:
+                    let crtBar = NSColor(calibratedRed: 0.105, green: 0.065, blue: 0.015, alpha: 1.0)
+                    let crtBg = NSColor(calibratedRed: 0.059, green: 0.035, blue: 0.008, alpha: 1.0)
+                    let amber = NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 1.0)
+                    
+                    if isHighlighted {
+                        let fill = isDragging ? accent : amber
+                        applyBackgroundTint(fill, borderColor: accent, iconColor: crtBg)
+                    } else {
+                        applyBackgroundTint(crtBar.withAlphaComponent(0.94), borderColor: amber.withAlphaComponent(0.55), iconColor: accent)
+                    }
+                    
+                case .macintosh1984:
+                    if isHighlighted {
+                        applyBackgroundTint(.black, borderColor: .black, iconColor: .white)
+                    } else {
+                        applyBackgroundTint(.white, borderColor: NSColor.black.withAlphaComponent(0.55), iconColor: .black)
+                    }
+                    
+                case .valentine:
+                    let ivory = NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 0.95)
+                    if isHighlighted {
+                        applyBackgroundTint(accent, borderColor: accent, iconColor: .white)
+                    } else {
+                        applyBackgroundTint(ivory, borderColor: accent.withAlphaComponent(0.45), iconColor: accent)
+                    }
+                    
+                case .system:
+                    if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                        glass.tintColor = nil
+                    }
+                    if isDragging {
+                        layer?.backgroundColor = accent.withAlphaComponent(0.20).cgColor
+                        layer?.borderColor = accent.withAlphaComponent(0.70).cgColor
+                        iconView.contentTintColor = accent
+                    } else if isPointerInside {
+                        layer?.backgroundColor = accent.withAlphaComponent(0.12).cgColor
+                        layer?.borderColor = accent.withAlphaComponent(0.50).cgColor
+                        iconView.contentTintColor = accent
+                    } else {
+                        layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.84).cgColor
+                        layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.22).cgColor
+                        iconView.contentTintColor = .labelColor
                     }
                 }
-            }
-            
-            private func applyBackgroundTint(_ fillColor: NSColor, borderColor: NSColor, iconColor: NSColor) {
-                layer?.backgroundColor = fillColor.cgColor
-                layer?.borderColor = borderColor.cgColor
-                iconView.contentTintColor = iconColor
-                if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
-                    glass.tintColor = fillColor
-                }
-            }
-            
-            func setHandleVisible(_ visible: Bool, animated: Bool) {
-                let targetAlpha: CGFloat = visible ? 1.0 : 0.0
-                guard abs(alphaValue - targetAlpha) > 0.01 || isHidden == visible else { return }
-                
-                if visible {
-                    isHidden = false
-                }
-                
-                if animated {
-                    NSAnimationContext.runAnimationGroup { context in
-                        context.duration = 0.16
-                        context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                        self.animator().alphaValue = targetAlpha
-                    } completionHandler: { [weak self] in
-                        if targetAlpha == 0 {
-                            self?.isHidden = true
-                        }
-                    }
-                } else {
-                    alphaValue = targetAlpha
-                    isHidden = !visible
-                }
-            }
-            
-            override func updateTrackingAreas() {
-                super.updateTrackingAreas()
-                if let trackingArea {
-                    removeTrackingArea(trackingArea)
-                }
-                let area = NSTrackingArea(
-                    rect: bounds,
-                    options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
-                    owner: self,
-                    userInfo: nil
-                )
-                addTrackingArea(area)
-                trackingArea = area
-            }
-            
-            override func resetCursorRects() {
-                super.resetCursorRects()
-                addCursorRect(bounds, cursor: Self.grabHoverCursor)
-            }
-            
-            override func cursorUpdate(with event: NSEvent) {
-                Self.grabHoverCursor.set()
-            }
-            
-            override func mouseEntered(with event: NSEvent) {
-                isPointerInside = true
-                updateAppearance()
-                Self.grabHoverCursor.set()
-                (superview as? ValentineTextView)?.updateImageResizeHandles()
-            }
-            
-            override func mouseExited(with event: NSEvent) {
-                isPointerInside = false
-                updateAppearance()
-                NSCursor.iBeam.set()
-                (superview as? ValentineTextView)?.updateImageResizeHandles()
-            }
-            
-            override func mouseDown(with event: NSEvent) {
-                guard let renderedImage else { return }
-                if event.clickCount == 2 {
-                    onDoubleClickReset?(renderedImage)
-                    return
-                }
-                
-                isDragging = true
-                updateAppearance()
-                Self.grabbingDragCursor.push()
-                defer { NSCursor.pop() }
-                
-                onDragBegan?(renderedImage, event.locationInWindow)
-                
-                guard let window else { return }
-                var keepTracking = true
-                while keepTracking {
-                    guard let nextEvent = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) else { break }
-                    switch nextEvent.type {
-                    case .leftMouseDragged:
-                        Self.grabbingDragCursor.set()
-                        onDragChanged?(nextEvent.locationInWindow)
-                    case .leftMouseUp:
-                        keepTracking = false
-                    default:
-                        break
-                    }
-                }
-                
-                isDragging = false
-                updateAppearance()
-                onDragEnded?()
             }
         }
+        
+        private func applyBackgroundTint(_ fillColor: NSColor, borderColor: NSColor, iconColor: NSColor) {
+            layer?.backgroundColor = fillColor.cgColor
+            layer?.borderColor = borderColor.cgColor
+            iconView.contentTintColor = iconColor
+            if #available(macOS 26.0, *), let glass = glassEffectView as? NSGlassEffectView {
+                glass.tintColor = fillColor
+            }
+        }
+        
+        func setHandleVisible(_ visible: Bool, animated: Bool) {
+            let targetAlpha: CGFloat = visible ? 1.0 : 0.0
+            guard abs(alphaValue - targetAlpha) > 0.01 || isHidden == visible else { return }
+            
+            if visible {
+                isHidden = false
+            }
+            
+            if animated {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.16
+                    context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    self.animator().alphaValue = targetAlpha
+                } completionHandler: { [weak self] in
+                    if targetAlpha == 0 {
+                        self?.isHidden = true
+                    }
+                }
+            } else {
+                alphaValue = targetAlpha
+                isHidden = !visible
+            }
+        }
+        
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let trackingArea {
+                removeTrackingArea(trackingArea)
+            }
+            let area = NSTrackingArea(
+                rect: bounds,
+                options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+                owner: self,
+                userInfo: nil
+            )
+            addTrackingArea(area)
+            trackingArea = area
+        }
+        
+        override func resetCursorRects() {
+            super.resetCursorRects()
+            addCursorRect(bounds, cursor: Self.grabHoverCursor)
+        }
+        
+        override func cursorUpdate(with event: NSEvent) {
+            Self.grabHoverCursor.set()
+        }
+        
+        override func mouseEntered(with event: NSEvent) {
+            isPointerInside = true
+            updateAppearance()
+            Self.grabHoverCursor.set()
+            (superview as? ValentineTextView)?.updateImageResizeHandles()
+        }
+        
+        override func mouseExited(with event: NSEvent) {
+            isPointerInside = false
+            updateAppearance()
+            NSCursor.iBeam.set()
+            (superview as? ValentineTextView)?.updateImageResizeHandles()
+        }
+        
+        override func mouseDown(with event: NSEvent) {
+            guard let renderedImage else { return }
+            if event.clickCount == 2 {
+                onDoubleClickReset?(renderedImage)
+                return
+            }
+            
+            isDragging = true
+            updateAppearance()
+            Self.grabbingDragCursor.push()
+            defer { NSCursor.pop() }
+            
+            onDragBegan?(renderedImage, event.locationInWindow)
+            
+            guard let window else { return }
+            var keepTracking = true
+            while keepTracking {
+                guard let nextEvent = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) else { break }
+                switch nextEvent.type {
+                case .leftMouseDragged:
+                    Self.grabbingDragCursor.set()
+                    onDragChanged?(nextEvent.locationInWindow)
+                case .leftMouseUp:
+                    keepTracking = false
+                default:
+                    break
+                }
+            }
+            
+            isDragging = false
+            updateAppearance()
+            onDragEnded?()
+        }
     }
+}

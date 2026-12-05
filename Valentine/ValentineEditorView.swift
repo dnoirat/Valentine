@@ -30,60 +30,61 @@ struct ValentineEditorView: View {
     @ObservedObject private var typography = ValentineTypographySettings.shared
 
     var body: some View {
-            ZStack(alignment: .topLeading) {
-                ValentineEditorRepresentable(
-                    text: $text,
-                    isModified: $isModified,
-                    fileURL: fileURL,
-                    isPreviewModeEnabled: isPreviewModeEnabled,
-                    scrollProgress: $scrollProgress,
-                    selectionOverlay: selectionOverlay
+        ZStack(alignment: .topLeading) {
+            ValentineEditorRepresentable(
+                text: $text,
+                isModified: $isModified,
+                fileURL: fileURL,
+                isPreviewModeEnabled: isPreviewModeEnabled,
+                scrollProgress: $scrollProgress,
+                selectionOverlay: selectionOverlay
+            )
+
+            if !isFocusModeEnabled && !isPreviewModeEnabled && selectionOverlay.titlebarHeight > 0 && selectionOverlay.titlebarGlassOpacity > 0.001 {
+                ValentineTitlebarGlassOverlay(
+                    height: selectionOverlay.titlebarHeight,
+                    opacity: selectionOverlay.titlebarGlassOpacity
                 )
-
-                if !isFocusModeEnabled && !isPreviewModeEnabled && selectionOverlay.titlebarHeight > 0 && selectionOverlay.titlebarGlassOpacity > 0.001 {
-                    ValentineTitlebarGlassOverlay(
-                        height: selectionOverlay.titlebarHeight,
-                        opacity: selectionOverlay.titlebarGlassOpacity
-                    )
-                    .animation(.easeInOut(duration: 0.35), value: selectionOverlay.titlebarGlassOpacity)
-                    .zIndex(10)
-                }
-
-                bottomPaletteOverlay
+                .animation(.easeInOut(duration: 0.35), value: selectionOverlay.titlebarGlassOpacity)
+                .zIndex(10)
             }
-            .overlay(alignment: .bottomTrailing) {
-                if !isPreviewModeEnabled {
-                    ValentineEditorStatusHUD(text: text)
-                        .padding(.trailing, 18)
-                        .padding(.bottom, 18)
-                }
+
+            bottomPaletteOverlay
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if !isPreviewModeEnabled {
+                ValentineEditorStatusHUD(text: text)
+                    .padding(.trailing, 18)
+                    .padding(.bottom, 18)
             }
         }
+    }
 
-        private var bottomPaletteOverlay: some View {
-            let isBarVisible = typography.isFormattingBarVisible && !isPreviewModeEnabled
+    private var bottomPaletteOverlay: some View {
+        let isBarVisible = typography.isFormattingBarVisible && !isPreviewModeEnabled
 
-            return VStack {
+        return VStack {
+            Spacer()
+            HStack {
                 Spacer()
-                HStack {
-                    Spacer()
-                    ValentineBottomFormattingPalette(overlay: selectionOverlay)
-                        .offset(y: isBarVisible ? 0 : 64)
-                        .opacity(isBarVisible ? 1 : 0)
-                        .animation(
-                            isBarVisible
-                                ? .spring(response: 0.32, dampingFraction: 0.84)
-                                : .easeInOut(duration: 0.45),
-                            value: isBarVisible
-                        )
-                    Spacer()
-                }
+                ValentineBottomFormattingPalette(overlay: selectionOverlay)
+                    .offset(y: isBarVisible ? 0 : 64)
+                    .opacity(isBarVisible ? 1 : 0)
+                    .animation(
+                        isBarVisible
+                            ? .spring(response: 0.32, dampingFraction: 0.84)
+                            : .easeInOut(duration: 0.45),
+                        value: isBarVisible
+                    )
+                Spacer()
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 16)
-            .allowsHitTesting(isBarVisible)
-            .zIndex(20)
         }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
+        .allowsHitTesting(isBarVisible)
+        .zIndex(20)
+    }
+}
 
 private struct ValentineEditorRepresentable: NSViewRepresentable {
     @Binding var text: String
@@ -199,6 +200,10 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textContainer: existingContainer
         )
         textView.activeDocumentURL = fileURL
+        textView.onToggleHeadingFold = { [weak textView, weak coordinator = context.coordinator] viewPoint in
+            guard let textView, let coordinator else { return false }
+            return coordinator.toggleHeadingFold(at: viewPoint, in: textView)
+        }
         textView.onRequestImageLayoutRefresh = { [weak textView, weak coordinator = context.coordinator] editedLineRange in
             guard let textView, let coordinator, let storage = textView.textStorage else { return }
             coordinator.highlighter.highlight(
@@ -207,6 +212,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 selectedRange: textView.selectedRange(),
                 editorColumnWidth: textView.maxColumnWidth,
                 documentURL: coordinator.fileURL,
+                in: textView,
                 onAsyncImageReady: { [weak textView] in
                     textView?.needsDisplay = true
                     textView?.updateImageResizeHandles()
@@ -219,11 +225,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         scrollView.documentView = textView
 
         let currentTypography = typography.snapshot
-                let accentColor = currentTypography.accentColor
-                context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
-                context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
-                context.coordinator.isSmartEllipsisEnabled = currentTypography.isSmartEllipsisEnabled
-                context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
+        let accentColor = currentTypography.accentColor
+        context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
+        context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
+        context.coordinator.isSmartEllipsisEnabled = currentTypography.isSmartEllipsisEnabled
+        context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
 
         textView.delegate = context.coordinator
         if let layoutManager = textView.layoutManager {
@@ -232,11 +238,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
         
         let linkColor = currentTypography.usesThemedAccents ? accentColor : currentTypography.syntaxColor
-              textView.linkTextAttributes = [
-                  .foregroundColor: linkColor,
-                  .underlineStyle: NSUnderlineStyle.single.rawValue,
-                  .cursor: NSCursor.pointingHand
-              ]
+        textView.linkTextAttributes = [
+            .foregroundColor: linkColor,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .cursor: NSCursor.pointingHand
+        ]
         
         textView.isRichText = false
         textView.usesFontPanel = false
@@ -285,6 +291,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 selectedRange: textView.selectedRange(),
                 editorColumnWidth: currentTypography.maxColumnWidth,
                 documentURL: fileURL,
+                in: textView,
                 onAsyncImageReady: { [weak textView] in
                     textView?.needsDisplay = true
                 }
@@ -311,7 +318,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.parent = self
         context.coordinator.updateFileURL(fileURL)
         guard let textView = nsView.documentView as? ValentineTextView else { return }
-                textView.activeDocumentURL = fileURL
+        textView.activeDocumentURL = fileURL
 
         // Ne jamais interrompre une touche morte ou une composition clavier en cours (^, ¨, `, etc.)
         if textView.hasMarkedText() {
@@ -333,16 +340,20 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
         
         let linkColor = typography.snapshot.usesThemedAccents ? typography.snapshot.accentColor : typography.snapshot.syntaxColor
-              textView.linkTextAttributes = [
-                  .foregroundColor: linkColor,
-                  .underlineStyle: NSUnderlineStyle.single.rawValue,
-                  .cursor: NSCursor.pointingHand
-              ]
+        textView.linkTextAttributes = [
+            .foregroundColor: linkColor,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .cursor: NSCursor.pointingHand
+        ]
 
         guard typographyChanged || textChanged else { return }
 
         context.coordinator.isUpdatingFromSwiftUI = true
         defer { context.coordinator.isUpdatingFromSwiftUI = false }
+
+        if fileChanged {
+            HeadingRenderer.clearCollapsedState(in: textView)
+        }
 
         if typographyChanged {
             applyTypography(currentTypography, to: textView, in: nsView)
@@ -352,6 +363,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                     selectedRange: textView.selectedRange(),
                     editorColumnWidth: currentTypography.maxColumnWidth,
                     documentURL: fileURL,
+                    in: textView,
                     onAsyncImageReady: { [weak textView] in
                         textView?.needsDisplay = true
                         textView?.updateImageResizeHandles()
@@ -378,6 +390,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                     selectedRange: safeRange,
                     editorColumnWidth: currentTypography.maxColumnWidth,
                     documentURL: fileURL,
+                    in: textView,
                     onAsyncImageReady: { [weak textView] in
                         textView?.needsDisplay = true
                     }
@@ -470,15 +483,24 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 window.makeFirstResponder(textView)
                 textView.setSelectedRange(caretRange)
 
+                let didUnfold = HeadingRenderer.unfoldSectionsContaining(caretRange, in: textView)
+
                 if let storage = textView.textStorage {
-                    let highlightStart = max(0, safeLocation - 1_500)
-                    let highlightEnd = min(storage.length, safeLocation + 1_500)
+                    let highlightRange: NSRange
+                    if didUnfold {
+                        highlightRange = NSRange(location: 0, length: storage.length)
+                    } else {
+                        let highlightStart = max(0, safeLocation - 1_500)
+                        let highlightEnd = min(storage.length, safeLocation + 1_500)
+                        highlightRange = NSRange(location: highlightStart, length: highlightEnd - highlightStart)
+                    }
                     self.highlighter.highlight(
                         storage,
-                        editedRange: NSRange(location: highlightStart, length: highlightEnd - highlightStart),
+                        editedRange: highlightRange,
                         selectedRange: caretRange,
                         editorColumnWidth: self.currentColumnWidth(for: textView),
                         documentURL: self.fileURL,
+                        in: textView,
                         onAsyncImageReady: { [weak textView] in
                             textView?.needsDisplay = true
                         }
@@ -524,20 +546,44 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             updateActiveFormats(for: textView)
         }
 
-        func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-                    if commandSelector == #selector(NSResponder.insertTab(_:)) {
-                        if TableRenderer.handleNavigation(.nextCell, in: textView) { return true }
-                        return MarkdownFormatter.handleListIndentation(indent: true, in: textView)
-                    }
-                    if commandSelector == #selector(NSResponder.insertBacktab(_:)) {
-                        if TableRenderer.handleNavigation(.previousCell, in: textView) { return true }
-                        return MarkdownFormatter.handleListIndentation(indent: false, in: textView)
-                    }
-                    if commandSelector == #selector(NSResponder.insertNewline(_:)) {
-                        return MarkdownFormatter.handleNewline(in: textView)
-                    }
-                    return false
+        func toggleHeadingFold(at viewPoint: NSPoint, in textView: ValentineTextView) -> Bool {
+            guard let storage = textView.textStorage else { return false }
+            let didToggle = HeadingRenderer.toggleHeadingAt(point: viewPoint, in: textView)
+            guard didToggle else { return false }
+
+            let fullRange = NSRange(location: 0, length: storage.length)
+            highlighter.highlight(
+                storage,
+                editedRange: fullRange,
+                selectedRange: textView.selectedRange(),
+                editorColumnWidth: currentColumnWidth(for: textView),
+                documentURL: fileURL,
+                in: textView,
+                onAsyncImageReady: { [weak textView] in
+                    textView?.needsDisplay = true
                 }
+            )
+            textView.updateNativeInsertionIndicatorVisibility()
+            textView.updateImageResizeHandles()
+            textView.needsDisplay = true
+            return true
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            if commandSelector == #selector(NSResponder.insertTab(_:)) {
+                if TableRenderer.handleNavigation(.nextCell, in: textView) { return true }
+                return MarkdownFormatter.handleListIndentation(indent: true, in: textView)
+            }
+            if commandSelector == #selector(NSResponder.insertBacktab(_:)) {
+                if TableRenderer.handleNavigation(.previousCell, in: textView) { return true }
+                return MarkdownFormatter.handleListIndentation(indent: false, in: textView)
+            }
+            if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+                return MarkdownFormatter.handleNewline(in: textView)
+            }
+            return false
+        }
+
         private func observeScrollBoundsIfNeeded(for textView: NSTextView) {
             guard boundsObserver == nil, let clipView = textView.enclosingScrollView?.contentView else { return }
             clipView.postsBoundsChangedNotifications = true
@@ -606,6 +652,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 selectedRange: textView.selectedRange(),
                 editorColumnWidth: currentColumnWidth(for: textView),
                 documentURL: fileURL,
+                in: textView,
                 onAsyncImageReady: { [weak textView] in
                     textView?.needsDisplay = true
                 }
@@ -707,6 +754,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                   let textStorage = textView.textStorage else {
                 return true
             }
+
+            let delta = (replacementString as NSString).length - affectedCharRange.length
+            HeadingRenderer.adjustCollapsedOffsets(in: textView, editedRange: affectedCharRange, changeInLength: delta)
 
             if isSmartEllipsisEnabled, replacementString == ".", affectedCharRange.location >= 2 {
                 let fullText = textStorage.string
@@ -873,16 +923,16 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         // MARK: - Cycle d'édition
 
         func textDidChange(_ notification: Notification) {
-                    guard let textView = notification.object as? NSTextView else { return }
-                    let selection = textView.selectedRange()
+            guard let textView = notification.object as? NSTextView else { return }
+            let selection = textView.selectedRange()
 
-                    // Laisser AppKit terminer la composition de la touche morte (^, ¨, `) avant de modifier les attributs du textStorage
-                    if textView.hasMarkedText() {
-                        return
-                    }
+            // Laisser AppKit terminer la composition de la touche morte (^, ¨, `) avant de modifier les attributs du textStorage
+            if textView.hasMarkedText() {
+                return
+            }
 
-                    parent.text = textView.string
-                    setModified(true)
+            parent.text = textView.string
+            setModified(true)
             
             highlightPreservingScroll(in: textView, selection: selection)
 
@@ -916,14 +966,18 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                   let textView = notification.object as? NSTextView else { return }
             let selectedRange = textView.selectedRange()
 
+            let didUnfold = HeadingRenderer.unfoldSectionsContaining(selectedRange, in: textView)
+
             if let textStorage = textView.textStorage, textStorage.length > 0 {
                 let nsText = textStorage.string as NSString
                 let safeLoc = min(max(0, selectedRange.location), nsText.length)
                 let currentLineRange = nsText.lineRange(for: NSRange(location: safeLoc, length: 0))
 
-                if previousCaretLineRange != currentLineRange {
+                if didUnfold || previousCaretLineRange != currentLineRange {
                     var dirtyLineRange = currentLineRange
-                    if let prev = previousCaretLineRange, NSMaxRange(prev) <= nsText.length {
+                    if didUnfold {
+                        dirtyLineRange = NSRange(location: 0, length: textStorage.length)
+                    } else if let prev = previousCaretLineRange, NSMaxRange(prev) <= nsText.length {
                         dirtyLineRange = NSUnionRange(dirtyLineRange, prev)
                     }
                     previousCaretLineRange = currentLineRange
@@ -934,6 +988,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                         selectedRange: selectedRange,
                         editorColumnWidth: currentColumnWidth(for: textView),
                         documentURL: fileURL,
+                        in: textView,
                         onAsyncImageReady: { [weak textView] in
                             textView?.needsDisplay = true
                         }
@@ -980,6 +1035,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 selectedRange: selection,
                 editorColumnWidth: currentColumnWidth(for: textView),
                 documentURL: fileURL,
+                in: textView,
                 onAsyncImageReady: { [weak textView] in
                     textView?.needsDisplay = true
                 }
@@ -1013,4 +1069,3 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
     }
 }
-    }
