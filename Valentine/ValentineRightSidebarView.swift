@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import Combine
 import UserNotifications
+import UniformTypeIdentifiers
 
 enum ValentineRightInspectorTab: String, CaseIterable, Identifiable {
     case outline
@@ -67,12 +68,13 @@ enum ValentineGoalUnit: String, CaseIterable, Identifiable {
         case .characters: return [1_500, 5_000, 10_000, 20_000]
         }
     }
+
     var maxTarget: Int {
-            switch self {
-            case .words:      return 100_000
-            case .characters: return 500_000
-            }
+        switch self {
+        case .words:      return 100_000
+        case .characters: return 500_000
         }
+    }
 }
 
 struct ValentineHeadingNode: Identifiable, Equatable {
@@ -81,6 +83,7 @@ struct ValentineHeadingNode: Identifiable, Equatable {
     let title: String
     let range: NSRange
     let titleRange: NSRange
+    let sectionRange: NSRange
     var children: [ValentineHeadingNode]
 }
 
@@ -331,8 +334,8 @@ final class ValentinePomodoroTimer: ObservableObject {
         isCompletedAlertVisible = true
 
         if NSSound(named: NSSound.Name("Glass"))?.play() != true {
-                    NSSound.beep()
-                }
+            NSSound.beep()
+        }
         deliverSystemNotification()
     }
 
@@ -364,6 +367,7 @@ struct ValentineRightSidebarView: View {
     @State private var headingTree: [ValentineHeadingNode] = []
     @State private var flatHeadings: [ValentineHeadingNode] = []
     @State private var collapsedNodeIDs: Set<String> = []
+    @State private var draggedHeadingID: String?
     @State private var statistics: ValentineDocumentStatistics = .empty
     @State private var caretLocation: Int = 0
     @State private var statisticsWorkItem: DispatchWorkItem?
@@ -387,10 +391,10 @@ struct ValentineRightSidebarView: View {
     }
 
     private var themeAccentColor: Color {
-            typography.backgroundPreset == .system
-                ? Color(nsColor: .labelColor)
-                : Color(nsColor: typography.snapshot.accentColor)
-        }
+        typography.backgroundPreset == .system
+            ? Color(nsColor: .labelColor)
+            : Color(nsColor: typography.snapshot.accentColor)
+    }
 
     static let goalCompletedGreen = Color(red: 0.18, green: 0.68, blue: 0.36)
 
@@ -399,26 +403,26 @@ struct ValentineRightSidebarView: View {
     }
 
     private func updateGoalUnit(to newUnit: ValentineGoalUnit) {
-            guard newUnit != goalUnit else { return }
-            let current = max(1, goalTarget)
-            let scaled: Int
-            if newUnit == .characters {
-                scaled = current * 5
-            } else {
-                scaled = max(100, Int((Double(current) / 5.0).rounded()))
-            }
-            let step = newUnit.stepAmount
-            let snapped = max(step, ((scaled + step / 2) / step) * step)
-            goalUnitRaw = newUnit.rawValue
-            goalTarget = min(snapped, newUnit.maxTarget)
-            syncTargetDraft()
+        guard newUnit != goalUnit else { return }
+        let current = max(1, goalTarget)
+        let scaled: Int
+        if newUnit == .characters {
+            scaled = current * 5
+        } else {
+            scaled = max(100, Int((Double(current) / 5.0).rounded()))
         }
+        let step = newUnit.stepAmount
+        let snapped = max(step, ((scaled + step / 2) / step) * step)
+        goalUnitRaw = newUnit.rawValue
+        goalTarget = min(snapped, newUnit.maxTarget)
+        syncTargetDraft()
+    }
 
-        private func setGoalTarget(_ newValue: Int) {
-            let clamped = min(max(1, newValue), goalUnit.maxTarget)
-            goalTarget = clamped
-            syncTargetDraft()
-        }
+    private func setGoalTarget(_ newValue: Int) {
+        let clamped = min(max(1, newValue), goalUnit.maxTarget)
+        goalTarget = clamped
+        syncTargetDraft()
+    }
 
     private func stepDownTarget(from current: Int) -> Int {
         let step = goalUnit.stepAmount
@@ -450,44 +454,41 @@ struct ValentineRightSidebarView: View {
             syncTargetDraft()
         }
     }
-    
+
     private func evaluateGoalCompletion(previousCount: Int? = nil, currentCount: Int) {
-            let safeTarget = max(1, goalTarget)
-            guard isGoalEnabled, safeTarget > 0 else {
-                hasCelebratedCurrentGoal = false
-                return
-            }
-
-            let isNowCompleted = currentCount >= safeTarget
-            if !isNowCompleted {
-                hasCelebratedCurrentGoal = false
-                return
-            }
-
-            // Ne déclenche que si l'objectif n'était pas déjà validé
-            guard !hasCelebratedCurrentGoal else { return }
-            if let previousCount, previousCount >= safeTarget {
-                hasCelebratedCurrentGoal = true
-                return
-            }
-
-            hasCelebratedCurrentGoal = true
-
-            // 1. Retour sonore discret (plus doux que le Pomodoro)
-            if let popSound = NSSound(named: NSSound.Name("Pop")) {
-                popSound.volume = 0.35
-                popSound.play()
-            }
-
-            // 2. Onde visuelle subtile sur l'anneau de l'Inspecteur
-            goalCelebrationPulse = false
-            withAnimation(.easeOut(duration: 0.85)) {
-                goalCelebrationPulse = true
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.95) {
-                goalCelebrationPulse = false
-            }
+        let safeTarget = max(1, goalTarget)
+        guard isGoalEnabled, safeTarget > 0 else {
+            hasCelebratedCurrentGoal = false
+            return
         }
+
+        let isNowCompleted = currentCount >= safeTarget
+        if !isNowCompleted {
+            hasCelebratedCurrentGoal = false
+            return
+        }
+
+        guard !hasCelebratedCurrentGoal else { return }
+        if let previousCount, previousCount >= safeTarget {
+            hasCelebratedCurrentGoal = true
+            return
+        }
+
+        hasCelebratedCurrentGoal = true
+
+        if let popSound = NSSound(named: NSSound.Name("Pop")) {
+            popSound.volume = 0.35
+            popSound.play()
+        }
+
+        goalCelebrationPulse = false
+        withAnimation(.easeOut(duration: 0.85)) {
+            goalCelebrationPulse = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.95) {
+            goalCelebrationPulse = false
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -506,16 +507,16 @@ struct ValentineRightSidebarView: View {
         .tint(themeAccentColor)
         .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
         .onAppear {
-                    analyzeDocumentImmediately(from: text)
-                    syncTargetDraft()
-                    let initialCount = goalUnit == .words ? statistics.words : statistics.characters
-                    hasCelebratedCurrentGoal = initialCount >= max(1, goalTarget)
-                }
+            analyzeDocumentImmediately(from: text)
+            syncTargetDraft()
+            let initialCount = goalUnit == .words ? statistics.words : statistics.characters
+            hasCelebratedCurrentGoal = initialCount >= max(1, goalTarget)
+        }
         .onChange(of: statistics) { oldStats, newStats in
-                    let oldCount = goalUnit == .words ? oldStats.words : oldStats.characters
-                    let newCount = goalUnit == .words ? newStats.words : newStats.characters
-                    evaluateGoalCompletion(previousCount: oldCount, currentCount: newCount)
-                }
+            let oldCount = goalUnit == .words ? oldStats.words : oldStats.characters
+            let newCount = goalUnit == .words ? newStats.words : newStats.characters
+            evaluateGoalCompletion(previousCount: oldCount, currentCount: newCount)
+        }
         .onDisappear {
             commitTargetDraft()
             statisticsWorkItem?.cancel()
@@ -531,18 +532,18 @@ struct ValentineRightSidebarView: View {
             scheduleStatisticsAnalysis(from: newText)
         }
         .onChange(of: goalTarget) { _, _ in
-                    if !isTargetFieldFocused {
-                        syncTargetDraft()
-                    }
-                    let currentCount = goalUnit == .words ? statistics.words : statistics.characters
-                    if currentCount < max(1, goalTarget) {
-                        hasCelebratedCurrentGoal = false
-                    }
-                }
+            if !isTargetFieldFocused {
+                syncTargetDraft()
+            }
+            let currentCount = goalUnit == .words ? statistics.words : statistics.characters
+            if currentCount < max(1, goalTarget) {
+                hasCelebratedCurrentGoal = false
+            }
+        }
         .onChange(of: goalUnitRaw) { _, _ in
-                    let currentCount = goalUnit == .words ? statistics.words : statistics.characters
-                    hasCelebratedCurrentGoal = currentCount >= max(1, goalTarget)
-                }
+            let currentCount = goalUnit == .words ? statistics.words : statistics.characters
+            hasCelebratedCurrentGoal = currentCount >= max(1, goalTarget)
+        }
         .onChange(of: isTargetFieldFocused) { _, focused in
             if !focused {
                 commitTargetDraft()
@@ -644,22 +645,24 @@ struct ValentineRightSidebarView: View {
                 } else {
                     let activeHeadingID = resolveActiveHeadingID()
 
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(headingTree) { node in
-                            ValentineHeadingBranchView(
-                                node: node,
-                                depth: 0,
-                                activeHeadingID: activeHeadingID,
-                                collapsedNodeIDs: $collapsedNodeIDs,
-                                onSelect: navigateToHeading(_:)
-                            )
-                        }
-                    }
-                    .padding(6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.primary.opacity(0.045))
-                    )
+                                        VStack(alignment: .leading, spacing: 0) {
+                                            ForEach(headingTree) { node in
+                                                ValentineHeadingBranchView(
+                                                    node: node,
+                                                    depth: 0,
+                                                    activeHeadingID: activeHeadingID,
+                                                    collapsedNodeIDs: $collapsedNodeIDs,
+                                                    draggedHeadingID: $draggedHeadingID,
+                                                    onSelect: navigateToHeading(_:),
+                                                    onMove: moveHeadingSection(sourceID:target:position:)
+                                                )
+                                            }
+                                        }
+                                        .padding(6)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .fill(Color.primary.opacity(0.045))
+                                        )
                 }
             }
             .padding(.horizontal, 12)
@@ -765,379 +768,378 @@ struct ValentineRightSidebarView: View {
 
     // MARK: - Onglet 3 : Objectifs
 
-        private var goalsTabContent: some View {
-            let safeTarget = max(1, goalTarget)
-            let currentCount = goalUnit == .words ? statistics.words : statistics.characters
-            let rawRatio = Double(currentCount) / Double(safeTarget)
-            let clampedProgress = min(max(rawRatio, 0), 1)
-            let percentage = Int((rawRatio * 100).rounded(.down))
-            let isCompleted = currentCount >= safeTarget
-            let ringColor = isCompleted ? Self.goalCompletedGreen : themeAccentColor
-            let springAnimation = Animation.spring(response: 0.34, dampingFraction: 0.78)
+    private var goalsTabContent: some View {
+        let safeTarget = max(1, goalTarget)
+        let currentCount = goalUnit == .words ? statistics.words : statistics.characters
+        let rawRatio = Double(currentCount) / Double(safeTarget)
+        let clampedProgress = min(max(rawRatio, 0), 1)
+        let percentage = Int((rawRatio * 100).rounded(.down))
+        let isCompleted = currentCount >= safeTarget
+        let ringColor = isCompleted ? Self.goalCompletedGreen : themeAccentColor
+        let springAnimation = Animation.spring(response: 0.34, dampingFraction: 0.78)
 
-            return ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text("OBJECTIF D'ÉCRITURE")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .tracking(0.6)
-                            .foregroundStyle(.secondary)
-
-                        Spacer()
-
-                        Toggle("", isOn: $isGoalEnabled)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.mini)
-                            .tint(themeAccentColor)
-                            .help(isGoalEnabled ? "Désactiver l'objectif" : "Activer l'objectif")
-                    }
-
-                    VStack(spacing: 12) {
-                        ZStack {
-                            if isGoalEnabled && isCompleted {
-                                Circle()
-                                    .stroke(
-                                        Self.goalCompletedGreen.opacity(goalCelebrationPulse ? 0.0 : 0.42),
-                                        lineWidth: goalCelebrationPulse ? 2 : 8
-                                    )
-                                    .scaleEffect(goalCelebrationPulse ? 1.24 : 0.98)
-                            }
-
-                            Circle()
-                                .stroke(Color.primary.opacity(0.06), lineWidth: 10)
-
-                            Circle()
-                                .trim(from: 0, to: isGoalEnabled ? clampedProgress : 0)
-                                .stroke(
-                                    ringColor,
-                                    style: StrokeStyle(lineWidth: 10, lineCap: .round)
-                                )
-                                .rotationEffect(.degrees(-90))
-                                .opacity(isGoalEnabled && clampedProgress > 0 ? 1 : 0)
-                                .animation(springAnimation, value: clampedProgress)
-                                .animation(springAnimation, value: isCompleted)
-                                .animation(.easeOut(duration: 0.28), value: isGoalEnabled)
-
-                            VStack(spacing: 3) {
-                                if isGoalEnabled {
-                                    if isCompleted {
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 14, weight: .bold))
-                                            .foregroundStyle(Self.goalCompletedGreen)
-                                            .transition(.scale.combined(with: .opacity))
-                                    }
-
-                                    Text("\(percentage) %")
-                                        .font(.system(size: isCompleted ? 17 : 20, weight: .semibold))
-                                        .monospacedDigit()
-                                        .contentTransition(.numericText())
-                                        .foregroundStyle(isCompleted ? Self.goalCompletedGreen : .primary)
-
-                                    Text("\(formattedNumber(currentCount)) / \(formattedNumber(safeTarget))")
-                                        .font(.system(size: 10.5, weight: .medium))
-                                        .monospacedDigit()
-                                        .contentTransition(.numericText())
-                                        .foregroundStyle(.secondary)
-                                } else {
-                                    Text("Inactif")
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .padding(.horizontal, 14)
-                            .animation(springAnimation, value: isCompleted)
-                            .animation(.easeOut(duration: 0.22), value: isGoalEnabled)
-                        }
-                        .frame(width: 132, height: 132)
-                        .padding(.top, 4)
-
-                        if isGoalEnabled {
-                            VStack(spacing: 4) {
-                                HStack(spacing: 4) {
-                                    Text("Réalisé :")
-                                        .foregroundStyle(.secondary)
-                                    Text("\(formattedNumber(currentCount)) \(currentCount > 1 ? goalUnit.unitPlural : goalUnit.unitSingular)")
-                                        .fontWeight(.medium)
-                                        .monospacedDigit()
-                                        .contentTransition(.numericText())
-                                        .foregroundStyle(.primary)
-                                }
-                                .font(.system(size: 11.5))
-
-                                Text(goalStatusSummary(current: currentCount, target: safeTarget, unit: goalUnit))
-                                    .font(.system(size: 11))
-                                    .monospacedDigit()
-                                    .foregroundStyle(isCompleted ? Self.goalCompletedGreen : .secondary)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .padding(.horizontal, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.primary.opacity(0.045))
-                    )
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        ZStack {
-                            GlassEffectContainer(spacing: 4) {
-                                HStack(spacing: 4) {
-                                    ForEach(ValentineGoalUnit.allCases) { unit in
-                                        Color.clear
-                                            .frame(maxWidth: .infinity)
-                                            .frame(height: 24)
-                                            .background {
-                                                if goalUnit == unit {
-                                                    Capsule()
-                                                        .fill(.clear)
-                                                        .glassEffect(.regular, in: .capsule)
-                                                        .glassEffectID("goalUnitPill", in: goalUnitNamespace)
-                                                        .matchedGeometryEffect(id: "goalUnitSlidingPill", in: goalUnitNamespace)
-                                                }
-                                            }
-                                    }
-                                }
-                            }
-                            .allowsHitTesting(false)
-
-                            HStack(spacing: 4) {
-                                ForEach(ValentineGoalUnit.allCases) { unit in
-                                    let isSelected = goalUnit == unit
-
-                                    Button {
-                                        withAnimation(springAnimation) {
-                                            updateGoalUnit(to: unit)
-                                        }
-                                    } label: {
-                                        Text(unit.label)
-                                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
-                                            .foregroundStyle(isSelected ? themeAccentColor : .secondary)
-                                            .frame(maxWidth: .infinity)
-                                            .frame(height: 24)
-                                            .contentShape(Capsule())
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                        .padding(3)
-                        .background(
-                            Capsule()
-                                .fill(Color.primary.opacity(0.05))
-                        )
-                        .animation(springAnimation, value: goalUnit)
-                        .disabled(!isGoalEnabled)
-
-                        HStack(spacing: 6) {
-                            Text("Attendu")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.primary)
-
-                            Spacer(minLength: 4)
-
-                            Button {
-                                withAnimation(springAnimation) {
-                                    setGoalTarget(stepDownTarget(from: safeTarget))
-                                }
-                            } label: {
-                                Image(systemName: "minus")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .frame(width: 22, height: 22)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .fill(Color.primary.opacity(0.07))
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!isGoalEnabled || safeTarget <= 1)
-
-                            TextField("", text: $targetDraft)
-                                .textFieldStyle(.roundedBorder)
-                                .font(.system(size: 12, weight: .medium))
-                                .monospacedDigit()
-                                .multilineTextAlignment(.trailing)
-                                .frame(width: 76)
-                                .focused($isTargetFieldFocused)
-                                .disabled(!isGoalEnabled)
-                                .onSubmit {
-                                    withAnimation(springAnimation) {
-                                        commitTargetDraft()
-                                    }
-                                }
-
-                            Button {
-                                withAnimation(springAnimation) {
-                                    setGoalTarget(stepUpTarget(from: safeTarget))
-                                }
-                            } label: {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .frame(width: 22, height: 22)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .fill(Color.primary.opacity(0.07))
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!isGoalEnabled || safeTarget >= goalUnit.maxTarget)
-                        }
-
-                        HStack(spacing: 6) {
-                            ForEach(goalUnit.quickPresets, id: \.self) { preset in
-                                let isCurrentPreset = safeTarget == preset
-
-                                Button {
-                                    withAnimation(springAnimation) {
-                                        setGoalTarget(preset)
-                                    }
-                                } label: {
-                                    Text(formattedNumber(preset))
-                                        .font(.system(size: 10.5, weight: isCurrentPreset ? .semibold : .regular))
-                                        .monospacedDigit()
-                                        .foregroundStyle(isCurrentPreset ? themeAccentColor : .secondary)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 4)
-                                        .background(
-                                            Capsule()
-                                                .fill(isCurrentPreset ? themeAccentColor.opacity(0.14) : Color.primary.opacity(0.05))
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(!isGoalEnabled)
-                            }
-                        }
-                    }
-                    .padding(10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.primary.opacity(0.045))
-                    )
-                    .opacity(isGoalEnabled ? 1.0 : 0.55)
-
-                    pomodoroSection(springAnimation: springAnimation)
-                        .padding(.top, 12)
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-                .padding(.bottom, 14)
-            }
-            .scrollEdgeEffectStyle(.soft, for: .top)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-
-    @ViewBuilder
-        private func pomodoroSection(springAnimation: Animation) -> some View {
-            let isCompleted = pomodoro.isCompletedAlertVisible
-
-            VStack(alignment: .leading, spacing: 10) {
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("POMODORO")
+                    Text("OBJECTIF D'ÉCRITURE")
                         .font(.system(size: 10.5, weight: .semibold))
                         .tracking(0.6)
                         .foregroundStyle(.secondary)
 
                     Spacer()
 
-                    Text("25 min")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
+                    Toggle("", isOn: $isGoalEnabled)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .tint(themeAccentColor)
+                        .help(isGoalEnabled ? "Désactiver l'objectif" : "Activer l'objectif")
                 }
 
                 VStack(spacing: 12) {
-                    ValentineTomatoGauge(
-                        progress: pomodoro.progress,
-                        isRunning: pomodoro.isRunning,
-                        isCompleted: isCompleted
-                    )
-                    .animation(springAnimation, value: pomodoro.progress)
-                    .animation(springAnimation, value: isCompleted)
-                    .padding(.top, 2)
+                    ZStack {
+                        if isGoalEnabled && isCompleted {
+                            Circle()
+                                .stroke(
+                                    Self.goalCompletedGreen.opacity(goalCelebrationPulse ? 0.0 : 0.42),
+                                    lineWidth: goalCelebrationPulse ? 2 : 8
+                                )
+                                .scaleEffect(goalCelebrationPulse ? 1.24 : 0.98)
+                        }
 
-                    VStack(spacing: 2) {
-                                        Text(pomodoro.formattedRemaining)
-                                            .font(.system(size: 22, weight: .semibold))
-                                            .monospacedDigit()
-                                            .contentTransition(.numericText())
-                                            .foregroundStyle(themeAccentColor)
+                        Circle()
+                            .stroke(Color.primary.opacity(0.06), lineWidth: 10)
 
-                                        Text(pomodoroStatusSubtitle)
-                                            .font(.system(size: 11))
-                                            .foregroundStyle(.secondary)
-                                    }
+                        Circle()
+                            .trim(from: 0, to: isGoalEnabled ? clampedProgress : 0)
+                            .stroke(
+                                ringColor,
+                                style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .opacity(isGoalEnabled && clampedProgress > 0 ? 1 : 0)
+                            .animation(springAnimation, value: clampedProgress)
+                            .animation(springAnimation, value: isCompleted)
+                            .animation(.easeOut(duration: 0.28), value: isGoalEnabled)
 
-                    HStack(spacing: 8) {
-                        Button {
-                                                withAnimation(springAnimation) {
-                                                    pomodoro.toggleStartPause()
-                                                }
-                                            } label: {
-                                                HStack(spacing: 5) {
-                                                    Image(systemName: pomodoro.isRunning ? "pause.fill" : "play.fill")
-                                                        .font(.system(size: 10.5, weight: .bold))
-                                                    Text(pomodoro.isRunning ? "Pause" : (pomodoro.remainingSeconds > 0 && pomodoro.remainingSeconds < Int(ValentinePomodoroTimer.defaultDuration) ? "Reprendre" : "Démarrer"))
-                                                        .font(.system(size: 11.5, weight: .semibold))
-                                                }
-                                                .foregroundStyle(pomodoroButtonIconColor)
-                                                .frame(maxWidth: .infinity)
-                                                .frame(height: 28)
-                                                .background(
-                                                    Capsule()
-                                                        .fill(themeAccentColor)
-                                                )
+                        VStack(spacing: 3) {
+                            if isGoalEnabled {
+                                if isCompleted {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(Self.goalCompletedGreen)
+                                        .transition(.scale.combined(with: .opacity))
+                                }
+
+                                Text("\(percentage) %")
+                                    .font(.system(size: isCompleted ? 17 : 20, weight: .semibold))
+                                    .monospacedDigit()
+                                    .contentTransition(.numericText())
+                                    .foregroundStyle(isCompleted ? Self.goalCompletedGreen : .primary)
+
+                                Text("\(formattedNumber(currentCount)) / \(formattedNumber(safeTarget))")
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .monospacedDigit()
+                                    .contentTransition(.numericText())
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("Inactif")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .animation(springAnimation, value: isCompleted)
+                        .animation(.easeOut(duration: 0.22), value: isGoalEnabled)
+                    }
+                    .frame(width: 132, height: 132)
+                    .padding(.top, 4)
+
+                    if isGoalEnabled {
+                        VStack(spacing: 4) {
+                            HStack(spacing: 4) {
+                                Text("Réalisé :")
+                                    .foregroundStyle(.secondary)
+                                Text("\(formattedNumber(currentCount)) \(currentCount > 1 ? goalUnit.unitPlural : goalUnit.unitSingular)")
+                                    .fontWeight(.medium)
+                                    .monospacedDigit()
+                                    .contentTransition(.numericText())
+                                    .foregroundStyle(.primary)
+                            }
+                            .font(.system(size: 11.5))
+
+                            Text(goalStatusSummary(current: currentCount, target: safeTarget, unit: goalUnit))
+                                .font(.system(size: 11))
+                                .monospacedDigit()
+                                .foregroundStyle(isCompleted ? Self.goalCompletedGreen : .secondary)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .padding(.horizontal, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.045))
+                )
+
+                VStack(alignment: .leading, spacing: 10) {
+                    ZStack {
+                        GlassEffectContainer(spacing: 4) {
+                            HStack(spacing: 4) {
+                                ForEach(ValentineGoalUnit.allCases) { unit in
+                                    Color.clear
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 24)
+                                        .background {
+                                            if goalUnit == unit {
+                                                Capsule()
+                                                    .fill(.clear)
+                                                    .glassEffect(.regular, in: .capsule)
+                                                    .glassEffectID("goalUnitPill", in: goalUnitNamespace)
+                                                    .matchedGeometryEffect(id: "goalUnitSlidingPill", in: goalUnitNamespace)
                                             }
-                                            .buttonStyle(.plain)
-                                            .help(pomodoro.isRunning ? "Mettre en pause" : "Démarrer le chrono de 25 min")
-                        Button {
-                                                withAnimation(springAnimation) {
-                                                    pomodoro.reset()
-                                                }
-                                            } label: {
-                                                Image(systemName: "arrow.counterclockwise")
-                                                    .font(.system(size: 11, weight: .semibold))
-                                                    .foregroundStyle(.secondary)
-                                                    .frame(width: 28, height: 28)
-                                                    .background(
-                                                        Circle()
-                                                            .fill(Color.primary.opacity(0.07))
-                                                    )
-                                            }
-                                            .buttonStyle(.plain)
-                                            .disabled(!pomodoro.isRunning && pomodoro.remainingSeconds == Int(ValentinePomodoroTimer.defaultDuration) && !isCompleted)
-                                            .help("Réinitialiser le minuteur")
                                         }
+                                }
+                            }
+                        }
+                        .allowsHitTesting(false)
+
+                        HStack(spacing: 4) {
+                            ForEach(ValentineGoalUnit.allCases) { unit in
+                                let isSelected = goalUnit == unit
+
+                                Button {
+                                    withAnimation(springAnimation) {
+                                        updateGoalUnit(to: unit)
                                     }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(12)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(Color.primary.opacity(0.045))
-                                    )
+                                } label: {
+                                    Text(unit.label)
+                                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                                        .foregroundStyle(isSelected ? themeAccentColor : .secondary)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 24)
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(3)
+                    .background(
+                        Capsule()
+                            .fill(Color.primary.opacity(0.05))
+                    )
+                    .animation(springAnimation, value: goalUnit)
+                    .disabled(!isGoalEnabled)
+
+                    HStack(spacing: 6) {
+                        Text("Attendu")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.primary)
+
+                        Spacer(minLength: 4)
+
+                        Button {
+                            withAnimation(springAnimation) {
+                                setGoalTarget(stepDownTarget(from: safeTarget))
+                            }
+                        } label: {
+                            Image(systemName: "minus")
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(width: 22, height: 22)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(Color.primary.opacity(0.07))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!isGoalEnabled || safeTarget <= 1)
+
+                        TextField("", text: $targetDraft)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 12, weight: .medium))
+                            .monospacedDigit()
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 76)
+                            .focused($isTargetFieldFocused)
+                            .disabled(!isGoalEnabled)
+                            .onSubmit {
+                                withAnimation(springAnimation) {
+                                    commitTargetDraft()
                                 }
                             }
 
+                        Button {
+                            withAnimation(springAnimation) {
+                                setGoalTarget(stepUpTarget(from: safeTarget))
+                            }
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(width: 22, height: 22)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(Color.primary.opacity(0.07))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!isGoalEnabled || safeTarget >= goalUnit.maxTarget)
+                    }
 
+                    HStack(spacing: 6) {
+                        ForEach(goalUnit.quickPresets, id: \.self) { preset in
+                            let isCurrentPreset = safeTarget == preset
+
+                            Button {
+                                withAnimation(springAnimation) {
+                                    setGoalTarget(preset)
+                                }
+                            } label: {
+                                Text(formattedNumber(preset))
+                                    .font(.system(size: 10.5, weight: isCurrentPreset ? .semibold : .regular))
+                                    .monospacedDigit()
+                                    .foregroundStyle(isCurrentPreset ? themeAccentColor : .secondary)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 4)
+                                    .background(
+                                        Capsule()
+                                            .fill(isCurrentPreset ? themeAccentColor.opacity(0.14) : Color.primary.opacity(0.05))
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!isGoalEnabled)
+                        }
+                    }
+                }
+                .padding(10)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.045))
+                )
+                .opacity(isGoalEnabled ? 1.0 : 0.55)
+
+                pomodoroSection(springAnimation: springAnimation)
+                    .padding(.top, 12)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 14)
+        }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private func pomodoroSection(springAnimation: Animation) -> some View {
+        let isCompleted = pomodoro.isCompletedAlertVisible
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("POMODORO")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+
+                Text("25 min")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(spacing: 12) {
+                ValentineTomatoGauge(
+                    progress: pomodoro.progress,
+                    isRunning: pomodoro.isRunning,
+                    isCompleted: isCompleted
+                )
+                .animation(springAnimation, value: pomodoro.progress)
+                .animation(springAnimation, value: isCompleted)
+                .padding(.top, 2)
+
+                VStack(spacing: 2) {
+                    Text(pomodoro.formattedRemaining)
+                        .font(.system(size: 22, weight: .semibold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .foregroundStyle(themeAccentColor)
+
+                    Text(pomodoroStatusSubtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+
+                HStack(spacing: 8) {
+                    Button {
+                        withAnimation(springAnimation) {
+                            pomodoro.toggleStartPause()
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: pomodoro.isRunning ? "pause.fill" : "play.fill")
+                                .font(.system(size: 10.5, weight: .bold))
+                            Text(pomodoro.isRunning ? "Pause" : (pomodoro.remainingSeconds > 0 && pomodoro.remainingSeconds < Int(ValentinePomodoroTimer.defaultDuration) ? "Reprendre" : "Démarrer"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                        .foregroundStyle(pomodoroButtonIconColor)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 28)
+                        .background(
+                            Capsule()
+                                .fill(themeAccentColor)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .help(pomodoro.isRunning ? "Mettre en pause" : "Démarrer le chrono de 25 min")
+
+                    Button {
+                        withAnimation(springAnimation) {
+                            pomodoro.reset()
+                        }
+                    } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                            .background(
+                                Circle()
+                                    .fill(Color.primary.opacity(0.07))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!pomodoro.isRunning && pomodoro.remainingSeconds == Int(ValentinePomodoroTimer.defaultDuration) && !isCompleted)
+                    .help("Réinitialiser le minuteur")
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.045))
+            )
+        }
+    }
 
     private var pomodoroButtonIconColor: Color {
-            switch typography.backgroundPreset {
-            case .system:
-                return Color(nsColor: .windowBackgroundColor)
-            case .macintosh1984:
-                return .white
-            case .dosBlue:
-                return Color(red: 0.0, green: 0.0, blue: 0.667)
-            case .wordStar:
-                return .black
-            case .greenPhosphor:
-                return Color(red: 0.020, green: 0.047, blue: 0.024)
-            case .amberTerminal:
-                return Color(red: 0.059, green: 0.035, blue: 0.008)
-            case .valentine:
-                return .white
-            }
+        switch typography.backgroundPreset {
+        case .system:
+            return Color(nsColor: .windowBackgroundColor)
+        case .macintosh1984:
+            return .white
+        case .dosBlue:
+            return Color(red: 0.0, green: 0.0, blue: 0.667)
+        case .wordStar:
+            return .black
+        case .greenPhosphor:
+            return Color(red: 0.020, green: 0.047, blue: 0.024)
+        case .amberTerminal:
+            return Color(red: 0.059, green: 0.035, blue: 0.008)
+        case .valentine:
+            return .white
         }
-    
+    }
+
     private var pomodoroStatusSubtitle: String {
         if pomodoro.isCompletedAlertVisible {
             return "Temps écoulé"
@@ -1203,7 +1205,7 @@ struct ValentineRightSidebarView: View {
         return formatter
     }()
 
-    // MARK: - Navigation & détection de la section active
+    // MARK: - Navigation & réorganisation de la table des matières
 
     private func navigateToHeading(_ node: ValentineHeadingNode) {
         let maxLen = (text as NSString).length
@@ -1215,6 +1217,31 @@ struct ValentineRightSidebarView: View {
         NotificationCenter.default.post(
             name: .valentineNavigateToRange,
             object: NSValue(range: targetRange)
+        )
+    }
+
+    private func moveHeadingSection(
+        sourceID: String,
+        target: ValentineHeadingNode,
+        position: ValentineMarkdownOutlineParser.SectionDropPosition
+    ) {
+        guard let source = flatHeadings.first(where: { $0.id == sourceID }),
+              let result = ValentineMarkdownOutlineParser.movingSection(
+                source: source,
+                target: target,
+                position: position,
+                in: text
+              ) else {
+            return
+        }
+
+        caretLocation = result.newCaretLocation
+        NotificationCenter.default.post(
+            name: .valentineReplaceDocumentText,
+            object: [
+                "text": result.updatedText,
+                "caretLocation": result.newCaretLocation
+            ]
         )
     }
 
@@ -1278,12 +1305,33 @@ struct ValentineRightSidebarView: View {
 
 // MARK: - Branche et ligne récursives (sans AnyView)
 
+private struct ValentineInsertionLine: View {
+    let color: Color
+    let leadingPadding: CGFloat
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+            Rectangle()
+                .fill(color)
+                .frame(height: 2)
+        }
+        .padding(.leading, leadingPadding)
+        .padding(.trailing, 6)
+        .allowsHitTesting(false)
+    }
+}
+
 private struct ValentineHeadingBranchView: View {
     let node: ValentineHeadingNode
     let depth: Int
     let activeHeadingID: String?
     @Binding var collapsedNodeIDs: Set<String>
+    @Binding var draggedHeadingID: String?
     let onSelect: (ValentineHeadingNode) -> Void
+    let onMove: (String, ValentineHeadingNode, ValentineMarkdownOutlineParser.SectionDropPosition) -> Void
 
     private var hasChildren: Bool {
         !node.children.isEmpty
@@ -1294,15 +1342,17 @@ private struct ValentineHeadingBranchView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 0) {
             ValentineHeadingRowView(
                 node: node,
                 depth: depth,
                 hasChildren: hasChildren,
                 isExpanded: isExpanded,
                 isActive: activeHeadingID == node.id,
+                draggedHeadingID: $draggedHeadingID,
                 onToggleExpand: toggleCollapse,
-                onSelect: { onSelect(node) }
+                onSelect: { onSelect(node) },
+                onMove: onMove
             )
 
             if hasChildren && isExpanded {
@@ -1312,7 +1362,9 @@ private struct ValentineHeadingBranchView: View {
                         depth: depth + 1,
                         activeHeadingID: activeHeadingID,
                         collapsedNodeIDs: $collapsedNodeIDs,
-                        onSelect: onSelect
+                        draggedHeadingID: $draggedHeadingID,
+                        onSelect: onSelect,
+                        onMove: onMove
                     )
                 }
             }
@@ -1337,10 +1389,14 @@ private struct ValentineHeadingRowView: View {
     let hasChildren: Bool
     let isExpanded: Bool
     let isActive: Bool
+    @Binding var draggedHeadingID: String?
     let onToggleExpand: () -> Void
     let onSelect: () -> Void
+    let onMove: (String, ValentineHeadingNode, ValentineMarkdownOutlineParser.SectionDropPosition) -> Void
 
     @State private var isHovering = false
+    @State private var dropPosition: ValentineMarkdownOutlineParser.SectionDropPosition?
+    @State private var rowHeight: CGFloat = 28
 
     private var rowAccentColor: Color {
         typography.backgroundPreset == .system
@@ -1356,40 +1412,86 @@ private struct ValentineHeadingRowView: View {
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .frame(width: 14, height: 18)
+                        .frame(width: 16, height: 20)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             } else {
                 Color.clear
-                    .frame(width: 14, height: 18)
+                    .frame(width: 16, height: 20)
             }
 
-            Button(action: onSelect) {
-                HStack(spacing: 6) {
-                    Text(node.title)
-                        .font(.system(size: fontSize(for: node.level), weight: fontWeight(for: node.level, isActive: isActive)))
-                        .foregroundStyle(isActive ? rowAccentColor : .primary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+            HStack(spacing: 6) {
+                Text(node.title)
+                    .font(.system(size: fontSize(for: node.level), weight: fontWeight(for: node.level, isActive: isActive)))
+                    .foregroundStyle(isActive ? rowAccentColor : .primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
 
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                onSelect()
+            }
         }
         .padding(.leading, CGFloat(depth) * 12 + 4)
         .padding(.trailing, 8)
-        .padding(.vertical, 4)
+        .padding(.vertical, 5)
         .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(backgroundColor)
+            GeometryReader { geo in
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(backgroundColor)
+                    .onAppear { rowHeight = geo.size.height }
+                    .onChange(of: geo.size.height) { _, newHeight in
+                        rowHeight = newHeight
+                    }
+            }
         )
+        .contentShape(Rectangle())
+        .overlay(alignment: .top) {
+            if dropPosition == .before {
+                ValentineInsertionLine(color: rowAccentColor, leadingPadding: CGFloat(depth) * 12 + 4)
+                    .offset(y: -2)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if dropPosition == .after {
+                ValentineInsertionLine(color: rowAccentColor, leadingPadding: CGFloat(depth) * 12 + 4)
+                    .offset(y: 2)
+            }
+        }
+        .opacity(draggedHeadingID == node.id ? 0.4 : 1.0)
         .onHover { hovering in
             isHovering = hovering
         }
+        .onDrag {
+            draggedHeadingID = node.id
+            return NSItemProvider(object: node.id as NSString)
+        } preview: {
+            HStack(spacing: 6) {
+                Image(systemName: "text.alignleft")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(rowAccentColor)
+                Text(node.title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(.regularMaterial, in: Capsule())
+        }
+        .onDrop(
+            of: [.utf8PlainText],
+            delegate: ValentineHeadingDropDelegate(
+                targetNode: node,
+                rowHeight: rowHeight,
+                draggedHeadingID: $draggedHeadingID,
+                dropPosition: $dropPosition,
+                onMove: onMove
+            )
+        )
     }
 
     private var backgroundColor: Color {
@@ -1415,6 +1517,84 @@ private struct ValentineHeadingRowView: View {
         return level == 1 ? .semibold : .regular
     }
 }
+
+private struct ValentineHeadingDropDelegate: DropDelegate {
+    let targetNode: ValentineHeadingNode
+    let rowHeight: CGFloat
+    @Binding var draggedHeadingID: String?
+    @Binding var dropPosition: ValentineMarkdownOutlineParser.SectionDropPosition?
+    let onMove: (String, ValentineHeadingNode, ValentineMarkdownOutlineParser.SectionDropPosition) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool {
+        guard let sourceID = draggedHeadingID else {
+            return info.hasItemsConforming(to: [.utf8PlainText])
+        }
+        return sourceID != targetNode.id
+    }
+
+    func dropEntered(info: DropInfo) {
+        updatePosition(for: info)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        updatePosition(for: info)
+        return DropProposal(operation: .move)
+    }
+
+    func dropExited(info: DropInfo) {
+        dropPosition = nil
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        let finalPosition = dropPosition ?? (info.location.y < (rowHeight * 0.5) ? .before : .after)
+        defer {
+            dropPosition = nil
+            draggedHeadingID = nil
+        }
+
+        if let sourceID = draggedHeadingID {
+            onMove(sourceID, targetNode, finalPosition)
+            return true
+        }
+
+        guard let provider = info.itemProviders(for: [.utf8PlainText]).first else {
+            return false
+        }
+
+        provider.loadItem(forTypeIdentifier: UTType.utf8PlainText.identifier, options: nil) { data, _ in
+            let resolvedID: String?
+            if let rawData = data as? Data {
+                resolvedID = String(data: rawData, encoding: .utf8)
+            } else if let str = data as? String {
+                resolvedID = str
+            } else {
+                resolvedID = nil
+            }
+
+            if let resolvedID {
+                DispatchQueue.main.async {
+                    onMove(resolvedID, targetNode, finalPosition)
+                }
+            }
+        }
+        return true
+    }
+
+    private func updatePosition(for info: DropInfo) {
+        guard draggedHeadingID != targetNode.id else {
+            dropPosition = nil
+            return
+        }
+        let threshold = max(10, rowHeight * 0.5)
+        let nextPosition: ValentineMarkdownOutlineParser.SectionDropPosition = info.location.y < threshold ? .before : .after
+        if dropPosition != nextPosition {
+            dropPosition = nextPosition
+        }
+    }
+}
+
+
+// MARK: - Jauge tomate Pomodoro
 
 private struct ValentineTomatoGauge: View {
     let progress: Double
@@ -1571,6 +1751,7 @@ private struct TomatoCalyxShape: Shape {
         return path
     }
 }
+
 // MARK: - Parseur Markdown
 
 private enum ValentineMarkdownOutlineParser {
@@ -1587,9 +1768,14 @@ private enum ValentineMarkdownOutlineParser {
         let fullRange = NSRange(location: 0, length: nsText.length)
         let matches = headingRegex.matches(in: text, options: [], range: fullRange)
 
-        var nodes: [ValentineHeadingNode] = []
-        var occurrenceCounter: [String: Int] = [:]
+        struct RawMatch {
+            let level: Int
+            let title: String
+            let lineRange: NSRange
+            let titleRange: NSRange
+        }
 
+        var rawMatches: [RawMatch] = []
         for match in matches {
             let matchRange = match.range
             if codeBlocks.contains(where: { NSIntersectionRange($0, matchRange).length > 0 }) {
@@ -1601,24 +1787,116 @@ private enum ValentineMarkdownOutlineParser {
             let rawTitle = nsText.substring(with: rawTitleRange)
             let cleanedTitle = cleanHeadingTitle(rawTitle)
             let displayTitle = cleanedTitle.isEmpty ? "Titre sans nom" : cleanedTitle
+            let lineRange = nsText.lineRange(for: matchRange)
 
-            let signature = "\(level):\(displayTitle)"
+            rawMatches.append(
+                RawMatch(
+                    level: level,
+                    title: displayTitle,
+                    lineRange: lineRange,
+                    titleRange: rawTitleRange
+                )
+            )
+        }
+
+        var nodes: [ValentineHeadingNode] = []
+        var occurrenceCounter: [String: Int] = [:]
+
+        for i in 0..<rawMatches.count {
+            let current = rawMatches[i]
+            let sectionStart = current.lineRange.location
+
+            var sectionEnd = nsText.length
+            for j in (i + 1)..<rawMatches.count {
+                if rawMatches[j].level <= current.level {
+                    sectionEnd = rawMatches[j].lineRange.location
+                    break
+                }
+            }
+
+            let signature = "\(current.level):\(current.title)"
             let count = (occurrenceCounter[signature] ?? 0) + 1
             occurrenceCounter[signature] = count
 
             nodes.append(
                 ValentineHeadingNode(
-                    id: "h-\(level)-\(count)-\(displayTitle)",
-                    level: level,
-                    title: displayTitle,
-                    range: matchRange,
-                    titleRange: rawTitleRange,
+                    id: "h-\(current.level)-\(count)-\(current.title)",
+                    level: current.level,
+                    title: current.title,
+                    range: current.lineRange,
+                    titleRange: current.titleRange,
+                    sectionRange: NSRange(location: sectionStart, length: max(0, sectionEnd - sectionStart)),
                     children: []
                 )
             )
         }
 
         return nodes
+    }
+
+    enum SectionDropPosition {
+        case before
+        case after
+    }
+
+    struct SectionMoveResult {
+        let updatedText: String
+        let newCaretLocation: Int
+    }
+
+    static func movingSection(
+        source: ValentineHeadingNode,
+        target: ValentineHeadingNode,
+        position: SectionDropPosition,
+        in text: String
+    ) -> SectionMoveResult? {
+        guard source.id != target.id else { return nil }
+
+        let nsText = text as NSString
+        let srcRange = source.sectionRange
+        let tgtRange = target.sectionRange
+
+        guard NSMaxRange(srcRange) <= nsText.length,
+              NSMaxRange(tgtRange) <= nsText.length else { return nil }
+
+        // Interdire le dépôt d'un titre à l'intérieur de sa propre sous-arborescence
+        if NSIntersectionRange(srcRange, tgtRange).length > 0 {
+            return nil
+        }
+
+        let rawInsertIndex = (position == .before) ? tgtRange.location : NSMaxRange(tgtRange)
+        guard rawInsertIndex != srcRange.location && rawInsertIndex != NSMaxRange(srcRange) else {
+            return nil
+        }
+
+        var extracted = nsText.substring(with: srcRange)
+        let mutable = NSMutableString(string: text)
+
+        if !extracted.hasSuffix("\n") && rawInsertIndex < nsText.length {
+            extracted += "\n"
+        }
+
+        let titleOffsetInSection = max(0, source.titleRange.location - srcRange.location)
+        let newCaretLocation: Int
+
+        if rawInsertIndex > srcRange.location {
+            let needsLeadingNewline = (rawInsertIndex == nsText.length) && !text.hasSuffix("\n")
+            let payload = needsLeadingNewline ? ("\n" + extracted) : extracted
+            mutable.insert(payload, at: rawInsertIndex)
+            mutable.deleteCharacters(in: srcRange)
+
+            let finalSectionStart = rawInsertIndex - srcRange.length + (needsLeadingNewline ? 1 : 0)
+            newCaretLocation = finalSectionStart + titleOffsetInSection
+        } else {
+            mutable.deleteCharacters(in: srcRange)
+            mutable.insert(extracted, at: rawInsertIndex)
+            newCaretLocation = rawInsertIndex + titleOffsetInSection
+        }
+
+        return SectionMoveResult(
+            updatedText: mutable as String,
+            newCaretLocation: newCaretLocation
+        )
     }
 
     static func buildTree(from flatNodes: [ValentineHeadingNode]) -> [ValentineHeadingNode] {
