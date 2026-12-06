@@ -155,9 +155,13 @@ final class MarkdownHighlighter {
 
         let targetRange: NSRange
         if let editedRange, fullLength > 2_000 {
-            let contextStart = max(0, editedRange.location - 400)
-            let contextEnd = min(fullLength, NSMaxRange(editedRange) + 400)
-            var expanded = nsText.lineRange(for: NSRange(location: contextStart, length: contextEnd - contextStart))
+                    let contextStart = max(0, editedRange.location - 400)
+                    let contextEnd = min(fullLength, NSMaxRange(editedRange) + 400)
+                    var expanded = nsText.lineRange(for: NSRange(location: contextStart, length: contextEnd - contextStart))
+                    if NSMaxRange(expanded) < fullLength {
+                        let nextLine = nsText.lineRange(for: NSRange(location: NSMaxRange(expanded), length: 0))
+                        expanded = NSUnionRange(expanded, nextLine)
+                    }
 
             for blockRange in codeBlockRanges where rangesOverlapOrTouch(blockRange, expanded) {
                 expanded = NSUnionRange(expanded, blockRange)
@@ -597,7 +601,29 @@ final class MarkdownHighlighter {
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
         }
+        
+        // 16 bis. Esprit machine à écrire : alinéa uniquement en début de paragraphe (après ligne vide)
+                if typography.firstLineIndentPoints > 0 {
+                    var pos = targetRange.location
+                    let endPos = NSMaxRange(targetRange)
+                    while pos < endPos {
+                        let lineRange = nsText.lineRange(for: NSRange(location: pos, length: 0))
+                        pos = NSMaxRange(lineRange)
 
+                        guard lineRange.location > 0 else { continue }
+                        let currentStyle = textStorage.attribute(.paragraphStyle, at: lineRange.location, effectiveRange: nil) as? NSParagraphStyle
+                        guard currentStyle === defaultParagraphStyle else { continue }
+
+                        let prevLineRange = nsText.lineRange(for: NSRange(location: lineRange.location - 1, length: 0))
+                        let prevLineTrimmed = nsText.substring(with: prevLineRange).trimmingCharacters(in: .whitespacesAndNewlines)
+                        let currentLineTrimmed = nsText.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
+
+                        if !prevLineTrimmed.isEmpty && !currentLineTrimmed.isEmpty {
+                            textStorage.addAttribute(.paragraphStyle, value: flatParagraphStyle, range: lineRange)
+                        }
+                    }
+                }
+        
         // 17. Masquage visuel des sections de titres repliées
         if let textView {
             let collapsedParagraphStyle = NSMutableParagraphStyle()

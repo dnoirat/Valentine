@@ -80,12 +80,12 @@ enum ValentineMarkdownHTMLConverter {
         while index < bodyLines.count {
             let line = bodyLines[index]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-
+            
             if trimmed.isEmpty {
                 index += 1
                 continue
             }
-
+            
             if trimmed.hasPrefix("```") {
                 let language = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
                 var codeLines: [String] = []
@@ -104,7 +104,7 @@ enum ValentineMarkdownHTMLConverter {
                 htmlBlocks.append("<pre><code\(langAttr)>\(escapedCode)</code></pre>")
                 continue
             }
-
+            
             if index + 1 < bodyLines.count,
                let alignments = parseTableSeparator(bodyLines[index + 1]),
                let headerCells = parseTableRow(line, expectedColumns: alignments.count) {
@@ -121,7 +121,7 @@ enum ValentineMarkdownHTMLConverter {
                     bodyRows.append(cells)
                     index += 1
                 }
-
+                
                 htmlBlocks.append(renderTableHTML(
                     headers: headerCells,
                     alignments: alignments,
@@ -130,7 +130,7 @@ enum ValentineMarkdownHTMLConverter {
                 ))
                 continue
             }
-
+            
             let nsLine = line as NSString
             if let imgMatch = imageLineRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) {
                 let alt = nsLine.substring(with: imgMatch.range(at: 1))
@@ -145,13 +145,13 @@ enum ValentineMarkdownHTMLConverter {
                 index += 1
                 continue
             }
-
+            
             if hrRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) != nil {
                 htmlBlocks.append("<hr>")
                 index += 1
                 continue
             }
-
+            
             if let hMatch = headingRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) {
                 let level = hMatch.range(at: 1).length
                 let titleRaw = nsLine.substring(with: hMatch.range(at: 2))
@@ -160,7 +160,7 @@ enum ValentineMarkdownHTMLConverter {
                 index += 1
                 continue
             }
-
+            
             if blockquoteRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) != nil {
                 var quoteLines: [String] = []
                 while index < bodyLines.count {
@@ -178,7 +178,7 @@ enum ValentineMarkdownHTMLConverter {
                 htmlBlocks.append("<blockquote><p>\(joinedQuote)</p></blockquote>")
                 continue
             }
-
+            
             if isListLine(line) {
                 let listHTML = parseNestedListHTML(
                     lines: bodyLines,
@@ -188,7 +188,7 @@ enum ValentineMarkdownHTMLConverter {
                 htmlBlocks.append(listHTML)
                 continue
             }
-
+            
             var paragraphLines: [String] = []
             while index < bodyLines.count {
                 let candidate = bodyLines[index]
@@ -201,7 +201,7 @@ enum ValentineMarkdownHTMLConverter {
             }
             let paragraphHTML = paragraphLines
                 .map { formatInline($0, footnoteNumbers: footnoteNumbers) }
-                .joined(separator: " ")
+                .joined(separator: "<br>\n")
             htmlBlocks.append("<p>\(paragraphHTML)</p>")
         }
 
