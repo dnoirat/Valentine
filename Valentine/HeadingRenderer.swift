@@ -21,6 +21,7 @@ enum HeadingRenderer {
         let startTime: CFTimeInterval
         let duration: CFTimeInterval
         let foldRange: NSRange
+        let textColumnLeftX: CGFloat
         let sectionTopY: CGFloat
         let sectionHeight: CGFloat
         let sectionImage: NSImage?
@@ -31,17 +32,19 @@ enum HeadingRenderer {
             start: CGFloat,
             target: CGFloat,
             foldRange: NSRange,
+            textColumnLeftX: CGFloat,
             sectionTopY: CGFloat,
             sectionHeight: CGFloat,
             sectionImage: NSImage?,
             belowImage: NSImage?,
-            duration: CFTimeInterval = 0.6
+            duration: CFTimeInterval = 0.45
         ) {
             self.progress = start
             self.startProgress = start
             self.targetProgress = target
             self.startTime = CACurrentMediaTime()
             self.foldRange = foldRange
+            self.textColumnLeftX = textColumnLeftX
             self.sectionTopY = sectionTopY
             self.sectionHeight = sectionHeight
             self.sectionImage = sectionImage
@@ -54,6 +57,8 @@ enum HeadingRenderer {
     private static var collapsedHeadingOffsets: [ObjectIdentifier: Set<Int>] = [:]
     /// Animations purement visuelles actives (rotation du triangle + déploiement/repliement par snapshot).
     private static var visualAnimations: [ObjectIdentifier: [Int: FoldVisualAnimation]] = [:]
+    /// Empêche drawBadges de graver les triangles dans les captures d'écran de texte.
+    private static var isCapturingSnapshot = false
 
     static func isHeadingCollapsed(at lineLocation: Int, in textView: NSTextView) -> Bool {
         let id = ObjectIdentifier(textView)
@@ -130,7 +135,7 @@ enum HeadingRenderer {
 
             let intersects: Bool
             if selection.length == 0 {
-                intersects = selection.location > foldRange.location && selection.location < NSMaxRange(foldRange)
+                intersects = selection.location >= foldRange.location && selection.location < NSMaxRange(foldRange)
             } else {
                 intersects = NSIntersectionRange(selection, foldRange).length > 0
             }
@@ -210,7 +215,7 @@ enum HeadingRenderer {
         return matched
     }
 
-    /// Bascule l'état plié/déplié et prépare la capture graphique pour animer l'ouverture ou la fermeture en douceur.
+    /// Bascule l'état plié/déplié et prépare la capture graphique Retina sans masquer le titre parent.
     static func toggleHeadingAt(
         point viewPoint: NSPoint,
         in textView: NSTextView,
@@ -236,9 +241,15 @@ enum HeadingRenderer {
         let startProgress = visualProgress(at: lineLoc, in: textView)
         let willCollapse = !offsets.contains(lineLoc)
 
-        // Annuler toute animation précédente sur ce titre
         visualAnimations[id]?[lineLoc]?.timer?.invalidate()
         visualAnimations[id]?.removeValue(forKey: lineLoc)
+
+        let visibleViewportHeight = textView.enclosingScrollView?.contentView.bounds.height ?? textView.visibleRect.height
+        let captureBuffer = max(visibleViewportHeight * 1.5, 900)
+
+        let origin = textView.textContainerOrigin
+        let textColumnLeftX = max(0, origin.x - 2)
+        let textColumnWidth = max(1, textView.bounds.width - textColumnLeftX)
 
         var sectionTopY: CGFloat = 0
         var sectionHeight: CGFloat = 0
@@ -246,29 +257,50 @@ enum HeadingRenderer {
         var belowImage: NSImage?
 
         if willCollapse {
-            // 1. La section est actuellement ouverte : capturer son image et celle du texte en dessous AVANT de replier
-            if let bounds = verticalBounds(for: foldRange, in: textView) {
-                sectionTopY = bounds.minY
-                sectionHeight = bounds.height
-                sectionImage = captureSnapshot(of: NSRect(x: 0, y: bounds.minY, width: textView.bounds.width, height: bounds.height), in: textView)
+            if let headingBounds = verticalBounds(for: heading.lineRange, in: textView),
+               let bounds = verticalBounds(for: foldRange, in: textView) {
+                // Plancher strict sous le titre parent : le masque ne recouvre jamais le titre lui-même
+                let safeTopY = max(bounds.minY, headingBounds.maxY)
+                let safeHeight = max(0, bounds.maxY - safeTopY)
+                sectionTopY = safeTopY
+                sectionHeight = safeHeight
 
-                let visibleMaxY = textView.visibleRect.maxY
-                if visibleMaxY > bounds.maxY {
-                    let belowHeight = visibleMaxY - bounds.maxY
-                    belowImage = captureSnapshot(of: NSRect(x: 0, y: bounds.maxY, width: textView.bounds.width, height: belowHeight), in: textView)
+                if safeHeight > 0 {
+                    let sectionRect = NSRect(x: textColumnLeftX, y: safeTopY, width: textColumnWidth, height: safeHeight)
+                    sectionImage = captureSnapshot(of: sectionRect, in: textView)
+                }
+
+                let belowMaxY = min(textView.bounds.maxY, bounds.maxY + captureBuffer)
+                if belowMaxY > bounds.maxY {
+                    let belowRect = NSRect(x: textColumnLeftX, y: bounds.maxY, width: textColumnWidth, height: belowMaxY - bounds.maxY)
+                    belowImage = captureSnapshot(of: belowRect, in: textView)
                 }
             }
 
+            let clipView = textView.enclosingScrollView?.contentView
+            let savedScrollOrigin = clipView?.bounds.origin
+
             offsets.insert(lineLoc)
             let sel = textView.selectedRange()
-            if sel.location > foldRange.location && sel.location <= NSMaxRange(foldRange) {
+            if sel.location >= foldRange.location && sel.location <= NSMaxRange(foldRange) {
                 let endOfTitle = heading.lineRange.location + heading.lineRange.length
                 textView.setSelectedRange(NSRange(location: endOfTitle, length: 0))
             }
             collapsedHeadingOffsets[id] = offsets
             applyHighlight()
+
+            if let layoutManager = textView.layoutManager {
+                let fullGlyphRange = layoutManager.glyphRange(forCharacterRange: NSRange(location: 0, length: textStorage.length), actualCharacterRange: nil)
+                layoutManager.ensureLayout(forGlyphRange: fullGlyphRange)
+            }
+
+            if let scrollView = textView.enclosingScrollView, let clipView, let savedScrollOrigin {
+                let maxScrollY = max(-clipView.contentInsets.top, textView.bounds.height - clipView.bounds.height + clipView.contentInsets.bottom)
+                let clampedY = min(max(savedScrollOrigin.y, -clipView.contentInsets.top), maxScrollY)
+                clipView.setBoundsOrigin(NSPoint(x: savedScrollOrigin.x, y: clampedY))
+                scrollView.reflectScrolledClipView(clipView)
+            }
         } else {
-            // 2. La section est actuellement fermée : appliquer d'abord le dépliage dans textStorage, puis capturer l'image ouverte
             offsets.remove(lineLoc)
             collapsedHeadingOffsets[id] = offsets
             applyHighlight()
@@ -278,16 +310,22 @@ enum HeadingRenderer {
                 layoutManager.ensureLayout(forGlyphRange: fullGlyphRange)
             }
 
-            if let bounds = verticalBounds(for: foldRange, in: textView) {
-                sectionTopY = bounds.minY
-                sectionHeight = bounds.height
-                sectionImage = captureSnapshot(of: NSRect(x: 0, y: bounds.minY, width: textView.bounds.width, height: bounds.height), in: textView)
+            if let headingBounds = verticalBounds(for: heading.lineRange, in: textView),
+               let bounds = verticalBounds(for: foldRange, in: textView) {
+                let safeTopY = max(bounds.minY, headingBounds.maxY)
+                let safeHeight = max(0, bounds.maxY - safeTopY)
+                sectionTopY = safeTopY
+                sectionHeight = safeHeight
 
-                let visibleMaxY = max(textView.visibleRect.maxY, bounds.maxY + 400)
-                let clampedMaxY = min(textView.bounds.maxY, visibleMaxY)
-                if clampedMaxY > bounds.maxY {
-                    let belowHeight = clampedMaxY - bounds.maxY
-                    belowImage = captureSnapshot(of: NSRect(x: 0, y: bounds.maxY, width: textView.bounds.width, height: belowHeight), in: textView)
+                if safeHeight > 0 {
+                    let sectionRect = NSRect(x: textColumnLeftX, y: safeTopY, width: textColumnWidth, height: safeHeight)
+                    sectionImage = captureSnapshot(of: sectionRect, in: textView)
+                }
+
+                let belowMaxY = min(textView.bounds.maxY, bounds.maxY + captureBuffer)
+                if belowMaxY > bounds.maxY {
+                    let belowRect = NSRect(x: textColumnLeftX, y: bounds.maxY, width: textColumnWidth, height: belowMaxY - bounds.maxY)
+                    belowImage = captureSnapshot(of: belowRect, in: textView)
                 }
             }
         }
@@ -295,27 +333,27 @@ enum HeadingRenderer {
         let targetProgress: CGFloat = willCollapse ? 0.0 : 1.0
         let animState = FoldVisualAnimation(
             start: startProgress,
-            target: targetProgress, foldRange: foldRange,
+            target: targetProgress,
+            foldRange: foldRange,
+            textColumnLeftX: textColumnLeftX,
             sectionTopY: sectionTopY,
             sectionHeight: sectionHeight,
             sectionImage: sectionImage,
             belowImage: belowImage,
-            duration: 0.6
+            duration: 0.45
         )
         var viewAnims = visualAnimations[id] ?? [:]
         viewAnims[lineLoc] = animState
         visualAnimations[id] = viewAnims
 
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak textView] timer in
+        let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak textView] timer in
             guard let textView else {
                 timer.invalidate()
                 return
             }
             let elapsed = CACurrentMediaTime() - animState.startTime
             let rawT = min(1.0, max(0.0, elapsed / animState.duration))
-            let easedT: CGFloat = rawT < 0.5
-                ? 4.0 * rawT * rawT * rawT
-                : 1.0 - pow(-2.0 * rawT + 2.0, 3.0) / 2.0
+            let easedT: CGFloat = 1.0 - pow(1.0 - rawT, 4.0)
 
             animState.progress = animState.startProgress + (animState.targetProgress - animState.startProgress) * easedT
 
@@ -363,7 +401,11 @@ enum HeadingRenderer {
               let rep = textView.bitmapImageRepForCachingDisplay(in: clampedRect) else {
             return nil
         }
+
+        isCapturingSnapshot = true
         textView.cacheDisplay(in: clampedRect, to: rep)
+        isCapturingSnapshot = false
+
         let image = NSImage(size: clampedRect.size)
         image.addRepresentation(rep)
         return image
@@ -406,7 +448,8 @@ enum HeadingRenderer {
     static func foldableContentRange(forHeadingAt idx: Int, in headings: [ScannedHeading], textLength: Int) -> NSRange {
         guard idx >= 0, idx < headings.count else { return NSRange(location: 0, length: 0) }
         let current = headings[idx]
-        let contentStart = NSMaxRange(current.lineRange)
+        // Commence strictement après le saut de ligne du titre pour ne jamais englober le fragment de ligne du titre
+        let contentStart = NSMaxRange(current.fullLineRange)
 
         var contentEnd = textLength
         if idx + 1 < headings.count {
@@ -443,6 +486,8 @@ enum HeadingRenderer {
     }
 
     static func drawBadges(in textView: NSTextView, dirtyRect: NSRect) {
+        guard !isCapturingSnapshot else { return }
+
         guard let textStorage = textView.textStorage,
               let layoutManager = textView.layoutManager else {
             return
@@ -469,23 +514,19 @@ enum HeadingRenderer {
 
                 for (animHeadingLoc, anim) in activeAnims where heading.lineRange.location > animHeadingLoc && anim.sectionHeight > 0 {
                     if NSLocationInRange(heading.lineRange.location, anim.foldRange) {
-                        // Ce titre est à l'intérieur de la section en cours d'ouverture :
-                        // il part de juste sous le titre parent (anim.sectionTopY) et glisse jusqu'à sa position finale,
-                        // en restant masqué tant que le rideau de la section ne l'a pas encore atteint.
                         let startY = anim.sectionTopY - (badgeRect.height * 0.5)
                         let currentBadgeY = startY + (badgeRect.origin.y - startY) * anim.progress
-                        verticalOffset += round(currentBadgeY - badgeRect.origin.y)
+                        verticalOffset += currentBadgeY - badgeRect.origin.y
 
                         let revealBottomY = anim.sectionTopY + (anim.sectionHeight * anim.progress)
                         if badgeRect.origin.y + verticalOffset + (badgeRect.height * 0.5) > revealBottomY {
                             isClippedByUnfoldingParent = true
                         }
                     } else if heading.lineRange.location >= NSMaxRange(anim.foldRange) {
-                        // Ce titre est situé APRÈS la section animée : il glisse avec belowImage
                         if anim.targetProgress < 0.5 {
-                            verticalOffset += round(anim.sectionHeight * anim.progress)
+                            verticalOffset += anim.sectionHeight * anim.progress
                         } else {
-                            verticalOffset -= round(anim.sectionHeight * (1.0 - anim.progress))
+                            verticalOffset -= anim.sectionHeight * (1.0 - anim.progress)
                         }
                     }
                 }
@@ -522,7 +563,8 @@ enum HeadingRenderer {
             }
         }
     }
-    /// Dessine la transition fluide par snapshot lors du pliage et du dépliage (appelé après super.draw).
+
+    /// Dessine la transition fluide Retina par snapshot lors du pliage et du dépliage (appelé après super.draw).
     static func drawRevealOverlays(in textView: NSTextView, dirtyRect: NSRect) {
         let id = ObjectIdentifier(textView)
         guard let anims = visualAnimations[id], !anims.isEmpty else { return }
@@ -530,51 +572,50 @@ enum HeadingRenderer {
         let bgColor = ValentineTypographySettings.shared.snapshot.backgroundColor
 
         for (_, anim) in anims where anim.sectionHeight > 0 {
-            let currentHeight = round(anim.sectionHeight * anim.progress)
+            let currentHeight = anim.sectionHeight * anim.progress
+            let colWidth = max(1, textView.bounds.width - anim.textColumnLeftX)
             let coverMaxY = max(anim.sectionTopY + anim.sectionHeight, textView.visibleRect.maxY)
             let coverRect = NSRect(
-                x: 0,
+                x: anim.textColumnLeftX,
                 y: anim.sectionTopY,
-                width: textView.bounds.width,
+                width: colWidth,
                 height: max(0, coverMaxY - anim.sectionTopY)
             )
 
             guard coverRect.intersects(dirtyRect) else { continue }
 
-            // 1. Masque l'état final sous-jacent pendant la transition
+            // 1. Masque uniquement sous le titre (jamais sur le titre lui-même)
             bgColor.setFill()
             coverRect.fill()
 
-            // 2. Dessine la section qui se déploie ou se rétracte progressivement avec fondu d'opacité
+            // 2. Déploie/rétracte la section à l'échelle 1:1 exacte
             if let sectionImg = anim.sectionImage, currentHeight > 0.5 {
                 let destRect = NSRect(
-                    x: 0,
+                    x: anim.textColumnLeftX,
                     y: anim.sectionTopY,
                     width: sectionImg.size.width,
                     height: currentHeight
                 )
-                // Rognage par le bas (le haut de la section reste ancré sous le titre)
                 let srcRect = NSRect(
                     x: 0,
                     y: sectionImg.size.height - currentHeight,
                     width: sectionImg.size.width,
                     height: currentHeight
                 )
-                let alpha = min(1.0, max(0.0, (anim.progress - 0.08) / 0.92))
                 sectionImg.draw(
                     in: destRect,
                     from: srcRect,
                     operation: .sourceOver,
-                    fraction: alpha,
+                    fraction: anim.progress,
                     respectFlipped: true,
                     hints: nil
                 )
             }
 
-            // 3. Fait glisser en douceur tout le contenu situé sous la section
+            // 3. Fait glisser tout le texte situé sous la section
             if let belowImg = anim.belowImage {
                 let belowDestRect = NSRect(
-                    x: 0,
+                    x: anim.textColumnLeftX,
                     y: anim.sectionTopY + currentHeight,
                     width: belowImg.size.width,
                     height: belowImg.size.height
@@ -592,15 +633,15 @@ enum HeadingRenderer {
     }
 
     private static func drawCollapsedEllipsis(
-            for heading: ValentineRenderedHeading,
-            in textView: NSTextView,
-            layoutManager: NSLayoutManager,
-            snapshot: ValentineTypographySnapshot,
-            color: NSColor,
-            alpha: CGFloat,
-            verticalOffset: CGFloat = 0,
-            dirtyRect: NSRect
-        ) {
+        for heading: ValentineRenderedHeading,
+        in textView: NSTextView,
+        layoutManager: NSLayoutManager,
+        snapshot: ValentineTypographySnapshot,
+        color: NSColor,
+        alpha: CGFloat,
+        verticalOffset: CGFloat = 0,
+        dirtyRect: NSRect
+    ) {
         let glyphRange = layoutManager.glyphRange(forCharacterRange: heading.lineRange, actualCharacterRange: nil)
         guard glyphRange.length > 0 else { return }
 
@@ -629,12 +670,12 @@ enum HeadingRenderer {
         let pillWidth = ceil(labelSize.width) + 6
         let pillHeight = ceil(labelSize.height) + 2
 
-            let pillRect = NSRect(
-                        x: round(usedRect.maxX + origin.x + 8),
-                        y: round(baselineY - titleFont.capHeight * 0.5 - pillHeight * 0.5 + verticalOffset),
-                        width: pillWidth,
-                        height: pillHeight
-                    )
+        let pillRect = NSRect(
+            x: round(usedRect.maxX + origin.x + 8),
+            y: round(baselineY - titleFont.capHeight * 0.5 - pillHeight * 0.5 + verticalOffset),
+            width: pillWidth,
+            height: pillHeight
+        )
 
         guard pillRect.insetBy(dx: -2, dy: -2).intersects(dirtyRect) else { return }
 
