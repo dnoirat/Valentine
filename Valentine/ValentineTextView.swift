@@ -558,19 +558,21 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         guard abs(clipView.bounds.origin.y - targetY) > 0.5 else { return }
 
         let targetOrigin = NSPoint(x: clipView.bounds.origin.x, y: round(targetY))
-        if animated {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.14
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                clipView.animator().setBoundsOrigin(targetOrigin)
-            }
-            scrollView.reflectScrolledClipView(clipView)
-        } else {
-            clipView.setBoundsOrigin(targetOrigin)
-            scrollView.reflectScrolledClipView(clipView)
-        }
+                if animated {
+                    NSAnimationContext.runAnimationGroup({ context in
+                        context.duration = 0.85
+                        context.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.3, 1.0)
+                        context.allowsImplicitAnimation = true
+                        clipView.animator().setBoundsOrigin(targetOrigin)
+                    }, completionHandler: {
+                        scrollView.reflectScrolledClipView(clipView)
+                    })
+                } else {
+                    clipView.setBoundsOrigin(targetOrigin)
+                    scrollView.reflectScrolledClipView(clipView)
+                }
     }
-
+        
     // MARK: - Collage et glisser-déposer d'images (JPG / PNG)
 
     override func paste(_ sender: Any?) {

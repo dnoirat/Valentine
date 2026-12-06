@@ -431,6 +431,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         private var boundsObserver: NSObjectProtocol?
         private var isApplyingTypographicSubstitution = false
         private var previousCaretLineRange: NSRange?
+        private var isHandlingTextChange = false
 
         init(
             _ parent: ValentineEditorRepresentable,
@@ -923,7 +924,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         // MARK: - Cycle d'édition
 
-        func textDidChange(_ notification: Notification) {
+            func textDidChange(_ notification: Notification) {
+                    isHandlingTextChange = true
+                    defer { isHandlingTextChange = false }
             guard let textView = notification.object as? NSTextView else { return }
             let selection = textView.selectedRange()
 
@@ -1001,11 +1004,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             }
 
             if let valentineTextView = textView as? ValentineTextView {
-                valentineTextView.updateNativeInsertionIndicatorVisibility()
-                if valentineTextView.isTypewriterScrollingEnabled {
-                    valentineTextView.centerCurrentLineIfNeeded(animated: false)
-                }
-            }
+                            valentineTextView.updateNativeInsertionIndicatorVisibility()
+            if valentineTextView.isTypewriterScrollingEnabled {
+                                valentineTextView.centerCurrentLineIfNeeded(animated: !isHandlingTextChange)
+                            }
+                        }
 
             DispatchQueue.main.async { [weak self, weak textView] in
                 guard let self, let textView else { return }
