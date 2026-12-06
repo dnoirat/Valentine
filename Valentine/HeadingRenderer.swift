@@ -14,36 +14,100 @@ struct ValentineRenderedHeading: Equatable {
 }
 
 enum HeadingRenderer {
+    private final class FoldVisualAnimation {
+        var progress: CGFloat
+        let startProgress: CGFloat
+        let targetProgress: CGFloat
+        let startTime: CFTimeInterval
+        let duration: CFTimeInterval
+        let foldRange: NSRange
+        let sectionTopY: CGFloat
+        let sectionHeight: CGFloat
+        let sectionImage: NSImage?
+        let belowImage: NSImage?
+        var timer: Timer?
+
+        init(
+            start: CGFloat,
+            target: CGFloat,
+            foldRange: NSRange,
+            sectionTopY: CGFloat,
+            sectionHeight: CGFloat,
+            sectionImage: NSImage?,
+            belowImage: NSImage?,
+            duration: CFTimeInterval = 0.6
+        ) {
+            self.progress = start
+            self.startProgress = start
+            self.targetProgress = target
+            self.startTime = CACurrentMediaTime()
+            self.foldRange = foldRange
+            self.sectionTopY = sectionTopY
+            self.sectionHeight = sectionHeight
+            self.sectionImage = sectionImage
+            self.belowImage = belowImage
+            self.duration = duration
+        }
+    }
+
     /// Mémorise l'offset de début de ligne des titres repliés par instance de NSTextView.
     private static var collapsedHeadingOffsets: [ObjectIdentifier: Set<Int>] = [:]
+    /// Animations purement visuelles actives (rotation du triangle + déploiement/repliement par snapshot).
+    private static var visualAnimations: [ObjectIdentifier: [Int: FoldVisualAnimation]] = [:]
 
     static func isHeadingCollapsed(at lineLocation: Int, in textView: NSTextView) -> Bool {
         let id = ObjectIdentifier(textView)
         return collapsedHeadingOffsets[id]?.contains(lineLocation) ?? false
     }
 
+    static func visualProgress(at lineLocation: Int, in textView: NSTextView) -> CGFloat {
+        let id = ObjectIdentifier(textView)
+        if let anim = visualAnimations[id]?[lineLocation] {
+            return anim.progress
+        }
+        return (collapsedHeadingOffsets[id]?.contains(lineLocation) ?? false) ? 0.0 : 1.0
+    }
+
     static func clearCollapsedState(in textView: NSTextView) {
-        collapsedHeadingOffsets.removeValue(forKey: ObjectIdentifier(textView))
+        let id = ObjectIdentifier(textView)
+        visualAnimations[id]?.values.forEach { $0.timer?.invalidate() }
+        visualAnimations.removeValue(forKey: id)
+        collapsedHeadingOffsets.removeValue(forKey: id)
     }
 
     /// Met à jour les offsets repliés lorsqu'une édition décale le texte avant/après.
     static func adjustCollapsedOffsets(in textView: NSTextView, editedRange: NSRange, changeInLength delta: Int) {
         let id = ObjectIdentifier(textView)
-        guard let offsets = collapsedHeadingOffsets[id], !offsets.isEmpty else { return }
 
-        var updated = Set<Int>()
-        for loc in offsets {
-            if NSLocationInRange(loc, editedRange) {
-                // La ligne du titre elle-même a été modifiée
-                continue
-            } else if loc >= editedRange.location {
-                let shifted = loc + delta
-                if shifted >= 0 { updated.insert(shifted) }
-            } else {
-                updated.insert(loc)
+        if let offsets = collapsedHeadingOffsets[id], !offsets.isEmpty {
+            var updated = Set<Int>()
+            for loc in offsets {
+                if NSLocationInRange(loc, editedRange) {
+                    continue
+                } else if loc >= editedRange.location {
+                    let shifted = loc + delta
+                    if shifted >= 0 { updated.insert(shifted) }
+                } else {
+                    updated.insert(loc)
+                }
             }
+            collapsedHeadingOffsets[id] = updated
         }
-        collapsedHeadingOffsets[id] = updated
+
+        if let anims = visualAnimations[id], !anims.isEmpty {
+            var updatedAnims: [Int: FoldVisualAnimation] = [:]
+            for (loc, state) in anims {
+                if NSLocationInRange(loc, editedRange) {
+                    state.timer?.invalidate()
+                } else if loc >= editedRange.location {
+                    let shifted = loc + delta
+                    if shifted >= 0 { updatedAnims[shifted] = state }
+                } else {
+                    updatedAnims[loc] = state
+                }
+            }
+            visualAnimations[id] = updatedAnims
+        }
     }
 
     /// Déplie automatiquement toute section contenant le curseur ou la sélection.
@@ -77,6 +141,10 @@ enum HeadingRenderer {
         }
 
         guard !toUnfold.isEmpty else { return false }
+        for loc in toUnfold {
+            visualAnimations[id]?[loc]?.timer?.invalidate()
+            visualAnimations[id]?.removeValue(forKey: loc)
+        }
         collapsedHeadingOffsets[id]?.subtract(toUnfold)
         return true
     }
@@ -103,7 +171,6 @@ enum HeadingRenderer {
         let snapshot = ValentineTypographySettings.shared.snapshot
         let titleFont = headingFont(for: heading.level, snapshot: snapshot)
 
-        // Taille harmonisée sur le niveau 3 (28 pt) pour tous les titres H1..H6
         let badgeHeight: CGFloat = 28
         let badgeWidth: CGFloat = 32
         let marginGap: CGFloat = 10
@@ -143,8 +210,12 @@ enum HeadingRenderer {
         return matched
     }
 
-    /// Bascule l'état plié/déplié du titre situé sous `viewPoint`. Retourne `true` si un titre pliable a été cliqué.
-    static func toggleHeadingAt(point viewPoint: NSPoint, in textView: NSTextView) -> Bool {
+    /// Bascule l'état plié/déplié et prépare la capture graphique pour animer l'ouverture ou la fermeture en douceur.
+    static func toggleHeadingAt(
+        point viewPoint: NSPoint,
+        in textView: NSTextView,
+        applyHighlight: () -> Void
+    ) -> Bool {
         guard let heading = headingBadge(at: viewPoint, in: textView),
               let textStorage = textView.textStorage else {
             return false
@@ -162,28 +233,148 @@ enum HeadingRenderer {
         let id = ObjectIdentifier(textView)
         var offsets = collapsedHeadingOffsets[id] ?? []
         let lineLoc = heading.lineRange.location
+        let startProgress = visualProgress(at: lineLoc, in: textView)
+        let willCollapse = !offsets.contains(lineLoc)
 
-        if offsets.contains(lineLoc) {
-            offsets.remove(lineLoc)
-        } else {
+        // Annuler toute animation précédente sur ce titre
+        visualAnimations[id]?[lineLoc]?.timer?.invalidate()
+        visualAnimations[id]?.removeValue(forKey: lineLoc)
+
+        var sectionTopY: CGFloat = 0
+        var sectionHeight: CGFloat = 0
+        var sectionImage: NSImage?
+        var belowImage: NSImage?
+
+        if willCollapse {
+            // 1. La section est actuellement ouverte : capturer son image et celle du texte en dessous AVANT de replier
+            if let bounds = verticalBounds(for: foldRange, in: textView) {
+                sectionTopY = bounds.minY
+                sectionHeight = bounds.height
+                sectionImage = captureSnapshot(of: NSRect(x: 0, y: bounds.minY, width: textView.bounds.width, height: bounds.height), in: textView)
+
+                let visibleMaxY = textView.visibleRect.maxY
+                if visibleMaxY > bounds.maxY {
+                    let belowHeight = visibleMaxY - bounds.maxY
+                    belowImage = captureSnapshot(of: NSRect(x: 0, y: bounds.maxY, width: textView.bounds.width, height: belowHeight), in: textView)
+                }
+            }
+
             offsets.insert(lineLoc)
-            // Si le curseur se trouvait dans la zone qu'on replie, on le ramène à la fin du titre
             let sel = textView.selectedRange()
             if sel.location > foldRange.location && sel.location <= NSMaxRange(foldRange) {
                 let endOfTitle = heading.lineRange.location + heading.lineRange.length
                 textView.setSelectedRange(NSRange(location: endOfTitle, length: 0))
             }
+            collapsedHeadingOffsets[id] = offsets
+            applyHighlight()
+        } else {
+            // 2. La section est actuellement fermée : appliquer d'abord le dépliage dans textStorage, puis capturer l'image ouverte
+            offsets.remove(lineLoc)
+            collapsedHeadingOffsets[id] = offsets
+            applyHighlight()
+
+            if let layoutManager = textView.layoutManager {
+                let fullGlyphRange = layoutManager.glyphRange(forCharacterRange: NSRange(location: 0, length: textStorage.length), actualCharacterRange: nil)
+                layoutManager.ensureLayout(forGlyphRange: fullGlyphRange)
+            }
+
+            if let bounds = verticalBounds(for: foldRange, in: textView) {
+                sectionTopY = bounds.minY
+                sectionHeight = bounds.height
+                sectionImage = captureSnapshot(of: NSRect(x: 0, y: bounds.minY, width: textView.bounds.width, height: bounds.height), in: textView)
+
+                let visibleMaxY = max(textView.visibleRect.maxY, bounds.maxY + 400)
+                let clampedMaxY = min(textView.bounds.maxY, visibleMaxY)
+                if clampedMaxY > bounds.maxY {
+                    let belowHeight = clampedMaxY - bounds.maxY
+                    belowImage = captureSnapshot(of: NSRect(x: 0, y: bounds.maxY, width: textView.bounds.width, height: belowHeight), in: textView)
+                }
+            }
         }
-        collapsedHeadingOffsets[id] = offsets
+
+        let targetProgress: CGFloat = willCollapse ? 0.0 : 1.0
+        let animState = FoldVisualAnimation(
+            start: startProgress,
+            target: targetProgress, foldRange: foldRange,
+            sectionTopY: sectionTopY,
+            sectionHeight: sectionHeight,
+            sectionImage: sectionImage,
+            belowImage: belowImage,
+            duration: 0.6
+        )
+        var viewAnims = visualAnimations[id] ?? [:]
+        viewAnims[lineLoc] = animState
+        visualAnimations[id] = viewAnims
+
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak textView] timer in
+            guard let textView else {
+                timer.invalidate()
+                return
+            }
+            let elapsed = CACurrentMediaTime() - animState.startTime
+            let rawT = min(1.0, max(0.0, elapsed / animState.duration))
+            let easedT: CGFloat = rawT < 0.5
+                ? 4.0 * rawT * rawT * rawT
+                : 1.0 - pow(-2.0 * rawT + 2.0, 3.0) / 2.0
+
+            animState.progress = animState.startProgress + (animState.targetProgress - animState.startProgress) * easedT
+
+            if rawT >= 1.0 {
+                animState.progress = animState.targetProgress
+                timer.invalidate()
+                visualAnimations[id]?.removeValue(forKey: lineLoc)
+            }
+
+            textView.needsDisplay = true
+        }
+        animState.timer = timer
+        RunLoop.main.add(timer, forMode: .common)
+
         return true
+    }
+
+    private static func verticalBounds(for charRange: NSRange, in textView: NSTextView) -> (minY: CGFloat, maxY: CGFloat, height: CGFloat)? {
+        guard let layoutManager = textView.layoutManager,
+              let textStorage = textView.textStorage else { return nil }
+        let safeRange = NSIntersectionRange(charRange, NSRange(location: 0, length: textStorage.length))
+        guard safeRange.length > 0 else { return nil }
+
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: safeRange, actualCharacterRange: nil)
+        guard glyphRange.length > 0 else { return nil }
+
+        let originY = textView.textContainerOrigin.y
+        var minY = CGFloat.greatestFiniteMagnitude
+        var maxY = -CGFloat.greatestFiniteMagnitude
+
+        layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, _, _, _, _ in
+            let top = lineRect.minY + originY
+            let bottom = lineRect.maxY + originY
+            if top < minY { minY = top }
+            if bottom > maxY { maxY = bottom }
+        }
+
+        guard minY < maxY else { return nil }
+        return (minY: minY, maxY: maxY, height: maxY - minY)
+    }
+
+    private static func captureSnapshot(of rect: NSRect, in textView: NSTextView) -> NSImage? {
+        let clampedRect = rect.intersection(textView.bounds)
+        guard clampedRect.width >= 1, clampedRect.height >= 1,
+              let rep = textView.bitmapImageRepForCachingDisplay(in: clampedRect) else {
+            return nil
+        }
+        textView.cacheDisplay(in: clampedRect, to: rep)
+        let image = NSImage(size: clampedRect.size)
+        image.addRepresentation(rep)
+        return image
     }
 
     // MARK: - Calcul des sections hiérarchiques
 
     struct ScannedHeading {
         let level: Int
-        let lineRange: NSRange      // Sans le \n final
-        let fullLineRange: NSRange  // Avec le \n final
+        let lineRange: NSRange
+        let fullLineRange: NSRange
     }
 
     private static let headingScanRegex = try! NSRegularExpression(pattern: #"^(#{1,6})([ \t]+)(.*)$"#)
@@ -212,11 +403,10 @@ enum HeadingRenderer {
         return results
     }
 
-    /// Plage de caractères appartenant à la section du titre d'index `idx` (du \n de fin de titre jusqu'au prochain titre <= level).
     static func foldableContentRange(forHeadingAt idx: Int, in headings: [ScannedHeading], textLength: Int) -> NSRange {
         guard idx >= 0, idx < headings.count else { return NSRange(location: 0, length: 0) }
         let current = headings[idx]
-        let contentStart = NSMaxRange(current.lineRange) // Inclut le \n de la ligne du titre
+        let contentStart = NSMaxRange(current.lineRange)
 
         var contentEnd = textLength
         if idx + 1 < headings.count {
@@ -228,7 +418,6 @@ enum HeadingRenderer {
             }
         }
 
-        // Retirer l'éventuel saut de ligne juste avant le titre suivant pour conserver la séparation propre
         if contentEnd > contentStart && contentEnd < textLength {
             contentEnd -= 1
         }
@@ -253,8 +442,6 @@ enum HeadingRenderer {
         return snapshot.fontFamily.makeFont(size: size, weight: weight)
     }
 
-    /// Dessine dans la marge gauche un triangle plein aux angles adoucis (▼ déplié par défaut / ▶ replié)
-    /// harmonisé sur la taille du niveau 3 (28 pt), contenant le chiffre du niveau (1..6) en réserve.
     static func drawBadges(in textView: NSTextView, dirtyRect: NSRect) {
         guard let textStorage = textView.textStorage,
               let layoutManager = textView.layoutManager else {
@@ -264,50 +451,156 @@ enum HeadingRenderer {
         let fullRange = NSRange(location: 0, length: textStorage.length)
         guard fullRange.length > 0 else { return }
 
+        let id = ObjectIdentifier(textView)
+        let activeAnims = visualAnimations[id] ?? [:]
+
         let snapshot = ValentineTypographySettings.shared.snapshot
         let fillColor = snapshot.usesThemedAccents ? snapshot.accentColor : snapshot.syntaxColor
 
         textView.effectiveAppearance.performAsCurrentDrawingAppearance {
             textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, _, _ in
                 guard let heading = value as? ValentineRenderedHeading,
-                      let badgeRect = badgeRect(for: heading, in: textView) else {
+                      var badgeRect = badgeRect(for: heading, in: textView) else {
                     return
                 }
+
+                var verticalOffset: CGFloat = 0
+                var isClippedByUnfoldingParent = false
+
+                for (animHeadingLoc, anim) in activeAnims where heading.lineRange.location > animHeadingLoc && anim.sectionHeight > 0 {
+                    if NSLocationInRange(heading.lineRange.location, anim.foldRange) {
+                        // Ce titre est à l'intérieur de la section en cours d'ouverture :
+                        // il part de juste sous le titre parent (anim.sectionTopY) et glisse jusqu'à sa position finale,
+                        // en restant masqué tant que le rideau de la section ne l'a pas encore atteint.
+                        let startY = anim.sectionTopY - (badgeRect.height * 0.5)
+                        let currentBadgeY = startY + (badgeRect.origin.y - startY) * anim.progress
+                        verticalOffset += round(currentBadgeY - badgeRect.origin.y)
+
+                        let revealBottomY = anim.sectionTopY + (anim.sectionHeight * anim.progress)
+                        if badgeRect.origin.y + verticalOffset + (badgeRect.height * 0.5) > revealBottomY {
+                            isClippedByUnfoldingParent = true
+                        }
+                    } else if heading.lineRange.location >= NSMaxRange(anim.foldRange) {
+                        // Ce titre est situé APRÈS la section animée : il glisse avec belowImage
+                        if anim.targetProgress < 0.5 {
+                            verticalOffset += round(anim.sectionHeight * anim.progress)
+                        } else {
+                            verticalOffset -= round(anim.sectionHeight * (1.0 - anim.progress))
+                        }
+                    }
+                }
+
+                guard !isClippedByUnfoldingParent else { return }
+                badgeRect.origin.y += verticalOffset
+
+                let progress = visualProgress(at: heading.lineRange.location, in: textView)
 
                 if badgeRect.insetBy(dx: -4, dy: -4).intersects(dirtyRect) {
                     drawTriangleBadge(
                         in: badgeRect,
                         level: heading.level,
-                        isCollapsed: heading.isCollapsed,
+                        foldProgress: progress,
                         hasContent: heading.hasFoldableContent,
                         snapshot: snapshot,
                         fillColor: fillColor
                     )
                 }
 
-                // Si le titre est replié, afficher un discret indicateur « … » en fin de ligne
-                if heading.isCollapsed {
+                if progress < 0.85 {
+                    let pillAlpha = min(1.0, (0.85 - progress) / 0.55)
                     drawCollapsedEllipsis(
                         for: heading,
                         in: textView,
                         layoutManager: layoutManager,
                         snapshot: snapshot,
                         color: fillColor,
+                        alpha: pillAlpha,
+                        verticalOffset: verticalOffset,
                         dirtyRect: dirtyRect
                     )
                 }
             }
         }
     }
+    /// Dessine la transition fluide par snapshot lors du pliage et du dépliage (appelé après super.draw).
+    static func drawRevealOverlays(in textView: NSTextView, dirtyRect: NSRect) {
+        let id = ObjectIdentifier(textView)
+        guard let anims = visualAnimations[id], !anims.isEmpty else { return }
+
+        let bgColor = ValentineTypographySettings.shared.snapshot.backgroundColor
+
+        for (_, anim) in anims where anim.sectionHeight > 0 {
+            let currentHeight = round(anim.sectionHeight * anim.progress)
+            let coverMaxY = max(anim.sectionTopY + anim.sectionHeight, textView.visibleRect.maxY)
+            let coverRect = NSRect(
+                x: 0,
+                y: anim.sectionTopY,
+                width: textView.bounds.width,
+                height: max(0, coverMaxY - anim.sectionTopY)
+            )
+
+            guard coverRect.intersects(dirtyRect) else { continue }
+
+            // 1. Masque l'état final sous-jacent pendant la transition
+            bgColor.setFill()
+            coverRect.fill()
+
+            // 2. Dessine la section qui se déploie ou se rétracte progressivement avec fondu d'opacité
+            if let sectionImg = anim.sectionImage, currentHeight > 0.5 {
+                let destRect = NSRect(
+                    x: 0,
+                    y: anim.sectionTopY,
+                    width: sectionImg.size.width,
+                    height: currentHeight
+                )
+                // Rognage par le bas (le haut de la section reste ancré sous le titre)
+                let srcRect = NSRect(
+                    x: 0,
+                    y: sectionImg.size.height - currentHeight,
+                    width: sectionImg.size.width,
+                    height: currentHeight
+                )
+                let alpha = min(1.0, max(0.0, (anim.progress - 0.08) / 0.92))
+                sectionImg.draw(
+                    in: destRect,
+                    from: srcRect,
+                    operation: .sourceOver,
+                    fraction: alpha,
+                    respectFlipped: true,
+                    hints: nil
+                )
+            }
+
+            // 3. Fait glisser en douceur tout le contenu situé sous la section
+            if let belowImg = anim.belowImage {
+                let belowDestRect = NSRect(
+                    x: 0,
+                    y: anim.sectionTopY + currentHeight,
+                    width: belowImg.size.width,
+                    height: belowImg.size.height
+                )
+                belowImg.draw(
+                    in: belowDestRect,
+                    from: NSRect(origin: .zero, size: belowImg.size),
+                    operation: .sourceOver,
+                    fraction: 1.0,
+                    respectFlipped: true,
+                    hints: nil
+                )
+            }
+        }
+    }
 
     private static func drawCollapsedEllipsis(
-        for heading: ValentineRenderedHeading,
-        in textView: NSTextView,
-        layoutManager: NSLayoutManager,
-        snapshot: ValentineTypographySnapshot,
-        color: NSColor,
-        dirtyRect: NSRect
-    ) {
+            for heading: ValentineRenderedHeading,
+            in textView: NSTextView,
+            layoutManager: NSLayoutManager,
+            snapshot: ValentineTypographySnapshot,
+            color: NSColor,
+            alpha: CGFloat,
+            verticalOffset: CGFloat = 0,
+            dirtyRect: NSRect
+        ) {
         let glyphRange = layoutManager.glyphRange(forCharacterRange: heading.lineRange, actualCharacterRange: nil)
         guard glyphRange.length > 0 else { return }
 
@@ -330,23 +623,23 @@ enum HeadingRenderer {
         let pillLabel = " … " as NSString
         let pillAttrs: [NSAttributedString.Key: Any] = [
             .font: pillFont,
-            .foregroundColor: color.withAlphaComponent(0.90)
+            .foregroundColor: color.withAlphaComponent(0.90 * alpha)
         ]
         let labelSize = pillLabel.size(withAttributes: pillAttrs)
         let pillWidth = ceil(labelSize.width) + 6
         let pillHeight = ceil(labelSize.height) + 2
 
-        let pillRect = NSRect(
-            x: round(usedRect.maxX + origin.x + 8),
-            y: round(baselineY - titleFont.capHeight * 0.5 - pillHeight * 0.5),
-            width: pillWidth,
-            height: pillHeight
-        )
+            let pillRect = NSRect(
+                        x: round(usedRect.maxX + origin.x + 8),
+                        y: round(baselineY - titleFont.capHeight * 0.5 - pillHeight * 0.5 + verticalOffset),
+                        width: pillWidth,
+                        height: pillHeight
+                    )
 
         guard pillRect.insetBy(dx: -2, dy: -2).intersects(dirtyRect) else { return }
 
         let path = NSBezierPath(roundedRect: pillRect, xRadius: 5, yRadius: 5)
-        color.withAlphaComponent(0.14).setFill()
+        color.withAlphaComponent(0.14 * alpha).setFill()
         path.fill()
 
         pillLabel.draw(
@@ -358,7 +651,7 @@ enum HeadingRenderer {
     private static func drawTriangleBadge(
         in rect: NSRect,
         level: Int,
-        isCollapsed: Bool,
+        foldProgress: CGFloat,
         hasContent: Bool,
         snapshot: ValentineTypographySnapshot,
         fillColor: NSColor
@@ -366,23 +659,23 @@ enum HeadingRenderer {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.saveGState()
 
-        let p1: CGPoint
-        let p2: CGPoint
-        let p3: CGPoint
+        let p1 = CGPoint(x: rect.minX + 1, y: rect.minY + 2)
+        let p2 = CGPoint(x: rect.maxX - 1, y: rect.minY + 2)
+        let p3 = CGPoint(x: rect.midX, y: rect.maxY - 1)
 
-        if isCollapsed {
-            // Triangle pointant vers la droite (▶) lorsque la section est repliée
-            p1 = CGPoint(x: rect.minX + 1.5, y: rect.minY + 1)
-            p2 = CGPoint(x: rect.maxX - 0.5, y: rect.midY)
-            p3 = CGPoint(x: rect.minX + 1.5, y: rect.maxY - 1)
-        } else {
-            // Triangle pointant vers le bas (▼) par défaut lorsque la section est dépliée
-            p1 = CGPoint(x: rect.minX + 1, y: rect.minY + 2)
-            p2 = CGPoint(x: rect.maxX - 1, y: rect.minY + 2)
-            p3 = CGPoint(x: rect.midX, y: rect.maxY - 1)
-        }
+        let angle = -(1.0 - foldProgress) * (.pi / 2.0)
+        let center = CGPoint(x: rect.midX, y: rect.midY)
 
-        let trianglePath = roundedTrianglePath(p1: p1, p2: p2, p3: p3, cornerRadius: 2.4)
+        var transform = CGAffineTransform.identity
+        transform = transform.translatedBy(x: center.x, y: center.y)
+        transform = transform.rotated(by: angle)
+        transform = transform.translatedBy(x: -center.x, y: -center.y)
+
+        let rp1 = p1.applying(transform)
+        let rp2 = p2.applying(transform)
+        let rp3 = p3.applying(transform)
+
+        let trianglePath = roundedTrianglePath(p1: rp1, p2: rp2, p3: rp3, cornerRadius: 2.4)
 
         let baseAlpha: CGFloat = level <= 2 ? 0.88 : (level <= 4 ? 0.78 : 0.68)
         let alpha: CGFloat = hasContent ? baseAlpha : baseAlpha * 0.45
@@ -398,15 +691,10 @@ enum HeadingRenderer {
         ]
         let strSize = numeralStr.size(withAttributes: numeralAttrs)
 
-        let opticalCenterX: CGFloat
-        let opticalCenterY: CGFloat
-        if isCollapsed {
-            opticalCenterX = rect.minX + (rect.width * 0.38)
-            opticalCenterY = rect.midY
-        } else {
-            opticalCenterX = rect.midX
-            opticalCenterY = rect.minY + (rect.height * 0.39)
-        }
+        let openCenter = CGPoint(x: rect.midX, y: rect.minY + (rect.height * 0.39))
+        let closedCenter = CGPoint(x: rect.minX + (rect.width * 0.38), y: rect.midY)
+        let opticalCenterX = closedCenter.x + (openCenter.x - closedCenter.x) * foldProgress
+        let opticalCenterY = closedCenter.y + (openCenter.y - closedCenter.y) * foldProgress
 
         let textPoint = NSPoint(
             x: round(opticalCenterX - (strSize.width / 2)),

@@ -547,30 +547,32 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             updateTitlebarGlass(for: textView)
             updateActiveFormats(for: textView)
         }
-
+        
         func toggleHeadingFold(at viewPoint: NSPoint, in textView: ValentineTextView) -> Bool {
-            guard let storage = textView.textStorage else { return false }
-            let didToggle = HeadingRenderer.toggleHeadingAt(point: viewPoint, in: textView)
-            guard didToggle else { return false }
+                    guard let storage = textView.textStorage else { return false }
+                    let didToggle = HeadingRenderer.toggleHeadingAt(point: viewPoint, in: textView) { [weak self, weak textView, weak storage] in
+                        guard let self, let textView, let storage else { return }
+                        let fullRange = NSRange(location: 0, length: storage.length)
+                        self.highlighter.highlight(
+                            storage,
+                            editedRange: fullRange,
+                            selectedRange: textView.selectedRange(),
+                            editorColumnWidth: self.currentColumnWidth(for: textView),
+                            documentURL: self.fileURL,
+                            in: textView,
+                            onAsyncImageReady: { [weak textView] in
+                                textView?.needsDisplay = true
+                            }
+                        )
+                    }
+                    guard didToggle else { return false }
 
-            let fullRange = NSRange(location: 0, length: storage.length)
-            highlighter.highlight(
-                storage,
-                editedRange: fullRange,
-                selectedRange: textView.selectedRange(),
-                editorColumnWidth: currentColumnWidth(for: textView),
-                documentURL: fileURL,
-                in: textView,
-                onAsyncImageReady: { [weak textView] in
-                    textView?.needsDisplay = true
+                    textView.updateNativeInsertionIndicatorVisibility()
+                    textView.updateImageResizeHandles()
+                    textView.needsDisplay = true
+                    return true
                 }
-            )
-            textView.updateNativeInsertionIndicatorVisibility()
-            textView.updateImageResizeHandles()
-            textView.needsDisplay = true
-            return true
-        }
-
+        
         func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
             if commandSelector == #selector(NSResponder.insertTab(_:)) {
                 if TableRenderer.handleNavigation(.nextCell, in: textView) { return true }

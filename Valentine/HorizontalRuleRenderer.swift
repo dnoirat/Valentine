@@ -27,6 +27,15 @@ enum HorizontalRuleRenderer {
         textStorage.enumerateAttribute(.valentineHorizontalRule, in: fullCharRange, options: []) { value, attrRange, _ in
             guard value as? Bool == true else { return }
 
+            // Ne jamais tracer le filet si la ligne appartient à une section repliée
+            if (textStorage.attribute(.valentineFolded, at: attrRange.location, effectiveRange: nil) as? Bool) == true {
+                return
+            }
+            if let pStyle = textStorage.attribute(.paragraphStyle, at: attrRange.location, effectiveRange: nil) as? NSParagraphStyle,
+               pStyle.maximumLineHeight > 0 && pStyle.maximumLineHeight < 1.0 {
+                return
+            }
+
             let glyphRange = layoutManager.glyphRange(forCharacterRange: attrRange, actualCharacterRange: nil)
             guard glyphRange.length > 0 else { return }
 

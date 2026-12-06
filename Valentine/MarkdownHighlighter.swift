@@ -3,7 +3,7 @@ import AppKit
 final class MarkdownHighlighter {
     private static let headingRegex = try! NSRegularExpression(pattern: #"^(#{1,6})([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
     private static let hrRegex = try! NSRegularExpression(
-        pattern: #"^[ \t]*(?:-(?:\s*-){3,}|([*_])(?:\s*\1){2,})[ \t]+$"#,
+        pattern: #"^[ \t]*(?:-(?:\s*-){3,}|([*_])(?:\s*\1){2,})[ \t]*$"#,
         options: [.anchorsMatchLines]
     )
     private static let bulletListRegex = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+])([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
@@ -170,13 +170,14 @@ final class MarkdownHighlighter {
             }
             if let textView {
                 for (idx, item) in scannedHeadings.enumerated() where HeadingRenderer.isHeadingCollapsed(at: item.lineRange.location, in: textView) {
-                    let foldRange = HeadingRenderer.foldableContentRange(forHeadingAt: idx, in: scannedHeadings, textLength: fullLength)
+                    let foldRange = HeadingRenderer.foldableContentRange(forHeadingAt: idx, in: scannedHeadings, textLength: nsText.length)
                     let sectionRange = NSUnionRange(item.lineRange, foldRange)
-                    if rangesOverlapOrTouch(sectionRange, expanded) {
+                    if NSIntersectionRange(expanded, sectionRange).length > 0 || expanded.location <= NSMaxRange(sectionRange) {
                         expanded = NSUnionRange(expanded, sectionRange)
                     }
                 }
             }
+
             Self.commentRegex.enumerateMatches(in: text, options: [], range: fullRange) { match, _, _ in
                 guard let match else { return }
                 if rangesOverlapOrTouch(match.range, expanded) {
@@ -324,7 +325,6 @@ final class MarkdownHighlighter {
         applyRegex(Self.headingRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let hashesRange = match.range(at: 1)
             let spaceRange = match.range(at: 2)
-            let titleTextRange = match.range(at: 3)
             let markerRange = NSRange(location: hashesRange.location, length: hashesRange.length + spaceRange.length)
 
             let level = hashesRange.length
@@ -352,9 +352,11 @@ final class MarkdownHighlighter {
                 return HeadingRenderer.foldableContentRange(forHeadingAt: idx, in: scannedHeadings, textLength: nsText.length).length > 0
             }()
 
-            textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
-            textStorage.addAttribute(.font, value: headingFont, range: match.range)
-            textStorage.addAttribute(.foregroundColor, value: self.textColor, range: titleTextRange)
+            let headingParagraphStyle = NSMutableParagraphStyle()
+            headingParagraphStyle.lineSpacing = self.typography.lineSpacing
+            headingParagraphStyle.paragraphSpacing = self.typography.paragraphSpacing
+            headingParagraphStyle.paragraphSpacingBefore = match.range.location == 0 ? 0 : round(headingFont.pointSize * 0.45)
+            headingParagraphStyle.lineBreakMode = .byWordWrapping
 
             let renderedHeading = ValentineRenderedHeading(
                 level: level,
@@ -363,7 +365,13 @@ final class MarkdownHighlighter {
                 isCollapsed: isCollapsed,
                 hasFoldableContent: hasContent
             )
-            textStorage.addAttribute(.valentineHeading, value: renderedHeading, range: match.range)
+
+            textStorage.addAttributes([
+                .font: headingFont,
+                .foregroundColor: self.textColor,
+                .paragraphStyle: headingParagraphStyle,
+                .valentineHeading: renderedHeading
+            ], range: match.range)
 
             if isCaretOnLine {
                 textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: markerRange)
@@ -407,7 +415,7 @@ final class MarkdownHighlighter {
         applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let indentStr = nsText.substring(with: match.range(at: 1))
             let expandedIndent = indentStr.replacingOccurrences(of: "\t", with: "  ")
-            let prefixChars = CGFloat(expandedIndent.count + 2) // indentation + "- "
+            let prefixChars = CGFloat(expandedIndent.count + 2)
             let charWidth = ("0" as NSString).size(withAttributes: [.font: self.baseFont]).width
             let hangIndent = round(charWidth * prefixChars)
 
@@ -605,10 +613,11 @@ final class MarkdownHighlighter {
                 guard clipped.length > 0 else { continue }
 
                 textStorage.removeAttribute(.valentineHeading, range: clipped)
-                textStorage.removeAttribute(.valentineBlockquote, range: clipped)
-                textStorage.removeAttribute(.valentineHorizontalRule, range: clipped)
-                textStorage.removeAttribute(.valentineTable, range: clipped)
-                textStorage.removeAttribute(.valentineImage, range: clipped)
+                                textStorage.removeAttribute(.valentineBlockquote, range: clipped)
+                                textStorage.removeAttribute(.valentineHorizontalRule, range: clipped)
+                                textStorage.removeAttribute(.valentineCodeBlock, range: clipped)
+                                textStorage.removeAttribute(.valentineTable, range: clipped)
+                                textStorage.removeAttribute(.valentineImage, range: clipped)
                 textStorage.addAttributes([
                     .valentineFolded: true,
                     .font: hiddenMarkerFont,

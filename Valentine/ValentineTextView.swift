@@ -751,6 +751,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
 
         super.draw(dirtyRect)
+                HeadingRenderer.drawRevealOverlays(in: self, dirtyRect: dirtyRect)
     }
 
     override func mouseDown(with event: NSEvent) {
