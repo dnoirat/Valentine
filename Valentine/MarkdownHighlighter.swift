@@ -31,6 +31,7 @@ final class MarkdownHighlighter {
     private var headingFonts: [Int: NSFont]
     private var defaultParagraphStyle: NSParagraphStyle
     private var flatParagraphStyle: NSParagraphStyle
+    private var listParagraphStyle: NSParagraphStyle
     private var codeBlockParagraphStyle: NSParagraphStyle
     private var blockquoteParagraphStyle: NSParagraphStyle
 
@@ -53,11 +54,23 @@ final class MarkdownHighlighter {
         self.headingFonts = Self.buildHeadingFonts(for: typography)
         self.defaultParagraphStyle = Self.buildParagraphStyle(
             lineSpacing: typography.lineSpacing,
+            paragraphSpacing: typography.paragraphSpacing,
             firstLineIndent: typography.firstLineIndentPoints
         )
-        self.flatParagraphStyle = Self.buildParagraphStyle(lineSpacing: typography.lineSpacing)
+        self.flatParagraphStyle = Self.buildParagraphStyle(
+            lineSpacing: typography.lineSpacing,
+            paragraphSpacing: typography.paragraphSpacing
+        )
+        self.listParagraphStyle = Self.buildParagraphStyle(
+            lineSpacing: typography.lineSpacing,
+            paragraphSpacing: 0
+        )
         self.codeBlockParagraphStyle = Self.buildParagraphStyle(lineSpacing: typography.lineSpacing, headIndent: 16, tailIndent: -16)
-        self.blockquoteParagraphStyle = Self.buildParagraphStyle(lineSpacing: typography.lineSpacing, headIndent: 16)
+        self.blockquoteParagraphStyle = Self.buildParagraphStyle(
+            lineSpacing: typography.lineSpacing,
+            paragraphSpacing: typography.paragraphSpacing,
+            headIndent: 16
+        )
         self.textColor = typography.textColor
         self.syntaxColor = typography.syntaxColor
         self.secondaryColor = typography.secondaryTextColor
@@ -79,11 +92,23 @@ final class MarkdownHighlighter {
         headingFonts = Self.buildHeadingFonts(for: newTypography)
         defaultParagraphStyle = Self.buildParagraphStyle(
             lineSpacing: newTypography.lineSpacing,
+            paragraphSpacing: newTypography.paragraphSpacing,
             firstLineIndent: newTypography.firstLineIndentPoints
         )
-        flatParagraphStyle = Self.buildParagraphStyle(lineSpacing: newTypography.lineSpacing)
+        flatParagraphStyle = Self.buildParagraphStyle(
+            lineSpacing: newTypography.lineSpacing,
+            paragraphSpacing: newTypography.paragraphSpacing
+        )
+        listParagraphStyle = Self.buildParagraphStyle(
+            lineSpacing: newTypography.lineSpacing,
+            paragraphSpacing: 0
+        )
         codeBlockParagraphStyle = Self.buildParagraphStyle(lineSpacing: newTypography.lineSpacing, headIndent: 16, tailIndent: -16)
-        blockquoteParagraphStyle = Self.buildParagraphStyle(lineSpacing: newTypography.lineSpacing, headIndent: 16)
+        blockquoteParagraphStyle = Self.buildParagraphStyle(
+            lineSpacing: newTypography.lineSpacing,
+            paragraphSpacing: newTypography.paragraphSpacing,
+            headIndent: 16
+        )
         textColor = newTypography.textColor
         syntaxColor = newTypography.syntaxColor
         secondaryColor = newTypography.secondaryTextColor
@@ -281,7 +306,8 @@ final class MarkdownHighlighter {
 
             let imageParagraphStyle = ImageRenderer.makeParagraphStyle(
                 for: renderedImage,
-                lineSpacing: typography.lineSpacing
+                lineSpacing: typography.lineSpacing,
+                paragraphSpacing: typography.paragraphSpacing
             )
 
             textStorage.addAttributes([
@@ -402,7 +428,7 @@ final class MarkdownHighlighter {
             let contentRange = match.range(at: 5)
             let isChecked = (stateChar == "x" || stateChar == "X")
 
-            textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
+            textStorage.addAttribute(.paragraphStyle, value: self.listParagraphStyle, range: match.range)
             textStorage.addAttribute(.foregroundColor, value: NSColor.clear, range: checkboxRange)
 
             if isChecked && contentRange.length > 0 {
@@ -415,7 +441,7 @@ final class MarkdownHighlighter {
 
         // 6. Listes numérotées (1. ) — sans alinéa
         applyRegex(Self.numberedListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
+            textStorage.addAttribute(.paragraphStyle, value: self.listParagraphStyle, range: match.range)
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 1))
         }
 
@@ -626,12 +652,14 @@ final class MarkdownHighlighter {
 
     private static func buildParagraphStyle(
         lineSpacing: CGFloat,
+        paragraphSpacing: CGFloat = 0,
         firstLineIndent: CGFloat = 0,
         headIndent: CGFloat = 0,
         tailIndent: CGFloat = 0
     ) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = lineSpacing
+        style.paragraphSpacing = paragraphSpacing
         style.lineBreakMode = .byWordWrapping
         if headIndent != 0 {
             style.firstLineHeadIndent = headIndent

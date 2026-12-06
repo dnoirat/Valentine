@@ -126,15 +126,38 @@ private struct ValentineAppearanceSettingsTab: View {
     private let indentPresets = ValentineFirstLineIndentPreset.allCases
     private let backgroundPresets = ValentineBackgroundPreset.allCases
 
-    private var isDefaultAppearance: Bool {
+    private let paragraphSpacingPresets = ValentineParagraphSpacingPreset.allCases
+
+        private var isDefaultAppearance: Bool {
             typography.fontFamily == .courierPrime
                 && typography.sizePreset == .m
                 && typography.lineSpacingPreset == .oneHalf
+                && typography.paragraphSpacingPreset == .half
                 && typography.columnWidthPreset == .sixtyFour
                 && typography.firstLineIndentPreset == .none
                 && typography.backgroundPreset == .system
         }
 
+        private var paragraphSpacingIndex: Int {
+            paragraphSpacingPresets.firstIndex(of: typography.paragraphSpacingPreset) ?? 1
+        }
+
+        private var paragraphSpacingIndexBinding: Binding<Double> {
+            Binding(
+                get: { Double(paragraphSpacingIndex) },
+                set: { newValue in
+                    let index = min(max(Int(newValue.rounded()), 0), paragraphSpacingPresets.count - 1)
+                    let targetPreset = paragraphSpacingPresets[index]
+                    guard targetPreset != typography.paragraphSpacingPreset else { return }
+                    DispatchQueue.main.async {
+                        withAnimation(tactileSpring) {
+                            typography.paragraphSpacingPreset = targetPreset
+                        }
+                    }
+                }
+            )
+        }
+    
     private var sizeIndex: Int {
         sizePresets.firstIndex(of: typography.sizePreset) ?? 2
     }
@@ -310,7 +333,24 @@ private struct ValentineAppearanceSettingsTab: View {
                         }
                     )
                 }
-
+                
+                settingBlock(
+                                    title: "Espacement des paragraphes",
+                                    value: typography.paragraphSpacingPreset == .none
+                                        ? "0 em"
+                                        : "\(typography.paragraphSpacingPreset.rawValue) em"
+                                ) {
+                                    tickSlider(
+                                        value: paragraphSpacingIndexBinding,
+                                        labels: paragraphSpacingPresets.map(\.rawValue),
+                                        selectedIndex: paragraphSpacingIndex,
+                                        onSelect: { index in
+                                            withAnimation(tactileSpring) {
+                                                typography.paragraphSpacingPreset = paragraphSpacingPresets[index]
+                                            }
+                                        }
+                                    )
+                                }
                 settingBlock(
                     title: "Largeur de ligne",
                     value: "\(typography.columnWidthCharacters) car."

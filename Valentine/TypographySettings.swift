@@ -42,6 +42,26 @@ enum ValentineLineSpacingPreset: String, CaseIterable, Identifiable {
     }
 }
 
+enum ValentineParagraphSpacingPreset: String, CaseIterable, Identifiable {
+    case none = "0"
+    case half = "0.5"
+    case single = "1"
+    case oneHalf = "1.5"
+    case double = "2"
+
+    var id: String { rawValue }
+
+    var multiplier: CGFloat {
+        switch self {
+        case .none:    return 0.0
+        case .half:    return 0.5
+        case .single:  return 1.0
+        case .oneHalf: return 1.5
+        case .double:  return 2.0
+        }
+    }
+}
+
 enum ValentineFirstLineIndentPreset: Int, CaseIterable, Identifiable {
     case none = 0
     case three = 3
@@ -585,6 +605,7 @@ struct ValentineTypographySnapshot: Equatable {
     let fontFamily: ValentineFontFamily
     let fontSize: CGFloat
     let lineSpacing: CGFloat
+    let paragraphSpacing: CGFloat // <-- AJOUT
     let firstLineIndentPoints: CGFloat
     let maxColumnWidth: CGFloat
     let backgroundPreset: ValentineBackgroundPreset
@@ -618,36 +639,41 @@ struct ValentineTypographySnapshot: Equatable {
         backgroundPreset.usesThemedAccents
     }
 
-    static let `default`: ValentineTypographySnapshot = {
-        let size = ValentineFontSizePreset.m.points
-        let font = ValentineFontFamily.courierPrime.makeFont(size: size)
-        let lineHeight = ceil(font.ascender - font.descender + font.leading)
-        let spacing = max(0, round(lineHeight * (ValentineLineSpacingPreset.oneHalf.multiplier - 1.0)))
-        let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
-        let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
-        return ValentineTypographySnapshot(
-            fontFamily: .courierPrime,
-            fontSize: size,
-            lineSpacing: spacing,
-            firstLineIndentPoints: 0,
-            maxColumnWidth: columnWidth,
-            backgroundPreset: .system,
-            isFormattingBarVisible: false,
-            isTypewriterScrollingEnabled: false,
-            isFrenchQuotesEnabled: false,
-            isTypographicApostropheEnabled: false,
-            isSmartEllipsisEnabled: true,
-            isSmartEmDashEnabled: true
-        )
-    }()
-}
+    // Dans ValentineTypographySnapshot.default :
+        static let `default`: ValentineTypographySnapshot = {
+            let size = ValentineFontSizePreset.m.points
+            let font = ValentineFontFamily.courierPrime.makeFont(size: size)
+            let lineHeight = ceil(font.ascender - font.descender + font.leading)
+            let spacing = max(0, round(lineHeight * (ValentineLineSpacingPreset.oneHalf.multiplier - 1.0)))
+            let pSpacing = round(size * ValentineParagraphSpacingPreset.half.multiplier) // <-- 0.5 em
+            // ...
+            let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
+            let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
+            return ValentineTypographySnapshot(
+                fontFamily: .courierPrime,
+                fontSize: size,
+                lineSpacing: spacing,
+                paragraphSpacing: pSpacing, // <-- AJOUT
+                firstLineIndentPoints: 0,
+                maxColumnWidth: columnWidth,
+                backgroundPreset: .system,
+                isFormattingBarVisible: false,
+                isTypewriterScrollingEnabled: false,
+                isFrenchQuotesEnabled: false,
+                isTypographicApostropheEnabled: false,
+                isSmartEllipsisEnabled: true,
+                isSmartEmDashEnabled: true
+            )
+        }()
+    }
 
 final class ValentineTypographySettings: ObservableObject {
     static let shared = ValentineTypographySettings()
-
+    
     private enum Keys {
         static let sizePreset = "valentine.typography.sizePreset"
         static let lineSpacingPreset = "valentine.typography.lineSpacingPreset"
+        static let paragraphSpacingPreset = "valentine.typography.paragraphSpacingPreset" // <-- AJOUT
         static let firstLineIndentPreset = "valentine.typography.firstLineIndentPreset"
         static let columnWidthPreset = "valentine.typography.columnWidthPreset"
         static let backgroundPreset = "valentine.typography.backgroundPreset"
@@ -659,67 +685,73 @@ final class ValentineTypographySettings: ObservableObject {
         static let smartEmDash = "valentine.typography.smartEmDash"
         static let fontFamily = "valentine.typography.fontFamily"
     }
-
+    
+    @Published var paragraphSpacingPreset: ValentineParagraphSpacingPreset {
+        didSet {
+            UserDefaults.standard.set(paragraphSpacingPreset.rawValue, forKey: Keys.paragraphSpacingPreset)
+        }
+    }
+    
     @Published var sizePreset: ValentineFontSizePreset {
         didSet {
             UserDefaults.standard.set(sizePreset.rawValue, forKey: Keys.sizePreset)
         }
     }
-
+    
     @Published var lineSpacingPreset: ValentineLineSpacingPreset {
         didSet {
             UserDefaults.standard.set(lineSpacingPreset.rawValue, forKey: Keys.lineSpacingPreset)
         }
     }
-
+    
     @Published var firstLineIndentPreset: ValentineFirstLineIndentPreset {
         didSet {
             UserDefaults.standard.set(firstLineIndentPreset.rawValue, forKey: Keys.firstLineIndentPreset)
         }
     }
-
+    
     @Published var columnWidthPreset: ValentineColumnWidthPreset {
         didSet {
             UserDefaults.standard.set(columnWidthPreset.rawValue, forKey: Keys.columnWidthPreset)
         }
     }
-
+    
     @Published var backgroundPreset: ValentineBackgroundPreset {
         didSet {
             UserDefaults.standard.set(backgroundPreset.rawValue, forKey: Keys.backgroundPreset)
         }
     }
-
+    
     @Published var isFormattingBarVisible: Bool {
         didSet {
             UserDefaults.standard.set(isFormattingBarVisible, forKey: Keys.formattingBarVisible)
         }
     }
-
+    
     @Published var isTypewriterScrollingEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isTypewriterScrollingEnabled, forKey: Keys.typewriterScrolling)
         }
     }
-
+    
     @Published var isFrenchQuotesEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isFrenchQuotesEnabled, forKey: Keys.frenchQuotes)
         }
     }
-
+    
     @Published var isTypographicApostropheEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isTypographicApostropheEnabled, forKey: Keys.typographicApostrophe)
         }
     }
-
+    
     @Published var isSmartEllipsisEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isSmartEllipsisEnabled, forKey: Keys.smartEllipsis)
         }
     }
-
+    
     @Published var isSmartEmDashEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isSmartEmDashEnabled, forKey: Keys.smartEmDash)
@@ -727,14 +759,14 @@ final class ValentineTypographySettings: ObservableObject {
     }
     
     @Published var fontFamily: ValentineFontFamily {
-            didSet {
-                UserDefaults.standard.set(fontFamily.rawValue, forKey: Keys.fontFamily)
-            }
+        didSet {
+            UserDefaults.standard.set(fontFamily.rawValue, forKey: Keys.fontFamily)
         }
-
+    }
+    
     private init() {
         let defaults = UserDefaults.standard
-
+        
         if let rawSize = defaults.string(forKey: Keys.sizePreset),
            let savedSize = ValentineFontSizePreset(rawValue: rawSize) {
             self.sizePreset = savedSize
@@ -743,127 +775,138 @@ final class ValentineTypographySettings: ObservableObject {
         }
         
         if let rawFont = defaults.string(forKey: Keys.fontFamily),
-               let savedFont = ValentineFontFamily(rawValue: rawFont) {
-                self.fontFamily = savedFont
-            } else {
-                self.fontFamily = .courierPrime
-            }
-
+           let savedFont = ValentineFontFamily(rawValue: rawFont) {
+            self.fontFamily = savedFont
+        } else {
+            self.fontFamily = .courierPrime
+        }
+        
         if let rawSpacing = defaults.string(forKey: Keys.lineSpacingPreset),
            let savedSpacing = ValentineLineSpacingPreset(rawValue: rawSpacing) {
             self.lineSpacingPreset = savedSpacing
         } else {
             self.lineSpacingPreset = .oneHalf
         }
-
+        
+        if let rawParagraphSpacing = defaults.string(forKey: Keys.paragraphSpacingPreset),
+           let savedParagraphSpacing = ValentineParagraphSpacingPreset(rawValue: rawParagraphSpacing) {
+            self.paragraphSpacingPreset = savedParagraphSpacing
+        } else {
+            self.paragraphSpacingPreset = .half
+        }
+        
         if defaults.object(forKey: Keys.firstLineIndentPreset) != nil,
            let savedIndent = ValentineFirstLineIndentPreset(rawValue: defaults.integer(forKey: Keys.firstLineIndentPreset)) {
             self.firstLineIndentPreset = savedIndent
         } else {
             self.firstLineIndentPreset = .none
         }
-
+        
         if defaults.object(forKey: Keys.columnWidthPreset) != nil,
            let savedWidth = ValentineColumnWidthPreset(rawValue: defaults.integer(forKey: Keys.columnWidthPreset)) {
             self.columnWidthPreset = savedWidth
         } else {
             self.columnWidthPreset = .sixtyFour
         }
-
+        
         if let rawBg = defaults.string(forKey: Keys.backgroundPreset),
            let savedBg = ValentineBackgroundPreset(rawValue: rawBg) {
             self.backgroundPreset = savedBg
         } else {
             self.backgroundPreset = .system
         }
-
+        
         self.isFormattingBarVisible = defaults.bool(forKey: Keys.formattingBarVisible)
         self.isTypewriterScrollingEnabled = defaults.bool(forKey: Keys.typewriterScrolling)
         self.isFrenchQuotesEnabled = defaults.bool(forKey: Keys.frenchQuotes)
         self.isTypographicApostropheEnabled = defaults.bool(forKey: Keys.typographicApostrophe)
         self.isSmartEllipsisEnabled = defaults.object(forKey: Keys.smartEllipsis) != nil
-            ? defaults.bool(forKey: Keys.smartEllipsis)
-            : true
+        ? defaults.bool(forKey: Keys.smartEllipsis)
+        : true
         self.isSmartEmDashEnabled = defaults.object(forKey: Keys.smartEmDash) != nil
-            ? defaults.bool(forKey: Keys.smartEmDash)
-            : true
+        ? defaults.bool(forKey: Keys.smartEmDash)
+        : true
     }
-
+    
     var fontSize: CGFloat {
         sizePreset.points
     }
-
+    
     var firstLineIndentCharacters: Int {
         firstLineIndentPreset.rawValue
     }
-
+    
     var columnWidthCharacters: Int {
         columnWidthPreset.rawValue
     }
+    
+        var snapshot: ValentineTypographySnapshot {
+            let font = fontFamily.makeFont(size: fontSize)
+            let lineHeight = ceil(font.ascender - font.descender + font.leading)
+            let spacing = max(0, round(lineHeight * (lineSpacingPreset.multiplier - 1.0)))
+            let pSpacing = round(fontSize * paragraphSpacingPreset.multiplier) 
 
-    var snapshot: ValentineTypographySnapshot {
-        let font = fontFamily.makeFont(size: fontSize)
-        let lineHeight = ceil(font.ascender - font.descender + font.leading)
-        let spacing = max(0, round(lineHeight * (lineSpacingPreset.multiplier - 1.0)))
+            let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
+            let indentPoints = round(charWidth * CGFloat(firstLineIndentCharacters))
+            let columnWidth = round(charWidth * CGFloat(columnWidthCharacters)) + 10
 
-        let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
-        let indentPoints = round(charWidth * CGFloat(firstLineIndentCharacters))
-        let columnWidth = round(charWidth * CGFloat(columnWidthCharacters)) + 10
-
-        return ValentineTypographySnapshot(
-            fontFamily: fontFamily,
-            fontSize: fontSize,
-            lineSpacing: spacing,
-            firstLineIndentPoints: indentPoints,
-            maxColumnWidth: columnWidth,
-            backgroundPreset: backgroundPreset,
-            isFormattingBarVisible: isFormattingBarVisible,
-            isTypewriterScrollingEnabled: isTypewriterScrollingEnabled,
-            isFrenchQuotesEnabled: isFrenchQuotesEnabled,
-            isTypographicApostropheEnabled: isTypographicApostropheEnabled,
-            isSmartEllipsisEnabled: isSmartEllipsisEnabled,
-            isSmartEmDashEnabled: isSmartEmDashEnabled
-        )
-    }
-
-    func increaseFontSize() {
-        let all = ValentineFontSizePreset.allCases
-        guard let currentIndex = all.firstIndex(of: sizePreset),
-              currentIndex + 1 < all.count else { return }
-        sizePreset = all[currentIndex + 1]
-    }
-
-    func decreaseFontSize() {
-        let all = ValentineFontSizePreset.allCases
-        guard let currentIndex = all.firstIndex(of: sizePreset),
-              currentIndex > 0 else { return }
-        sizePreset = all[currentIndex - 1]
-    }
-
-    func resetFontSize() {
-        sizePreset = .m
-    }
-
-    func resetAppearanceToDefaults() {
+            return ValentineTypographySnapshot(
+                fontFamily: fontFamily,
+                fontSize: fontSize,
+                lineSpacing: spacing,
+                paragraphSpacing: pSpacing,
+                firstLineIndentPoints: indentPoints,
+                maxColumnWidth: columnWidth,
+                backgroundPreset: backgroundPreset,
+                isFormattingBarVisible: isFormattingBarVisible,
+                isTypewriterScrollingEnabled: isTypewriterScrollingEnabled,
+                isFrenchQuotesEnabled: isFrenchQuotesEnabled,
+                isTypographicApostropheEnabled: isTypographicApostropheEnabled,
+                isSmartEllipsisEnabled: isSmartEllipsisEnabled,
+                isSmartEmDashEnabled: isSmartEmDashEnabled
+            )
+        }
+        
+        func increaseFontSize() {
+            let all = ValentineFontSizePreset.allCases
+            guard let currentIndex = all.firstIndex(of: sizePreset),
+                  currentIndex + 1 < all.count else { return }
+            sizePreset = all[currentIndex + 1]
+        }
+        
+        func decreaseFontSize() {
+            let all = ValentineFontSizePreset.allCases
+            guard let currentIndex = all.firstIndex(of: sizePreset),
+                  currentIndex > 0 else { return }
+            sizePreset = all[currentIndex - 1]
+        }
+        
+        func resetFontSize() {
+            sizePreset = .m
+        }
+        
+        func resetAppearanceToDefaults() {
             fontFamily = .courierPrime
             sizePreset = .m
             lineSpacingPreset = .oneHalf
+            paragraphSpacingPreset = .half
             firstLineIndentPreset = .none
             columnWidthPreset = .sixtyFour
             backgroundPreset = .system
         }
-
-    func resetWritingToDefaults() {
-        isFormattingBarVisible = false
-        isTypewriterScrollingEnabled = false
-        isFrenchQuotesEnabled = false
-        isTypographicApostropheEnabled = false
-        isSmartEllipsisEnabled = true
-        isSmartEmDashEnabled = true
+        
+        func resetWritingToDefaults() {
+            isFormattingBarVisible = false
+            isTypewriterScrollingEnabled = false
+            isFrenchQuotesEnabled = false
+            isTypographicApostropheEnabled = false
+            isSmartEllipsisEnabled = true
+            isSmartEmDashEnabled = true
+        }
+        
+        func resetToDefaults() {
+            resetAppearanceToDefaults()
+            resetWritingToDefaults()
+        }
     }
 
-    func resetToDefaults() {
-        resetAppearanceToDefaults()
-        resetWritingToDefaults()
-    }
-}

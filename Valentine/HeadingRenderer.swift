@@ -29,7 +29,7 @@ enum HeadingRenderer {
     /// Met à jour les offsets repliés lorsqu'une édition décale le texte avant/après.
     static func adjustCollapsedOffsets(in textView: NSTextView, editedRange: NSRange, changeInLength delta: Int) {
         let id = ObjectIdentifier(textView)
-        guard var offsets = collapsedHeadingOffsets[id], !offsets.isEmpty else { return }
+        guard let offsets = collapsedHeadingOffsets[id], !offsets.isEmpty else { return }
 
         var updated = Set<Int>()
         for loc in offsets {
