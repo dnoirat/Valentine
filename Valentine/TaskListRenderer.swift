@@ -64,60 +64,64 @@ enum TaskListRenderer {
         guard !items.isEmpty else { return }
 
         let snapshot = ValentineTypographySettings.shared.snapshot
-                let checkedFillColor = snapshot.usesThemedAccents ? snapshot.accentColor : snapshot.syntaxColor
-                let checkmarkStrokeColor: NSColor = {
-                    switch snapshot.backgroundPreset {
-                    case .dosBlue:
-                        return NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
-                    case .wordStar:
-                        return .black
-                    case .greenPhosphor:
-                        return NSColor(calibratedRed: 0.020, green: 0.047, blue: 0.024, alpha: 1.0)
-                    case .amberTerminal:
-                        return NSColor(calibratedRed: 0.059, green: 0.035, blue: 0.008, alpha: 1.0)
-                    default:
-                        return snapshot.backgroundPreset.isDark ? NSColor(calibratedWhite: 0.12, alpha: 1.0) : .white
-                    }
-                }()
+        let checkedFillColor = snapshot.usesThemedAccents ? snapshot.accentColor : snapshot.syntaxColor
+        let checkmarkStrokeColor: NSColor = {
+            switch snapshot.backgroundPreset {
+            case .dosBlue:
+                return NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
+            case .wordStar:
+                return .black
+            case .greenPhosphor:
+                return NSColor(calibratedRed: 0.020, green: 0.047, blue: 0.024, alpha: 1.0)
+            case .amberTerminal:
+                return NSColor(calibratedRed: 0.059, green: 0.035, blue: 0.008, alpha: 1.0)
+            default:
+                return snapshot.backgroundPreset.isDark ? NSColor(calibratedWhite: 0.12, alpha: 1.0) : .white
+            }
+        }()
 
-                let boxSize: CGFloat = max(13, round(snapshot.fontSize * 0.86))
-                let baseFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
-                let charWidth = baseFont.advancement(forGlyph: NSGlyph(32)).width
-                let tokenWidth = charWidth * 3
+        let boxSize: CGFloat = max(13, round(snapshot.fontSize * 0.86))
+        let baseFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+        let charWidth = baseFont.advancement(forGlyph: NSGlyph(32)).width
+        let tokenWidth = charWidth * 3
 
-                for item in items {
-                    let glyphIndex = layoutManager.glyphIndexForCharacter(at: item.checkboxRange.location)
-                    guard glyphIndex < layoutManager.numberOfGlyphs else { continue }
+        for item in items {
+            if (storage.attribute(.valentineFolded, at: item.lineRange.location, effectiveRange: nil) as? Bool) == true {
+                continue
+            }
 
-                    let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil, withoutAdditionalLayout: true)
-                    let charLocation = layoutManager.location(forGlyphAt: glyphIndex)
+            let glyphIndex = layoutManager.glyphIndexForCharacter(at: item.checkboxRange.location)
+            guard glyphIndex < layoutManager.numberOfGlyphs else { continue }
 
-                    let boxX = origin.x + lineRect.minX + charLocation.x + max(0, (tokenWidth - boxSize) / 2)
-                    let boxY = origin.y + lineRect.midY - (boxSize / 2)
-                    let boxRect = NSRect(x: round(boxX), y: round(boxY), width: boxSize, height: boxSize)
-                    guard boxRect.intersects(dirtyRect) else { continue }
+            let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil, withoutAdditionalLayout: true)
+            let charLocation = layoutManager.location(forGlyphAt: glyphIndex)
 
-                    let path = NSBezierPath(roundedRect: boxRect, xRadius: 3.5, yRadius: 3.5)
-                    if item.isChecked {
-                        checkedFillColor.setFill()
-                        path.fill()
+            let boxX = origin.x + lineRect.minX + charLocation.x + max(0, (tokenWidth - boxSize) / 2)
+            let boxY = origin.y + lineRect.midY - (boxSize / 2)
+            let boxRect = NSRect(x: round(boxX), y: round(boxY), width: boxSize, height: boxSize)
+            guard boxRect.intersects(dirtyRect) else { continue }
 
-                        let checkPath = NSBezierPath()
-                        checkPath.lineWidth = 1.65
-                        checkPath.lineCapStyle = .round
-                        checkPath.lineJoinStyle = .round
-                        checkPath.move(to: NSPoint(x: boxRect.minX + boxSize * 0.24, y: boxRect.midY + boxSize * 0.02))
-                        checkPath.line(to: NSPoint(x: boxRect.minX + boxSize * 0.43, y: boxRect.minY + boxSize * 0.72))
-                        checkPath.line(to: NSPoint(x: boxRect.minX + boxSize * 0.77, y: boxRect.minY + boxSize * 0.28))
+            let path = NSBezierPath(roundedRect: boxRect, xRadius: 3.5, yRadius: 3.5)
+            if item.isChecked {
+                checkedFillColor.setFill()
+                path.fill()
 
-                        checkmarkStrokeColor.setStroke()
-                        checkPath.stroke()
-                    } else {
-                        snapshot.textColor.withAlphaComponent(0.45).setStroke()
-                        path.lineWidth = 1.25
-                        path.stroke()
-                    }
-                }
+                let checkPath = NSBezierPath()
+                checkPath.lineWidth = 1.65
+                checkPath.lineCapStyle = .round
+                checkPath.lineJoinStyle = .round
+                checkPath.move(to: NSPoint(x: boxRect.minX + boxSize * 0.24, y: boxRect.midY + boxSize * 0.02))
+                checkPath.line(to: NSPoint(x: boxRect.minX + boxSize * 0.43, y: boxRect.minY + boxSize * 0.72))
+                checkPath.line(to: NSPoint(x: boxRect.minX + boxSize * 0.77, y: boxRect.minY + boxSize * 0.28))
+
+                checkmarkStrokeColor.setStroke()
+                checkPath.stroke()
+            } else {
+                snapshot.textColor.withAlphaComponent(0.45).setStroke()
+                path.lineWidth = 1.25
+                path.stroke()
+            }
+        }
     }
 
     static func taskItemForCheckboxClick(at point: NSPoint, in textView: NSTextView) -> ValentineTaskItem? {
@@ -134,6 +138,10 @@ enum TaskListRenderer {
         let tokenWidth = charWidth * 3
 
         for item in findTaskItems(in: fullText) {
+            if (storage.attribute(.valentineFolded, at: item.lineRange.location, effectiveRange: nil) as? Bool) == true {
+                continue
+            }
+
             let glyphIndex = layoutManager.glyphIndexForCharacter(at: item.checkboxRange.location)
             guard glyphIndex < layoutManager.numberOfGlyphs else { continue }
 

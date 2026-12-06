@@ -41,7 +41,10 @@ enum CodeBlockRenderer {
 
         textView.effectiveAppearance.performAsCurrentDrawingAppearance {
             textStorage.enumerateAttribute(.valentineCodeBlock, in: fullCharRange, options: []) { value, attrRange, _ in
-                guard value as? Bool == true else { return }
+                        guard value as? Bool == true else { return }
+                        if (textStorage.attribute(.valentineFolded, at: attrRange.location, effectiveRange: nil) as? Bool) == true {
+                            return
+                        }
 
                 let glyphRange = layoutManager.glyphRange(forCharacterRange: attrRange, actualCharacterRange: nil)
                 guard glyphRange.length > 0 else { return }
