@@ -1296,16 +1296,16 @@ enum ValentineCoreGraphicsPDFRenderer {
             }
 
             var paragraphLines: [String] = []
-            while index < bodyLines.count {
-                let candidate = bodyLines[index]
-                let candTrimmed = candidate.trimmingCharacters(in: .whitespaces)
-                if candTrimmed.isEmpty || startsSpecialBlock(candidate, nextLine: index + 1 < bodyLines.count ? bodyLines[index + 1] : nil) {
-                    break
-                }
-                paragraphLines.append(candTrimmed)
-                index += 1
-            }
-            elements.append(.paragraph(text: paragraphLines.joined(separator: " ")))
+                        while index < bodyLines.count {
+                            let candidate = bodyLines[index]
+                            let candTrimmed = candidate.trimmingCharacters(in: .whitespaces)
+                            if candTrimmed.isEmpty || startsSpecialBlock(candidate, nextLine: index + 1 < bodyLines.count ? bodyLines[index + 1] : nil) {
+                                break
+                            }
+                            paragraphLines.append(candTrimmed)
+                            index += 1
+                        }
+                        elements.append(.paragraph(text: paragraphLines.joined(separator: "\n")))
         }
 
         let fullText = bodyLines.joined(separator: "\n")
