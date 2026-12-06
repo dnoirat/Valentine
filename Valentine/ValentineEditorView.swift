@@ -2,6 +2,10 @@ import SwiftUI
 import AppKit
 import Combine
 
+extension Notification.Name {
+    static let valentineReplaceDocumentText = Notification.Name("valentineReplaceDocumentText")
+}
+
 struct ValentineEditorView: View {
     @Binding var text: String
     @Binding var isModified: Bool
@@ -106,13 +110,13 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
     }
 
     private func makeDefaultParagraphStyle(for snapshot: ValentineTypographySnapshot) -> NSMutableParagraphStyle {
-            let paragraphStyle = NSMutableParagraphStyle()
-            paragraphStyle.lineSpacing = snapshot.lineSpacing
-            paragraphStyle.paragraphSpacing = snapshot.paragraphSpacing
-            paragraphStyle.firstLineHeadIndent = snapshot.firstLineIndentPoints
-            paragraphStyle.lineBreakMode = .byWordWrapping
-            return paragraphStyle
-        }
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.lineSpacing = snapshot.lineSpacing
+        paragraphStyle.paragraphSpacing = snapshot.paragraphSpacing
+        paragraphStyle.firstLineHeadIndent = snapshot.firstLineIndentPoints
+        paragraphStyle.lineBreakMode = .byWordWrapping
+        return paragraphStyle
+    }
 
     private func scheduleWindowAppearanceUpdate(_ snapshot: ValentineTypographySnapshot, for textView: NSTextView) {
         DispatchQueue.main.async { [weak textView] in
@@ -195,7 +199,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         let defaultTextView = scrollView.documentView as? NSTextView
         let existingContainer = defaultTextView?.textContainer
-        
+
         let textView = ValentineTextView(
             frame: defaultTextView?.frame ?? NSRect(x: 0, y: 0, width: 600, height: 450),
             textContainer: existingContainer
@@ -237,14 +241,14 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             layoutManager.allowsNonContiguousLayout = false
             layoutManager.limitsLayoutForSuspiciousContents = true
         }
-        
+
         let linkColor = currentTypography.usesThemedAccents ? accentColor : currentTypography.syntaxColor
         textView.linkTextAttributes = [
             .foregroundColor: linkColor,
             .underlineStyle: NSUnderlineStyle.single.rawValue,
             .cursor: NSCursor.pointingHand
         ]
-        
+
         textView.isRichText = false
         textView.usesFontPanel = false
         textView.allowsUndo = true
@@ -334,12 +338,12 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
         let textChanged = textView.string != text
-        
+
         if previewJustClosed {
             context.coordinator.applyScrollProgress(scrollProgress, to: textView)
             textView.window?.makeFirstResponder(textView)
         }
-        
+
         let linkColor = typography.snapshot.usesThemedAccents ? typography.snapshot.accentColor : typography.snapshot.syntaxColor
         textView.linkTextAttributes = [
             .foregroundColor: linkColor,
@@ -427,6 +431,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         private var selectionNotificationWorkItem: DispatchWorkItem?
         private var navigationObserver: NSObjectProtocol?
+        private var replaceDocumentObserver: NSObjectProtocol?
         private var insertImageObserver: NSObjectProtocol?
         private var boundsObserver: NSObjectProtocol?
         private var isApplyingTypographicSubstitution = false
@@ -525,6 +530,67 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 self.updateActiveFormats(for: textView)
                 textView.needsDisplay = true
             }
+
+            replaceDocumentObserver = NotificationCenter.default.addObserver(
+                forName: .valentineReplaceDocumentText,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let self,
+                      let textView = self.activeTextView,
+                      let window = textView.window,
+                      window.isKeyWindow || window.isMainWindow,
+                      let payload = notification.object as? [String: Any],
+                      let newText = payload["text"] as? String else {
+                    return
+                }
+
+                let targetCaret = payload["caretLocation"] as? Int
+                let fullRange = NSRange(location: 0, length: (textView.string as NSString).length)
+
+                if textView.shouldChangeText(in: fullRange, replacementString: newText) {
+                    HeadingRenderer.clearCollapsedState(in: textView)
+                    textView.textStorage?.beginEditing()
+                    textView.replaceCharacters(in: fullRange, with: newText)
+                    textView.textStorage?.endEditing()
+                    textView.didChangeText()
+
+                    let newMaxLen = (textView.string as NSString).length
+                    let safeCaret = min(max(0, targetCaret ?? 0), newMaxLen)
+                    let caretRange = NSRange(location: safeCaret, length: 0)
+                    window.makeFirstResponder(textView)
+                    textView.setSelectedRange(caretRange)
+
+                    if let storage = textView.textStorage {
+                        self.highlighter.highlight(
+                            storage,
+                            editedRange: NSRange(location: 0, length: storage.length),
+                            selectedRange: caretRange,
+                            editorColumnWidth: self.currentColumnWidth(for: textView),
+                            documentURL: self.fileURL,
+                            in: textView,
+                            onAsyncImageReady: { [weak textView] in
+                                textView?.needsDisplay = true
+                            }
+                        )
+                    }
+
+                    if let valentineTextView = textView as? ValentineTextView {
+                        valentineTextView.updateNativeInsertionIndicatorVisibility()
+                        if valentineTextView.isTypewriterScrollingEnabled {
+                            valentineTextView.centerCurrentLineIfNeeded(animated: true)
+                        } else {
+                            textView.scrollRangeToVisible(caretRange)
+                        }
+                    } else {
+                        textView.scrollRangeToVisible(caretRange)
+                    }
+
+                    self.updateTitlebarGlass(for: textView)
+                    self.updateActiveFormats(for: textView)
+                    textView.needsDisplay = true
+                }
+            }
         }
 
         deinit {
@@ -534,6 +600,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             }
             if let navigationObserver {
                 NotificationCenter.default.removeObserver(navigationObserver)
+            }
+            if let replaceDocumentObserver {
+                NotificationCenter.default.removeObserver(replaceDocumentObserver)
             }
             if let boundsObserver {
                 NotificationCenter.default.removeObserver(boundsObserver)
@@ -547,32 +616,32 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             updateTitlebarGlass(for: textView)
             updateActiveFormats(for: textView)
         }
-        
-        func toggleHeadingFold(at viewPoint: NSPoint, in textView: ValentineTextView) -> Bool {
-                    guard let storage = textView.textStorage else { return false }
-                    let didToggle = HeadingRenderer.toggleHeadingAt(point: viewPoint, in: textView) { [weak self, weak textView, weak storage] in
-                        guard let self, let textView, let storage else { return }
-                        let fullRange = NSRange(location: 0, length: storage.length)
-                        self.highlighter.highlight(
-                            storage,
-                            editedRange: fullRange,
-                            selectedRange: textView.selectedRange(),
-                            editorColumnWidth: self.currentColumnWidth(for: textView),
-                            documentURL: self.fileURL,
-                            in: textView,
-                            onAsyncImageReady: { [weak textView] in
-                                textView?.needsDisplay = true
-                            }
-                        )
-                    }
-                    guard didToggle else { return false }
 
-                    textView.updateNativeInsertionIndicatorVisibility()
-                    textView.updateImageResizeHandles()
-                    textView.needsDisplay = true
-                    return true
-                }
-        
+        func toggleHeadingFold(at viewPoint: NSPoint, in textView: ValentineTextView) -> Bool {
+            guard let storage = textView.textStorage else { return false }
+            let didToggle = HeadingRenderer.toggleHeadingAt(point: viewPoint, in: textView) { [weak self, weak textView, weak storage] in
+                guard let self, let textView, let storage else { return }
+                let fullRange = NSRange(location: 0, length: storage.length)
+                self.highlighter.highlight(
+                    storage,
+                    editedRange: fullRange,
+                    selectedRange: textView.selectedRange(),
+                    editorColumnWidth: self.currentColumnWidth(for: textView),
+                    documentURL: self.fileURL,
+                    in: textView,
+                    onAsyncImageReady: { [weak textView] in
+                        textView?.needsDisplay = true
+                    }
+                )
+            }
+            guard didToggle else { return false }
+
+            textView.updateNativeInsertionIndicatorVisibility()
+            textView.updateImageResizeHandles()
+            textView.needsDisplay = true
+            return true
+        }
+
         func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
             if commandSelector == #selector(NSResponder.insertTab(_:)) {
                 if TableRenderer.handleNavigation(.nextCell, in: textView) { return true }
@@ -926,9 +995,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         // MARK: - Cycle d'édition
 
-            func textDidChange(_ notification: Notification) {
-                    isHandlingTextChange = true
-                    defer { isHandlingTextChange = false }
+        func textDidChange(_ notification: Notification) {
+            isHandlingTextChange = true
+            defer { isHandlingTextChange = false }
             guard let textView = notification.object as? NSTextView else { return }
             let selection = textView.selectedRange()
 
@@ -939,7 +1008,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
             parent.text = textView.string
             setModified(true)
-            
+
             highlightPreservingScroll(in: textView, selection: selection)
 
             if let valentineTextView = textView as? ValentineTextView {
@@ -1006,11 +1075,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             }
 
             if let valentineTextView = textView as? ValentineTextView {
-                            valentineTextView.updateNativeInsertionIndicatorVisibility()
-            if valentineTextView.isTypewriterScrollingEnabled {
-                                valentineTextView.centerCurrentLineIfNeeded(animated: !isHandlingTextChange)
-                            }
-                        }
+                valentineTextView.updateNativeInsertionIndicatorVisibility()
+                if valentineTextView.isTypewriterScrollingEnabled {
+                    valentineTextView.centerCurrentLineIfNeeded(animated: !isHandlingTextChange)
+                }
+            }
 
             DispatchQueue.main.async { [weak self, weak textView] in
                 guard let self, let textView else { return }
