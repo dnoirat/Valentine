@@ -806,52 +806,53 @@ struct ValentineRightSidebarView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     ZStack {
-                        GlassEffectContainer(spacing: 3) {
-                            HStack(spacing: 3) {
-                                ForEach(ValentineGoalUnit.allCases) { unit in
-                                    Color.clear
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 24)
-                                        .background {
-                                            if goalUnit == unit {
-                                                Capsule()
-                                                    .fill(.clear)
-                                                    .glassEffect(.regular, in: .capsule)
-                                                    .glassEffectID("goalUnitPill", in: goalUnitNamespace)
-                                                    .matchedGeometryEffect(id: "goalUnitSlidingPill", in: goalUnitNamespace)
+                                            GlassEffectContainer(spacing: 4) {
+                                                HStack(spacing: 4) {
+                                                    ForEach(ValentineGoalUnit.allCases) { unit in
+                                                        Color.clear
+                                                            .frame(maxWidth: .infinity)
+                                                            .frame(height: 24)
+                                                            .background {
+                                                                if goalUnit == unit {
+                                                                    Capsule()
+                                                                        .fill(.clear)
+                                                                        .glassEffect(.regular, in: .capsule)
+                                                                        .glassEffectID("goalUnitPill", in: goalUnitNamespace)
+                                                                        .matchedGeometryEffect(id: "goalUnitSlidingPill", in: goalUnitNamespace)
+                                                                }
+                                                            }
+                                                    }
+                                                }
+                                            }
+                                            .allowsHitTesting(false)
+
+                                            HStack(spacing: 4) {
+                                                ForEach(ValentineGoalUnit.allCases) { unit in
+                                                    let isSelected = goalUnit == unit
+
+                                                    Button {
+                                                        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                                                            updateGoalUnit(to: unit)
+                                                        }
+                                                    } label: {
+                                                        Text(unit.label)
+                                                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                                                            .foregroundStyle(isSelected ? themeAccentColor : .secondary)
+                                                            .frame(maxWidth: .infinity)
+                                                            .frame(height: 24)
+                                                            .contentShape(Capsule())
+                                                    }
+                                                    .buttonStyle(.plain)
+                                                }
                                             }
                                         }
-                                }
-                            }
-                        }
-                        .allowsHitTesting(false)
-
-                        HStack(spacing: 3) {
-                            ForEach(ValentineGoalUnit.allCases) { unit in
-                                let isSelected = goalUnit == unit
-
-                                Button {
-                                    withAnimation(springAnimation) {
-                                        updateGoalUnit(to: unit)
-                                    }
-                                } label: {
-                                    Text(unit.label)
-                                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
-                                        .foregroundStyle(isSelected ? themeAccentColor : .secondary)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 24)
-                                        .contentShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .padding(3)
-                    .background(
-                        Capsule()
-                            .fill(Color.primary.opacity(0.05))
-                    )
-                    .disabled(!isGoalEnabled)
+                                        .padding(3)
+                                        .background(
+                                            Capsule()
+                                                .fill(Color.primary.opacity(0.05))
+                                        )
+                                        .animation(.spring(response: 0.34, dampingFraction: 0.78), value: goalUnit)
+                                        .disabled(!isGoalEnabled)
 
                     HStack(spacing: 6) {
                         Text("Attendu")
