@@ -53,10 +53,13 @@ Comme tout éditeur moderne, Valentine enregistre automatiquement le travail en 
 
 ## FAQ
 > Puis-je changer la police de l’éditeur de Valentine ?
+
 Oui. Valentine peut utiliser 4 polices différentes à chasse fixe, accessibles via le menu réglages : Courier Prime (par défaut), IBM Plex Mono, JetBrains Mono et Menlo.
 
 > Puis-je sélectionner une autre couleur de texte ?
+
 Oui mais. Le texte s’affiche dans une teinte déterminée par le choix du thème dans le menu réglages. A vous de voir ce qui vous convient. 
 
 > Les thèmes sont assez « rétro », c’est voulu ?
+
 Absolument. J’ai gardé une nostalgie tenace de mon premier traitement de texte : Microsoft Word 5.5 pour DOS, que j’ai d’abord utilisé sur un antique moniteur monochrome orange (carte Hercules) puis sur un écran VGA. Valentine, c’est aussi ma machine à remonter dans le temps… 
