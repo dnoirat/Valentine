@@ -1,12 +1,8 @@
+# Bienvenue dans Valentine.
+Merci de votre intérêt pour le projet **Valentine**.
+
 ## Qu’est-ce que Valentine ?
-
-Valentine est un **éditeur Markdown pour Mac** "made in France", doté d’une interface minimaliste permettant de vous concentrer sur le fond plutôt que sur la forme. Il est un subtil croisement entre *iA Writer, Ulysses, Obsidian et Lettera*.
-
-Contrairement à Ulysses, il ne stocke pas vos contenus dans une bibliothèque propriétaire mais dans de simples fichiers texte, modifiables par n’importe quel éditeur informatique.
-
-Les fichiers supportés par Valentine sont affichés dans le volet de gauche, à partir du dossier racine que vous aurez sélectionné (et que vous pouvez modifier à tout moment). Le navigateur permet également de créer, renommer et supprimer des fichiers et des dossiers.
-
-A droite, un autre volet nommé « inspecteur » affiche la table des matières du document ouvert, mais également des statistiques sur son contenu. Il propose enfin une fonctionnalité objectif d'écriture.
+Valentine est un **éditeur Markdown pour Mac** doté d’une interface minimaliste permettant de vous concentrer sur le fond plutôt que sur la forme. C’est un subtil croisement entre *iA Writer, Ulysses, Obsidian et Lettera*, qui emprunte certaines de ses fonctionnalités à ces produits. Valentine est en fait ma vision personnelle de l’éditeur Markdown, adaptée à mes besoins.
 
 ## Pourquoi ce nom ?
 Valentine tire son nom de la machine à écrire Olivetti éponyme, célèbre pour sa couleur rouge et son look révolutionnaire, dessinée en 1969 par [Ettore Sottsass](https://fr.wikipedia.org/wiki/Ettore_Sottsass).
@@ -14,47 +10,53 @@ Valentine tire son nom de la machine à écrire Olivetti éponyme, célèbre pou
 ## Configuration requise
 Valentine fonctionne sur tous les ordinateurs Mac capables de faire tourner *macOS 26 Tahoe* ou une version plus récente. L’application utilise les éléments graphiques de *Liquid Glass*.
 
+## Principes de Valentine.
+
+### Interface.
+Comme ses illustres modèles, Valentine présente une interface classique divisée en trois parties.
+
+- La **fenêtre d’édition** occupe le milieu de l’écran, c’est la partie la plus large et la plus importante de Valentine : celle dans laquelle vous exprimez vos idées et laissez libre cours à votre inventivité. 
+
+- Le volet de gauche est un **navigateur de fichiers**. Au premier démarrage du logiciel, vous choisissez un **dossier racine** sur votre ordinateur ou votre cloud, Valentine en affiche alors le contenu compatible : 
+  - les fichiers texte .md .markdown .txt
+  - les images .jpg .jpeg .png
+  - les (sous)-dossiers
+Le navigateur permet de créer de nouveaux fichiers ou dossiers, de les renommer et de les envoyer à la corbeille. Il peut également exporter les fichiers texte vers PDF ou HTML.
+
+- A droite, un autre volet nommé **« inspecteur »** comporte trois onglets : la **table des matières** du document ouvert, les **statistiques** dudit document, ainsi qu’un onglet spécial permettant de fixer un **objectif d'écriture** et/ou de déclencher un **minuteur** de 25 minutes hérité de la méthode Pomodoro.
+
+Chacun des deux volets est autonome et **rétractable** à tout moment.
+
+### Modes focus et machine à écrire.
+Quand on écrit, on a souvent besoin de se concentrer sur l’essentiel : le texte. Le mode focus de Valentine est fait pour ça ! Une fois activé, Valentine passe en plein écran et n’affiche que la colonne de l’éditeur.  Aucune distraction, hormis un rappel discret de vos objectifs et/ou du minuteur Pomodoro en bas à droite.
+
+Quant à lui, le mode machine à écrire permet de toujours garder la ligne active au centre de l’écran. Le papier virtuel monte et descend mais la zone de frappe reste toujours à la même hauteur, comme sur une Valentine !
+
+### Enregistrement & stockage
+Contrairement à Ulysses, Valentine ne stocke pas vos contenus dans une bibliothèque propriétaire mais dans de simples fichiers texte, modifiables par n’importe quel éditeur informatique. C’est un principe d’ouverture et de compatibilité qui me tient à coeur, car j’aime changer régulièrement d’outils et de plateformes. Pas question d’enfermer mes écrits dans d’obscurs répertoires cachés !
+
+Comme tout éditeur moderne, Valentine enregistre automatiquement le travail en cours, environ 2 secondes après la dernière modification.
+
 ## Fonctionnalités principales
 - **Editeur markdown avancé** avec choix d’un thème d’affichage, de la taille de la police, de l’interligne, d’un alinéa et de la largeur de ligne.
 - **Navigateur de fichiers** (volet gauche) permettant de choisir un dossier racine et d’afficher les fichiers texte (.md .markdown .txt) ainsi que les images (.jpg et .png).
-- **Table des matières, statistiques** du document, **objectifs** d’écriture et minuteur "Pomodoro" (volet droit).
+- **Table des matières, statistiques** du document, **objectifs** d’écriture et minuteur Pomodoro (volet droit).
 - **Sauvegarde automatique** du document à la volée.
-- **Barre flottante de formatage** (désactivable) en bas de l’éditeur.
-- Mode « **machine à écrire **».
-- Mode **concentration** pour écrire sans aucune distraction.
-- Insertion d’images.
+- **Barre flottante de formatage** (escamotable) en bas de l’éditeur.
+- Mode **machine à écrire ** : la ligne active reste au centre de l’écran. 
+- Mode **focus** pour écrire sans aucune distraction.
+- Insertion d’images, redimensionnement dynamique.
 - Tableaux et blocs de code mis en forme.
 - Balise spéciale commentaire (%%) pour annoter vos documents.
-- **Typographie française** : guillemets, cadratins, demi-cadratins, points de suspension.
+- **Typographie française** : guillemets, apostrophes, cadratins, demi-cadratins.
+- Export des documents en PDF et HTML.
 
-----------------------
-English version below.
+## FAQ
+> Puis-je changer la police de l’éditeur de Valentine ?
+Oui. Valentine peut utiliser 4 polices différentes à chasse fixe, accessibles via le menu réglages : Courier Prime (par défaut), IBM Plex Mono, JetBrains Mono et Menlo.
 
-## What is Valentine?
+> Puis-je sélectionner une autre couleur de texte ?
+Oui mais. Le texte s’affiche dans une teinte déterminée par le choix du thème dans le menu réglages. A vous de voir ce qui vous convient. 
 
-Valentine is a **Markdown editor for Mac** "made in France," featuring a minimalist interface that lets you focus on content rather than formatting. It is a subtle cross between *iA Writer, Ulysses, Obsidian, and Lettera*.
-
-Unlike Ulysses, it does not store your content in a proprietary library, but in plain text files that can be edited in any text editor.
-
-Files supported by Valentine are displayed in the left sidebar, based on the root folder you select (which you can change at any time). The file browser also lets you create, rename, and delete files and folders.
-
-On the right, another pane called the "Inspector" displays the open document's table of contents, as well as statistics about its content. It also includes a writing goal feature.
-
-## Why the name?
-Valentine takes its name from the iconic Olivetti typewriter of the same name, famous for its red color and revolutionary look, designed in 1969 by [Ettore Sottsass](https://en.wikipedia.org/wiki/Ettore_Sottsass).
-
-## System Requirements
-Valentine runs on any Mac capable of running *macOS 26 Tahoe* or later. The application uses *Liquid Glass* visual elements.
-
-## Key Features
-- **Advanced Markdown editor** with customizable display themes, font size, line spacing, first-line indentation, and line width.
-- **File browser** (left sidebar) to select a root folder and display text files (`.md`, `.markdown`, `.txt`) as well as images (`.jpg` and `.png`).
-- **Table of contents, document statistics**, writing **goals**, and a "Pomodoro" timer (right sidebar).
-- **On-the-fly autosave**.
-- **Floating formatting bar** (can be toggled off) at the bottom of the editor.
-- **Typewriter** mode.
-- **Focus** mode for completely distraction-free writing.
-- Image insertion.
-- Formatted tables and code blocks.
-- Special comment tag (`%%`) to annotate your documents.
-- **French typography**: guillemets, em dashes, en dashes, and ellipses.
+> Les thèmes sont assez « rétro », c’est voulu ?
+Absolument. J’ai gardé une nostalgie tenace de mon premier traitement de texte : Microsoft Word 5.5 pour DOS, que j’ai d’abord utilisé sur un antique moniteur monochrome orange (carte Hercules) puis sur un écran VGA. Valentine, c’est aussi ma machine à remonter dans le temps… 
