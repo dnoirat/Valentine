@@ -142,13 +142,17 @@ enum ImageRenderer {
         return results
     }
 
-    static func makeParagraphStyle(for image: ValentineRenderedImage, lineSpacing: CGFloat) -> NSParagraphStyle {
-        let style = NSMutableParagraphStyle()
-        style.lineSpacing = lineSpacing
-        style.lineBreakMode = .byWordWrapping
-        style.paragraphSpacing = image.totalBlockHeight
-        return style
-    }
+    static func makeParagraphStyle(
+            for image: ValentineRenderedImage,
+            lineSpacing: CGFloat,
+            paragraphSpacing: CGFloat = 0
+        ) -> NSParagraphStyle {
+            let style = NSMutableParagraphStyle()
+            style.lineSpacing = lineSpacing
+            style.lineBreakMode = .byWordWrapping
+            style.paragraphSpacing = image.totalBlockHeight + paragraphSpacing
+            return style
+        }
 
     /// Calcule la coordonnée Y du haut du bloc image (la syntaxe brute de l'image restant masquée en permanence).
     private static func blockTopY(for lineRect: NSRect, originY: CGFloat) -> CGFloat {

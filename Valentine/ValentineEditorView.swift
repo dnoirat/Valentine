@@ -106,12 +106,13 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
     }
 
     private func makeDefaultParagraphStyle(for snapshot: ValentineTypographySnapshot) -> NSMutableParagraphStyle {
-        let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.lineSpacing = snapshot.lineSpacing
-        paragraphStyle.firstLineHeadIndent = snapshot.firstLineIndentPoints
-        paragraphStyle.lineBreakMode = .byWordWrapping
-        return paragraphStyle
-    }
+            let paragraphStyle = NSMutableParagraphStyle()
+            paragraphStyle.lineSpacing = snapshot.lineSpacing
+            paragraphStyle.paragraphSpacing = snapshot.paragraphSpacing
+            paragraphStyle.firstLineHeadIndent = snapshot.firstLineIndentPoints
+            paragraphStyle.lineBreakMode = .byWordWrapping
+            return paragraphStyle
+        }
 
     private func scheduleWindowAppearanceUpdate(_ snapshot: ValentineTypographySnapshot, for textView: NSTextView) {
         DispatchQueue.main.async { [weak textView] in
