@@ -240,7 +240,11 @@ struct ValentineDocumentStatistics: Equatable {
 @MainActor
 final class ValentinePomodoroTimer: ObservableObject {
     static let shared = ValentinePomodoroTimer()
+    #if DEBUG
+    static let defaultDuration: TimeInterval = 15 // 15 secondes en debug
+    #else
     static let defaultDuration: TimeInterval = 25 * 60 // 25 minutes
+    #endif
 
     @Published private(set) var remainingSeconds: Int = Int(defaultDuration)
     @Published private(set) var isRunning: Bool = false
@@ -772,81 +776,82 @@ struct ValentineRightSidebarView: View {
             let springAnimation = Animation.spring(response: 0.34, dampingFraction: 0.78)
 
             return ScrollView {
-                HStack {
-                    Text("OBJECTIF D'ÉCRITURE")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .tracking(0.6)
-                        .foregroundStyle(.secondary)
-                    
-                    Spacer()
-                    
-                    Toggle("", isOn: $isGoalEnabled)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                        .tint(themeAccentColor)
-                        .help(isGoalEnabled ? "Désactiver l'objectif" : "Activer l'objectif")
-                }
-                
-                VStack(spacing: 12) {
-                    ZStack {
-                        if isGoalEnabled && isCompleted {
-                            Circle()
-                                .stroke(
-                                    Self.goalCompletedGreen.opacity(goalCelebrationPulse ? 0.0 : 0.42),
-                                    lineWidth: goalCelebrationPulse ? 2 : 8
-                                )
-                                .scaleEffect(goalCelebrationPulse ? 1.24 : 0.98)
-                        }
-                        
-                        Circle()
-                            .stroke(Color.primary.opacity(0.06), lineWidth: 10)
-                        
-                        Circle()
-                            .trim(from: 0, to: isGoalEnabled ? clampedProgress : 0)
-                            .stroke(
-                                ringColor,
-                                style: StrokeStyle(lineWidth: 10, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                            .opacity(isGoalEnabled && clampedProgress > 0 ? 1 : 0)
-                            .animation(springAnimation, value: clampedProgress)
-                            .animation(springAnimation, value: isCompleted)
-                            .animation(.easeOut(duration: 0.28), value: isGoalEnabled)
-                        
-                        VStack(spacing: 3) {
-                            if isGoalEnabled {
-                                if isCompleted {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 14, weight: .bold))
-                                        .foregroundStyle(Self.goalCompletedGreen)
-                                        .transition(.scale.combined(with: .opacity))
-                                }
-                                
-                                Text("\(percentage) %")
-                                    .font(.system(size: isCompleted ? 17 : 20, weight: .semibold))
-                                    .monospacedDigit()
-                                    .contentTransition(.numericText())
-                                    .foregroundStyle(isCompleted ? Self.goalCompletedGreen : .primary)
-                                
-                                Text("\(formattedNumber(currentCount)) / \(formattedNumber(safeTarget))")
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .monospacedDigit()
-                                    .contentTransition(.numericText())
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                Text("Inactif")
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.horizontal, 14)
-                        .animation(springAnimation, value: isCompleted)
-                        .animation(.easeOut(duration: 0.22), value: isGoalEnabled)
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text("OBJECTIF D'ÉCRITURE")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .tracking(0.6)
+                            .foregroundStyle(.secondary)
+
+                        Spacer()
+
+                        Toggle("", isOn: $isGoalEnabled)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                            .tint(themeAccentColor)
+                            .help(isGoalEnabled ? "Désactiver l'objectif" : "Activer l'objectif")
                     }
-                    .frame(width: 132, height: 132)
-                    .padding(.top, 4)
-            
+
+                    VStack(spacing: 12) {
+                        ZStack {
+                            if isGoalEnabled && isCompleted {
+                                Circle()
+                                    .stroke(
+                                        Self.goalCompletedGreen.opacity(goalCelebrationPulse ? 0.0 : 0.42),
+                                        lineWidth: goalCelebrationPulse ? 2 : 8
+                                    )
+                                    .scaleEffect(goalCelebrationPulse ? 1.24 : 0.98)
+                            }
+
+                            Circle()
+                                .stroke(Color.primary.opacity(0.06), lineWidth: 10)
+
+                            Circle()
+                                .trim(from: 0, to: isGoalEnabled ? clampedProgress : 0)
+                                .stroke(
+                                    ringColor,
+                                    style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                                )
+                                .rotationEffect(.degrees(-90))
+                                .opacity(isGoalEnabled && clampedProgress > 0 ? 1 : 0)
+                                .animation(springAnimation, value: clampedProgress)
+                                .animation(springAnimation, value: isCompleted)
+                                .animation(.easeOut(duration: 0.28), value: isGoalEnabled)
+
+                            VStack(spacing: 3) {
+                                if isGoalEnabled {
+                                    if isCompleted {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 14, weight: .bold))
+                                            .foregroundStyle(Self.goalCompletedGreen)
+                                            .transition(.scale.combined(with: .opacity))
+                                    }
+
+                                    Text("\(percentage) %")
+                                        .font(.system(size: isCompleted ? 17 : 20, weight: .semibold))
+                                        .monospacedDigit()
+                                        .contentTransition(.numericText())
+                                        .foregroundStyle(isCompleted ? Self.goalCompletedGreen : .primary)
+
+                                    Text("\(formattedNumber(currentCount)) / \(formattedNumber(safeTarget))")
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .monospacedDigit()
+                                        .contentTransition(.numericText())
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    Text("Inactif")
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .animation(springAnimation, value: isCompleted)
+                            .animation(.easeOut(duration: 0.22), value: isGoalEnabled)
+                        }
+                        .frame(width: 132, height: 132)
+                        .padding(.top, 4)
+
                         if isGoalEnabled {
                             VStack(spacing: 4) {
                                 HStack(spacing: 4) {
@@ -1012,153 +1017,109 @@ struct ValentineRightSidebarView: View {
                     .opacity(isGoalEnabled ? 1.0 : 0.55)
 
                     pomodoroSection(springAnimation: springAnimation)
+                        .padding(.top, 12)
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
                 .padding(.bottom, 14)
-                .scrollEdgeEffectStyle(.soft, for: .top)
+            }
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
 
     @ViewBuilder
-    private func pomodoroSection(springAnimation: Animation) -> some View {
-        let isCompleted = pomodoro.isCompletedAlertVisible
-        let statusColor = isCompleted ? Self.goalCompletedGreen : themeAccentColor
+        private func pomodoroSection(springAnimation: Animation) -> some View {
+            let isCompleted = pomodoro.isCompletedAlertVisible
 
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("POMODORO")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .tracking(0.6)
-                    .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("POMODORO")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(.secondary)
 
-                Spacer()
+                    Spacer()
 
-                Text("25 min")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack(spacing: 12) {
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .stroke(Color.primary.opacity(0.08), lineWidth: 4)
-
-                        Circle()
-                            .trim(from: 0, to: pomodoro.progress)
-                            .stroke(
-                                statusColor,
-                                style: StrokeStyle(lineWidth: 4, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                            .animation(springAnimation, value: pomodoro.progress)
-
-                        Image(systemName: isCompleted ? "checkmark" : "timer")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(statusColor)
-                    }
-                    .frame(width: 34, height: 34)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(pomodoro.formattedRemaining)
-                            .font(.system(size: 20, weight: .semibold))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                            .foregroundStyle(isCompleted ? Self.goalCompletedGreen : .primary)
-
-                        Text(pomodoroStatusSubtitle)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer(minLength: 4)
-
-                    HStack(spacing: 6) {
-                        Button {
-                                                    withAnimation(springAnimation) {
-                                                        pomodoro.toggleStartPause()
-                                                    }
-                                                } label: {
-                                                    Image(systemName: pomodoro.isRunning ? "pause.fill" : "play.fill")
-                                                        .font(.system(size: 12, weight: .bold))
-                                                        .foregroundStyle(pomodoroButtonIconColor)
-                                                        .offset(x: pomodoro.isRunning ? 0 : 0.75)
-                                                        .frame(width: 28, height: 28)
-                                                        .background(
-                                                            Circle()
-                                                                .fill(statusColor)
-                                                        )
-                                                }
-                                                .buttonStyle(.plain)
-                                                .help(pomodoro.isRunning ? "Mettre en pause" : "Démarrer le chrono de 25 min")
-
-                        Button {
-                            withAnimation(springAnimation) {
-                                pomodoro.reset()
-                            }
-                        } label: {
-                            Image(systemName: "arrow.counterclockwise")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 28, height: 28)
-                                .background(
-                                    Circle()
-                                        .fill(Color.primary.opacity(0.07))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!pomodoro.isRunning && pomodoro.remainingSeconds == Int(ValentinePomodoroTimer.defaultDuration) && !isCompleted)
-                        .help("Réinitialiser le minuteur")
-                    }
+                    Text("25 min")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
                 }
 
-                if isCompleted {
-                    HStack(spacing: 8) {
-                        Image(systemName: "bell.badge.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Self.goalCompletedGreen)
-
-                        Text("Temps écoulé ! Les 25 minutes sont terminées.")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        Spacer(minLength: 4)
-
-                        Button("OK") {
-                            withAnimation(springAnimation) {
-                                pomodoro.reset()
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Self.goalCompletedGreen)
-                        .controlSize(.mini)
-                    }
-                    .padding(9)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Self.goalCompletedGreen.opacity(0.14))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(Self.goalCompletedGreen.opacity(0.35), lineWidth: 1)
-                            )
+                VStack(spacing: 12) {
+                    ValentineTomatoGauge(
+                        progress: pomodoro.progress,
+                        isRunning: pomodoro.isRunning,
+                        isCompleted: isCompleted
                     )
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-            }
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.primary.opacity(0.045))
-            )
-        }
-    }
+                    .animation(springAnimation, value: pomodoro.progress)
+                    .animation(springAnimation, value: isCompleted)
+                    .padding(.top, 2)
+
+                    VStack(spacing: 2) {
+                                        Text(pomodoro.formattedRemaining)
+                                            .font(.system(size: 22, weight: .semibold))
+                                            .monospacedDigit()
+                                            .contentTransition(.numericText())
+                                            .foregroundStyle(themeAccentColor)
+
+                                        Text(pomodoroStatusSubtitle)
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(.secondary)
+                                    }
+
+                    HStack(spacing: 8) {
+                        Button {
+                                                withAnimation(springAnimation) {
+                                                    pomodoro.toggleStartPause()
+                                                }
+                                            } label: {
+                                                HStack(spacing: 5) {
+                                                    Image(systemName: pomodoro.isRunning ? "pause.fill" : "play.fill")
+                                                        .font(.system(size: 10.5, weight: .bold))
+                                                    Text(pomodoro.isRunning ? "Pause" : (pomodoro.remainingSeconds > 0 && pomodoro.remainingSeconds < Int(ValentinePomodoroTimer.defaultDuration) ? "Reprendre" : "Démarrer"))
+                                                        .font(.system(size: 11.5, weight: .semibold))
+                                                }
+                                                .foregroundStyle(pomodoroButtonIconColor)
+                                                .frame(maxWidth: .infinity)
+                                                .frame(height: 28)
+                                                .background(
+                                                    Capsule()
+                                                        .fill(themeAccentColor)
+                                                )
+                                            }
+                                            .buttonStyle(.plain)
+                                            .help(pomodoro.isRunning ? "Mettre en pause" : "Démarrer le chrono de 25 min")
+                        Button {
+                                                withAnimation(springAnimation) {
+                                                    pomodoro.reset()
+                                                }
+                                            } label: {
+                                                Image(systemName: "arrow.counterclockwise")
+                                                    .font(.system(size: 11, weight: .semibold))
+                                                    .foregroundStyle(.secondary)
+                                                    .frame(width: 28, height: 28)
+                                                    .background(
+                                                        Circle()
+                                                            .fill(Color.primary.opacity(0.07))
+                                                    )
+                                            }
+                                            .buttonStyle(.plain)
+                                            .disabled(!pomodoro.isRunning && pomodoro.remainingSeconds == Int(ValentinePomodoroTimer.defaultDuration) && !isCompleted)
+                                            .help("Réinitialiser le minuteur")
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(12)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(Color.primary.opacity(0.045))
+                                    )
+                                }
+                            }
+
+
 
     private var pomodoroButtonIconColor: Color {
-            if pomodoro.isCompletedAlertVisible {
-                return .white
-            }
             switch typography.backgroundPreset {
             case .system:
                 return Color(nsColor: .windowBackgroundColor)
@@ -1179,7 +1140,7 @@ struct ValentineRightSidebarView: View {
     
     private var pomodoroStatusSubtitle: String {
         if pomodoro.isCompletedAlertVisible {
-            return "Terminé"
+            return "Temps écoulé"
         }
         if pomodoro.isRunning {
             return "En cours…"
@@ -1455,6 +1416,161 @@ private struct ValentineHeadingRowView: View {
     }
 }
 
+private struct ValentineTomatoGauge: View {
+    let progress: Double
+    let isRunning: Bool
+    let isCompleted: Bool
+
+    private static let tomatoRed = Color(red: 0.88, green: 0.22, blue: 0.18)
+    private static let stemGreen = Color(red: 0.22, green: 0.56, blue: 0.24)
+
+    private var clampedProgress: Double {
+        min(max(progress, 0), 1)
+    }
+
+    private var isActiveSession: Bool {
+        isRunning || clampedProgress > 0
+    }
+
+    /// Au repos (0 % et en pause initiale), la tomate s'affiche pleine ; en session, elle se remplit de 0 à 100 %
+    private var fillRatio: CGFloat {
+        if isCompleted || !isActiveSession {
+            return 1.0
+        }
+        return CGFloat(clampedProgress)
+    }
+
+    private var activeFillColor: Color {
+        if isCompleted || !isActiveSession {
+            return Self.tomatoRed
+        }
+        // Mûrit du vert tendre au rouge tomate sur tous les thèmes
+        return Color(
+            red: 0.34 + (0.88 - 0.34) * clampedProgress,
+            green: 0.66 + (0.22 - 0.66) * clampedProgress,
+            blue: 0.30 + (0.18 - 0.30) * clampedProgress
+        )
+    }
+
+    var body: some View {
+        let bodyWidth: CGFloat = 68
+        let bodyHeight: CGFloat = 56
+
+        ZStack(alignment: .top) {
+            // Corps de la tomate (décalé vers le bas pour laisser place au calice)
+            ZStack {
+                // 1. Silhouette de fond translucide (toujours visible)
+                TomatoBodyShape()
+                    .fill(Color.primary.opacity(0.08))
+
+                // 2. Remplissage progressif de bas en haut
+                TomatoBodyShape()
+                    .fill(activeFillColor)
+                    .mask(
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            Rectangle()
+                                .frame(height: bodyHeight * fillRatio)
+                        }
+                    )
+
+                // 3. Reflet courbe discret en haut à gauche
+                Ellipse()
+                    .fill(Color.white.opacity(0.28))
+                    .frame(width: 14, height: 6.5)
+                    .rotationEffect(.degrees(-26))
+                    .offset(x: -15, y: -11)
+
+                // 4. Contour fin pour une finition nette sur tous les fonds
+                TomatoBodyShape()
+                    .stroke(
+                        (isActiveSession ? activeFillColor : Color.primary).opacity(0.28),
+                        lineWidth: 1.25
+                    )
+            }
+            .frame(width: bodyWidth, height: bodyHeight)
+            .offset(y: 11)
+
+            // Calice à feuilles et tige au sommet
+            TomatoCalyxShape()
+                .fill(Self.stemGreen)
+                .frame(width: 34, height: 18)
+        }
+        .frame(width: 74, height: 70)
+        .scaleEffect(isCompleted ? 1.07 : 1.0)
+    }
+}
+
+/// Silhouette organique de tomate (légèrement rebondie et creusée au sommet)
+private struct TomatoBodyShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let w = rect.width
+        let h = rect.height
+        let midX = rect.midX
+
+        // Départ dans le léger creux sous le pédoncule
+        path.move(to: CGPoint(x: midX, y: rect.minY + h * 0.08))
+
+        // Épaule et flanc droits
+        path.addCurve(
+            to: CGPoint(x: rect.maxX, y: rect.minY + h * 0.48),
+            control1: CGPoint(x: midX + w * 0.28, y: rect.minY - h * 0.04),
+            control2: CGPoint(x: rect.maxX, y: rect.minY + h * 0.16)
+        )
+
+        // Base droite jusqu'au pôle inférieur
+        path.addCurve(
+            to: CGPoint(x: midX, y: rect.maxY),
+            control1: CGPoint(x: rect.maxX, y: rect.minY + h * 0.82),
+            control2: CGPoint(x: midX + w * 0.26, y: rect.maxY)
+        )
+
+        // Base gauche remontant vers le flanc gauche
+        path.addCurve(
+            to: CGPoint(x: rect.minX, y: rect.minY + h * 0.48),
+            control1: CGPoint(x: midX - w * 0.26, y: rect.maxY),
+            control2: CGPoint(x: rect.minX, y: rect.minY + h * 0.82)
+        )
+
+        // Épaule gauche rejoignant le creux supérieur
+        path.addCurve(
+            to: CGPoint(x: midX, y: rect.minY + h * 0.08),
+            control1: CGPoint(x: rect.minX, y: rect.minY + h * 0.16),
+            control2: CGPoint(x: midX - w * 0.28, y: rect.minY - h * 0.04)
+        )
+
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct TomatoCalyxShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let midX = rect.midX
+        let baseY = rect.maxY * 0.68
+
+        // Tige centrale légèrement inclinée
+        path.move(to: CGPoint(x: midX - 1.6, y: baseY))
+        path.addLine(to: CGPoint(x: midX - 0.8, y: rect.minY))
+        path.addLine(to: CGPoint(x: midX + 1.8, y: rect.minY + 0.5))
+        path.addLine(to: CGPoint(x: midX + 1.6, y: baseY))
+
+        // Feuille droite étalée
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY * 0.88))
+        path.addLine(to: CGPoint(x: midX + 3.5, y: rect.maxY * 0.92))
+
+        // Feuille centrale tombante
+        path.addLine(to: CGPoint(x: midX, y: rect.maxY))
+
+        // Feuille gauche tombante et étalée
+        path.addLine(to: CGPoint(x: midX - 3.5, y: rect.maxY * 0.92))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.midY * 0.88))
+        path.closeSubpath()
+        return path
+    }
+}
 // MARK: - Parseur Markdown
 
 private enum ValentineMarkdownOutlineParser {
