@@ -87,6 +87,12 @@ struct ValentineHeadingNode: Identifiable, Equatable {
     var children: [ValentineHeadingNode]
 }
 
+struct ValentineRepeatedWord: Identifiable, Equatable {
+    let id: String
+    let displayWord: String
+    let count: Int
+}
+
 struct ValentineDocumentStatistics: Equatable {
     let characters: Int
     let words: Int
@@ -95,6 +101,7 @@ struct ValentineDocumentStatistics: Equatable {
     let lines: Int
     let paragraphs: Int
     let readingTimeLabel: String
+    let topRepeatedWords: [ValentineRepeatedWord]
 
     static let empty = ValentineDocumentStatistics(
         characters: 0,
@@ -103,7 +110,8 @@ struct ValentineDocumentStatistics: Equatable {
         wordsPerSentenceLabel: "0",
         lines: 0,
         paragraphs: 0,
-        readingTimeLabel: "0 min"
+        readingTimeLabel: "0 min",
+        topRepeatedWords: []
     )
 
     private static let averageFormatter: NumberFormatter = {
@@ -123,6 +131,33 @@ struct ValentineDocumentStatistics: Equatable {
     private static let hrLineRegex = try! NSRegularExpression(pattern: #"(?m)^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
     private static let tableSeparatorRegex = try! NSRegularExpression(pattern: #"(?m)^[ \t]*\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*$"#)
     private static let inlineMarkersRegex = try! NSRegularExpression(pattern: #"(\*\*\*|___|\*\*|__|~~|==|`)|(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#)
+
+    private static let stopWords: Set<String> = [
+        // Français
+        "les", "des", "une", "dans", "pour", "par", "sur", "avec", "sans", "sous",
+        "vers", "chez", "entre", "parmi", "selon", "contre", "malgré", "hors",
+        "que", "qui", "quoi", "dont", "où", "quand", "comment", "pourquoi", "combien",
+        "est", "sont", "était", "étaient", "être", "avoir", "ont", "avait", "avaient",
+        "fait", "faire", "peut", "peuvent", "doit", "doivent", "faut", "va", "vont",
+        "mais", "ou", "et", "donc", "or", "ni", "car", "si", "sinon", "puis", "ensuite",
+        "alors", "ainsi", "aussi", "encore", "déjà", "toujours", "jamais", "rien",
+        "tout", "tous", "toute", "toutes", "autre", "autres", "même", "mêmes",
+        "quel", "quelle", "quels", "quelles", "chaque", "quelque", "quelques",
+        "plus", "moins", "très", "trop", "peu", "beaucoup", "bien", "mal",
+        "pas", "non", "oui", "ici", "là", "ceci", "cela", "ça", "cet", "cette", "ces",
+        "mon", "ton", "son", "notre", "votre", "leur", "leurs", "mes", "tes", "ses", "nos", "vos",
+        "nous", "vous", "ils", "elles", "elle", "lui", "eux", "moi", "toi", "soi",
+        "aux", "du", "au", "en", "ne", "se", "ce", "de", "la", "le", "un",
+        // Anglais
+        "the", "and", "for", "are", "but", "not", "you", "all", "any", "can", "had",
+        "her", "was", "one", "our", "out", "has", "his", "how", "its", "may", "new",
+        "now", "old", "see", "two", "way", "who", "did", "get", "let", "put", "say",
+        "she", "too", "use", "that", "with", "have", "this", "will", "your", "from",
+        "they", "been", "call", "come", "each", "find", "into", "just", "know",
+        "like", "long", "look", "make", "many", "more", "most", "much", "must", "only",
+        "over", "such", "take", "than", "them", "then", "there", "these", "thing",
+        "those", "time", "very", "what", "when", "where", "which", "while", "would", "about"
+    ]
 
     static func compute(from text: String) -> ValentineDocumentStatistics {
         guard !text.isEmpty else { return .empty }
@@ -167,6 +202,7 @@ struct ValentineDocumentStatistics: Equatable {
         }
 
         let readingTimeLabel = formatReadingTime(wordCount: words)
+        let topRepeatedWords = computeTopRepeatedWords(from: cleanedText)
 
         return ValentineDocumentStatistics(
             characters: characters,
@@ -175,8 +211,51 @@ struct ValentineDocumentStatistics: Equatable {
             wordsPerSentenceLabel: wordsPerSentenceLabel,
             lines: lines,
             paragraphs: paragraphs,
-            readingTimeLabel: readingTimeLabel
+            readingTimeLabel: readingTimeLabel,
+            topRepeatedWords: topRepeatedWords
         )
+    }
+
+    private static func computeTopRepeatedWords(from cleanedText: String, limit: Int = 10) -> [ValentineRepeatedWord] {
+        guard !cleanedText.isEmpty else { return [] }
+
+        var counts: [String: (display: String, count: Int)] = [:]
+
+        cleanedText.enumerateSubstrings(
+            in: cleanedText.startIndex..<cleanedText.endIndex,
+            options: [.byWords]
+        ) { substring, _, _, _ in
+            guard let rawWord = substring else { return }
+            let trimmed = rawWord.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+            guard trimmed.count >= 3 else { return }
+            if trimmed.allSatisfy(\.isNumber) { return }
+
+            let normalized = trimmed.lowercased()
+            guard !stopWords.contains(normalized) else { return }
+
+            if let existing = counts[normalized] {
+                counts[normalized] = (display: existing.display, count: existing.count + 1)
+            } else {
+                counts[normalized] = (display: normalized, count: 1)
+            }
+        }
+
+        return counts
+            .filter { $0.value.count >= 2 }
+            .sorted { lhs, rhs in
+                if lhs.value.count != rhs.value.count {
+                    return lhs.value.count > rhs.value.count
+                }
+                return lhs.key.localizedStandardCompare(rhs.key) == .orderedAscending
+            }
+            .prefix(limit)
+            .map { entry in
+                ValentineRepeatedWord(
+                    id: entry.key,
+                    displayWord: entry.value.display,
+                    count: entry.value.count
+                )
+            }
     }
 
     private static func stripMarkdownSyntax(from source: String) -> String {
@@ -369,6 +448,8 @@ struct ValentineRightSidebarView: View {
     @State private var collapsedNodeIDs: Set<String> = []
     @State private var draggedHeadingID: String?
     @State private var statistics: ValentineDocumentStatistics = .empty
+    @State private var inspectedRepeatedWord: String?
+    @State private var inspectedOccurrenceIndex: Int = 0
     @State private var caretLocation: Int = 0
     @State private var statisticsWorkItem: DispatchWorkItem?
     @State private var targetDraft: String = ""
@@ -645,24 +726,24 @@ struct ValentineRightSidebarView: View {
                 } else {
                     let activeHeadingID = resolveActiveHeadingID()
 
-                                        VStack(alignment: .leading, spacing: 0) {
-                                            ForEach(headingTree) { node in
-                                                ValentineHeadingBranchView(
-                                                    node: node,
-                                                    depth: 0,
-                                                    activeHeadingID: activeHeadingID,
-                                                    collapsedNodeIDs: $collapsedNodeIDs,
-                                                    draggedHeadingID: $draggedHeadingID,
-                                                    onSelect: navigateToHeading(_:),
-                                                    onMove: moveHeadingSection(sourceID:target:position:)
-                                                )
-                                            }
-                                        }
-                                        .padding(6)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                .fill(Color.primary.opacity(0.045))
-                                        )
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(headingTree) { node in
+                            ValentineHeadingBranchView(
+                                node: node,
+                                depth: 0,
+                                activeHeadingID: activeHeadingID,
+                                collapsedNodeIDs: $collapsedNodeIDs,
+                                draggedHeadingID: $draggedHeadingID,
+                                onSelect: navigateToHeading(_:),
+                                onMove: moveHeadingSection(sourceID:target:position:)
+                            )
+                        }
+                    }
+                    .padding(6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.primary.opacity(0.045))
+                    )
                 }
             }
             .padding(.horizontal, 12)
@@ -757,6 +838,81 @@ struct ValentineRightSidebarView: View {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(Color.primary.opacity(0.045))
                 )
+
+                if !statistics.topRepeatedWords.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("TOP DES RÉPÉTITIONS")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .tracking(0.6)
+                                .foregroundStyle(.secondary)
+
+                            Spacer()
+
+                            Text("Top \(statistics.topRepeatedWords.count)")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(.tertiary)
+                        }
+
+                        VStack(spacing: 0) {
+                            let maxCount = max(1, statistics.topRepeatedWords.first?.count ?? 1)
+
+                            ForEach(Array(statistics.topRepeatedWords.enumerated()), id: \.element.id) { index, item in
+                                let isSelectedWord = inspectedRepeatedWord == item.id
+
+                                Button {
+                                    jumpToNextOccurrence(of: item.id)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Text("\(index + 1).")
+                                            .font(.system(size: 10.5, weight: .medium))
+                                            .monospacedDigit()
+                                            .foregroundStyle(.tertiary)
+                                            .frame(width: 18, alignment: .trailing)
+
+                                        Text(item.displayWord)
+                                            .font(.system(size: 12, weight: isSelectedWord ? .semibold : .regular))
+                                            .foregroundStyle(isSelectedWord ? themeAccentColor : .primary)
+                                            .lineLimit(1)
+
+                                        Spacer(minLength: 6)
+
+                                        Capsule()
+                                            .fill(themeAccentColor.opacity(isSelectedWord ? 0.35 : 0.16))
+                                            .frame(
+                                                width: max(8, 36 * (CGFloat(item.count) / CGFloat(maxCount))),
+                                                height: 4
+                                            )
+
+                                        Text("\(formattedNumber(item.count))×")
+                                            .font(.system(size: 11.5, weight: .medium))
+                                            .monospacedDigit()
+                                            .foregroundStyle(isSelectedWord ? themeAccentColor : .secondary)
+                                            .frame(minWidth: 28, alignment: .trailing)
+                                    }
+                                    .padding(.vertical, 7)
+                                    .padding(.horizontal, 4)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help("Cliquer pour localiser les occurrences de « \(item.displayWord) »")
+
+                                if index < statistics.topRepeatedWords.count - 1 {
+                                    Divider()
+                                        .opacity(0.35)
+                                        .padding(.leading, 26)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.primary.opacity(0.045))
+                        )
+                    }
+                    .padding(.top, 4)
+                }
             }
             .padding(.horizontal, 12)
             .padding(.top, 8)
@@ -1205,15 +1361,50 @@ struct ValentineRightSidebarView: View {
         return formatter
     }()
 
-    // MARK: - Navigation & réorganisation de la table des matières
+    // MARK: - Navigation, répétitions & réorganisation de la table des matières
 
     private func navigateToHeading(_ node: ValentineHeadingNode) {
         let maxLen = (text as NSString).length
         let safeTargetLoc = min(max(0, node.titleRange.location), maxLen)
-        let safeTargetLen = min(node.titleRange.length, maxLen - safeTargetLoc)
-        let targetRange = NSRange(location: safeTargetLoc, length: safeTargetLen)
+        let targetRange = NSRange(location: safeTargetLoc, length: 0)
 
         caretLocation = safeTargetLoc
+        NotificationCenter.default.post(
+            name: .valentineNavigateToRange,
+            object: NSValue(range: targetRange)
+        )
+    }
+
+    private func jumpToNextOccurrence(of normalizedWord: String) {
+        guard !text.isEmpty else { return }
+
+        var matches: [NSRange] = []
+        text.enumerateSubstrings(
+            in: text.startIndex..<text.endIndex,
+            options: [.byWords]
+        ) { substring, substringRange, _, _ in
+            guard let rawWord = substring else { return }
+            let trimmed = rawWord.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+            if trimmed.lowercased() == normalizedWord {
+                matches.append(NSRange(substringRange, in: text))
+            }
+        }
+
+        guard !matches.isEmpty else { return }
+
+        if inspectedRepeatedWord == normalizedWord {
+            inspectedOccurrenceIndex = (inspectedOccurrenceIndex + 1) % matches.count
+        } else {
+            inspectedRepeatedWord = normalizedWord
+            if let nextAfterCaret = matches.firstIndex(where: { $0.location >= caretLocation }) {
+                inspectedOccurrenceIndex = nextAfterCaret
+            } else {
+                inspectedOccurrenceIndex = 0
+            }
+        }
+
+        let targetRange = matches[inspectedOccurrenceIndex]
+        caretLocation = targetRange.location
         NotificationCenter.default.post(
             name: .valentineNavigateToRange,
             object: NSValue(range: targetRange)
@@ -1281,6 +1472,8 @@ struct ValentineRightSidebarView: View {
 
         if source.isEmpty {
             statistics = .empty
+            inspectedRepeatedWord = nil
+            inspectedOccurrenceIndex = 0
             return
         }
 
@@ -1289,6 +1482,11 @@ struct ValentineRightSidebarView: View {
             DispatchQueue.main.async {
                 guard self.text == source else { return }
                 self.statistics = stats
+                if let inspected = self.inspectedRepeatedWord,
+                   !stats.topRepeatedWords.contains(where: { $0.id == inspected }) {
+                    self.inspectedRepeatedWord = nil
+                    self.inspectedOccurrenceIndex = 0
+                }
             }
         }
         statisticsWorkItem = workItem
@@ -1592,7 +1790,6 @@ private struct ValentineHeadingDropDelegate: DropDelegate {
         }
     }
 }
-
 
 // MARK: - Jauge tomate Pomodoro
 

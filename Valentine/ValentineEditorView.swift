@@ -485,7 +485,8 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 let targetRange = rangeValue.rangeValue
                 let maxLen = (textView.string as NSString).length
                 let safeLocation = min(max(0, targetRange.location), maxLen)
-                let caretRange = NSRange(location: safeLocation, length: 0)
+                let safeLength = min(max(0, targetRange.length), maxLen - safeLocation)
+                let caretRange = NSRange(location: safeLocation, length: safeLength)
 
                 window.makeFirstResponder(textView)
                 textView.setSelectedRange(caretRange)
