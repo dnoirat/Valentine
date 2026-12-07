@@ -1114,7 +1114,7 @@ enum ValentineMarkdownHTMLConverter {
             color: var(--secondary);
           }
           kbd {
-            font-family: "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
+            font-family: "Source Code Pro", "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
             font-size: 0.84em;
             color: var(--text);
             background: var(--surface);
@@ -1128,7 +1128,7 @@ enum ValentineMarkdownHTMLConverter {
             line-height: 0;
           }
           code {
-            font-family: "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
+            font-family: "Source Code Pro", "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
             font-size: 0.90em;
             color: var(--accent);
             background: rgba(0, 0, 0, 0.055);
