@@ -29,6 +29,10 @@ final class MarkdownHighlighter {
     private var boldItalicFont: NSFont
     private var footnoteRefFont: NSFont
     private var headingFonts: [Int: NSFont]
+    private var headingParagraphStyles: [Int: NSParagraphStyle]
+    private var firstLineHeadingParagraphStyles: [Int: NSParagraphStyle]
+    private var bulletListStyleCache: [Int: NSParagraphStyle] = [:]
+    private var baseCharWidth: CGFloat
     private var defaultParagraphStyle: NSParagraphStyle
     private var flatParagraphStyle: NSParagraphStyle
     private var listParagraphStyle: NSParagraphStyle
@@ -44,14 +48,33 @@ final class MarkdownHighlighter {
     private var highlightTextColor: NSColor
     private let hiddenMarkerFont = NSFont.systemFont(ofSize: 0.01)
 
+    // Cache structurel pour éviter de re-scanner le document entier lors d'un simple déplacement de curseur
+    private struct StructuralScanCache {
+        let text: String
+        let columnWidth: CGFloat
+        let documentURL: URL?
+        let codeBlockRanges: [NSRange]
+        let tables: [MarkdownTableBlock]
+        let images: [ValentineRenderedImage]
+        let scannedHeadings: [HeadingRenderer.ScannedHeading]
+        let headingIndexByLocation: [Int: Int]
+    }
+    private var structuralCache: StructuralScanCache?
+
     init(typography: ValentineTypographySnapshot = .default) {
         self.typography = typography
-        self.baseFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .regular)
+        let initialBaseFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .regular)
+        let initialHeadingFonts = Self.buildHeadingFonts(for: typography)
+        self.baseFont = initialBaseFont
         self.boldFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .bold)
         self.italicFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .regular, italic: true)
         self.boldItalicFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .bold, italic: true)
         self.footnoteRefFont = typography.fontFamily.makeFont(size: max(11, typography.fontSize - 2), weight: .bold)
-        self.headingFonts = Self.buildHeadingFonts(for: typography)
+        self.headingFonts = initialHeadingFonts
+        let builtHeadingStyles = Self.buildHeadingParagraphStyles(for: typography, headingFonts: initialHeadingFonts)
+        self.headingParagraphStyles = builtHeadingStyles.regular
+        self.firstLineHeadingParagraphStyles = builtHeadingStyles.firstLine
+        self.baseCharWidth = ("0" as NSString).size(withAttributes: [.font: initialBaseFont]).width
         self.defaultParagraphStyle = Self.buildParagraphStyle(
             lineSpacing: typography.lineSpacing,
             paragraphSpacing: typography.paragraphSpacing,
@@ -84,12 +107,20 @@ final class MarkdownHighlighter {
     func updateTypography(_ newTypography: ValentineTypographySnapshot) -> Bool {
         guard newTypography != typography else { return false }
         typography = newTypography
+        structuralCache = nil
+        bulletListStyleCache.removeAll()
+
         baseFont = newTypography.fontFamily.makeFont(size: newTypography.fontSize, weight: .regular)
         boldFont = newTypography.fontFamily.makeFont(size: newTypography.fontSize, weight: .bold)
         italicFont = newTypography.fontFamily.makeFont(size: newTypography.fontSize, weight: .regular, italic: true)
         boldItalicFont = newTypography.fontFamily.makeFont(size: newTypography.fontSize, weight: .bold, italic: true)
         footnoteRefFont = newTypography.fontFamily.makeFont(size: max(11, newTypography.fontSize - 2), weight: .bold)
         headingFonts = Self.buildHeadingFonts(for: newTypography)
+        let builtHeadingStyles = Self.buildHeadingParagraphStyles(for: newTypography, headingFonts: headingFonts)
+        headingParagraphStyles = builtHeadingStyles.regular
+        firstLineHeadingParagraphStyles = builtHeadingStyles.firstLine
+        baseCharWidth = ("0" as NSString).size(withAttributes: [.font: baseFont]).width
+
         defaultParagraphStyle = Self.buildParagraphStyle(
             lineSpacing: newTypography.lineSpacing,
             paragraphSpacing: newTypography.paragraphSpacing,
@@ -130,38 +161,44 @@ final class MarkdownHighlighter {
     ) {
         let fullLength = textStorage.length
         let fullRange = NSRange(location: 0, length: fullLength)
-        guard fullLength > 0 else { return }
+        guard fullLength > 0 else {
+            structuralCache = nil
+            return
+        }
 
         let text = textStorage.string
         let nsText = text as NSString
-
-        let codeBlockRanges = CodeBlockRenderer.findCodeBlockRanges(in: text)
         let effectiveColumnWidth = editorColumnWidth ?? typography.maxColumnWidth
-        let tables = TableRenderer.findTables(
-            in: text,
-            excluding: codeBlockRanges,
-            regularFont: baseFont,
-            headerFont: boldFont,
-            editorColumnWidth: effectiveColumnWidth
-        )
-        let images = ImageRenderer.findImages(
-            in: text,
-            excluding: codeBlockRanges + tables.map(\.fullRange),
+
+        let structure = resolveStructuralScan(
+            for: text,
+            nsText: nsText,
+            effectiveColumnWidth: effectiveColumnWidth,
             documentURL: documentURL,
-            editorColumnWidth: effectiveColumnWidth,
             onAsyncImageReady: onAsyncImageReady
         )
-        let scannedHeadings = HeadingRenderer.scanHeadings(in: nsText)
+
+        let codeBlockRanges = structure.codeBlockRanges
+        let tables = structure.tables
+        let images = structure.images
+        let scannedHeadings = structure.scannedHeadings
+        let headingIndexByLocation = structure.headingIndexByLocation
+
+        let hasComments = text.contains("%%")
+        var allCommentMatches: [NSTextCheckingResult]?
+        if hasComments {
+            allCommentMatches = Self.commentRegex.matches(in: text, options: [], range: fullRange)
+        }
 
         let targetRange: NSRange
         if let editedRange, fullLength > 2_000 {
-                    let contextStart = max(0, editedRange.location - 400)
-                    let contextEnd = min(fullLength, NSMaxRange(editedRange) + 400)
-                    var expanded = nsText.lineRange(for: NSRange(location: contextStart, length: contextEnd - contextStart))
-                    if NSMaxRange(expanded) < fullLength {
-                        let nextLine = nsText.lineRange(for: NSRange(location: NSMaxRange(expanded), length: 0))
-                        expanded = NSUnionRange(expanded, nextLine)
-                    }
+            let contextStart = max(0, editedRange.location - 400)
+            let contextEnd = min(fullLength, NSMaxRange(editedRange) + 400)
+            var expanded = nsText.lineRange(for: NSRange(location: contextStart, length: contextEnd - contextStart))
+            if NSMaxRange(expanded) < fullLength {
+                let nextLine = nsText.lineRange(for: NSRange(location: NSMaxRange(expanded), length: 0))
+                expanded = NSUnionRange(expanded, nextLine)
+            }
 
             for blockRange in codeBlockRanges where rangesOverlapOrTouch(blockRange, expanded) {
                 expanded = NSUnionRange(expanded, blockRange)
@@ -172,7 +209,7 @@ final class MarkdownHighlighter {
             for image in images where rangesOverlapOrTouch(image.lineRange, expanded) {
                 expanded = NSUnionRange(expanded, image.lineRange)
             }
-            if let textView {
+            if let textView, !scannedHeadings.isEmpty {
                 for (idx, item) in scannedHeadings.enumerated() where HeadingRenderer.isHeadingCollapsed(at: item.lineRange.location, in: textView) {
                     let foldRange = HeadingRenderer.foldableContentRange(forHeadingAt: idx, in: scannedHeadings, textLength: nsText.length)
                     let sectionRange = NSUnionRange(item.lineRange, foldRange)
@@ -182,9 +219,8 @@ final class MarkdownHighlighter {
                 }
             }
 
-            Self.commentRegex.enumerateMatches(in: text, options: [], range: fullRange) { match, _, _ in
-                guard let match else { return }
-                if rangesOverlapOrTouch(match.range, expanded) {
+            if let commentMatches = allCommentMatches {
+                for match in commentMatches where rangesOverlapOrTouch(match.range, expanded) {
                     expanded = NSUnionRange(expanded, match.range)
                 }
             }
@@ -326,61 +362,61 @@ final class MarkdownHighlighter {
         let excludedRanges = codeBlockRanges + renderedTableRanges + renderedImageRanges
 
         // 3. Titres (# Titre) — triangle ▼/▶ en marge, syntaxe # éditable au curseur
-        applyRegex(Self.headingRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            let hashesRange = match.range(at: 1)
-            let spaceRange = match.range(at: 2)
-            let markerRange = NSRange(location: hashesRange.location, length: hashesRange.length + spaceRange.length)
+        if !scannedHeadings.isEmpty {
+            applyRegex(Self.headingRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                let hashesRange = match.range(at: 1)
+                let spaceRange = match.range(at: 2)
+                let markerRange = NSRange(location: hashesRange.location, length: hashesRange.length + spaceRange.length)
 
-            let level = hashesRange.length
-            let headingFont = self.headingFonts[level] ?? self.boldFont
-            let lineRange = nsText.lineRange(for: match.range)
+                let level = hashesRange.length
+                let headingFont = self.headingFonts[level] ?? self.boldFont
+                let lineRange = nsText.lineRange(for: match.range)
 
-            let isCaretOnLine: Bool
-            if let selectedRange {
-                if selectedRange.length == 0 {
-                    isCaretOnLine = selectedRange.location >= lineRange.location
-                        && selectedRange.location <= NSMaxRange(lineRange)
-                        && (selectedRange.location < NSMaxRange(lineRange) || NSMaxRange(lineRange) == nsText.length)
+                let isCaretOnLine: Bool
+                if let selectedRange {
+                    if selectedRange.length == 0 {
+                        isCaretOnLine = selectedRange.location >= lineRange.location
+                            && selectedRange.location <= NSMaxRange(lineRange)
+                            && (selectedRange.location < NSMaxRange(lineRange) || NSMaxRange(lineRange) == nsText.length)
+                    } else {
+                        isCaretOnLine = NSIntersectionRange(selectedRange, lineRange).length > 0
+                    }
                 } else {
-                    isCaretOnLine = NSIntersectionRange(selectedRange, lineRange).length > 0
+                    isCaretOnLine = false
                 }
-            } else {
-                isCaretOnLine = false
-            }
 
-            let isCollapsed = textView.map { HeadingRenderer.isHeadingCollapsed(at: match.range.location, in: $0) } ?? false
-            let hasContent: Bool = {
-                guard let idx = scannedHeadings.firstIndex(where: { $0.lineRange.location == match.range.location }) else {
-                    return false
+                let isCollapsed = textView.map { HeadingRenderer.isHeadingCollapsed(at: match.range.location, in: $0) } ?? false
+                let hasContent: Bool = {
+                    guard let idx = headingIndexByLocation[match.range.location] else {
+                        return false
+                    }
+                    return HeadingRenderer.foldableContentRange(forHeadingAt: idx, in: scannedHeadings, textLength: nsText.length).length > 0
+                }()
+
+                let headingStyle = (match.range.location == 0
+                    ? self.firstLineHeadingParagraphStyles[level]
+                    : self.headingParagraphStyles[level]) ?? self.flatParagraphStyle
+
+                let renderedHeading = ValentineRenderedHeading(
+                    level: level,
+                    lineRange: match.range,
+                    markerRange: markerRange,
+                    isCollapsed: isCollapsed,
+                    hasFoldableContent: hasContent
+                )
+
+                textStorage.addAttributes([
+                    .font: headingFont,
+                    .foregroundColor: self.textColor,
+                    .paragraphStyle: headingStyle,
+                    .valentineHeading: renderedHeading
+                ], range: match.range)
+
+                if isCaretOnLine {
+                    textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: markerRange)
+                } else {
+                    self.hideRange(markerRange, in: textStorage)
                 }
-                return HeadingRenderer.foldableContentRange(forHeadingAt: idx, in: scannedHeadings, textLength: nsText.length).length > 0
-            }()
-
-            let headingParagraphStyle = NSMutableParagraphStyle()
-            headingParagraphStyle.lineSpacing = self.typography.lineSpacing
-            headingParagraphStyle.paragraphSpacing = self.typography.paragraphSpacing
-            headingParagraphStyle.paragraphSpacingBefore = match.range.location == 0 ? 0 : round(headingFont.pointSize * 0.45)
-            headingParagraphStyle.lineBreakMode = .byWordWrapping
-
-            let renderedHeading = ValentineRenderedHeading(
-                level: level,
-                lineRange: match.range,
-                markerRange: markerRange,
-                isCollapsed: isCollapsed,
-                hasFoldableContent: hasContent
-            )
-
-            textStorage.addAttributes([
-                .font: headingFont,
-                .foregroundColor: self.textColor,
-                .paragraphStyle: headingParagraphStyle,
-                .valentineHeading: renderedHeading
-            ], range: match.range)
-
-            if isCaretOnLine {
-                textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: markerRange)
-            } else {
-                self.hideRange(markerRange, in: textStorage)
             }
         }
 
@@ -418,16 +454,10 @@ final class MarkdownHighlighter {
         // 5. Listes à puces (- / * / +) — avec retrait suspendu selon le niveau
         applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let indentStr = nsText.substring(with: match.range(at: 1))
-            let expandedIndent = indentStr.replacingOccurrences(of: "\t", with: "  ")
-            let prefixChars = CGFloat(expandedIndent.count + 2)
-            let charWidth = ("0" as NSString).size(withAttributes: [.font: self.baseFont]).width
-            let hangIndent = round(charWidth * prefixChars)
-
-            let listStyle = NSMutableParagraphStyle()
-            listStyle.lineSpacing = self.typography.lineSpacing
-            listStyle.lineBreakMode = .byWordWrapping
-            listStyle.firstLineHeadIndent = 0
-            listStyle.headIndent = hangIndent
+            let expandedIndentCount = indentStr.reduce(into: 0) { count, ch in
+                count += (ch == "\t") ? 2 : 1
+            }
+            let listStyle = self.bulletListParagraphStyle(forIndentColumns: expandedIndentCount)
 
             textStorage.addAttribute(.paragraphStyle, value: listStyle, range: match.range)
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 2))
@@ -588,75 +618,167 @@ final class MarkdownHighlighter {
             textStorage.addAttribute(.backgroundColor, value: self.codeFillColor, range: match.range(at: 0))
         }
 
-        // 16. Commentaires (%%texte%%)
-        applyRegex(Self.commentRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            let openMarker = match.range(at: 1)
-            let commentBodyRange = match.range(at: 2)
-            let closeMarker = match.range(at: 3)
+        // 16. Commentaires (%%texte%%) — réutilise les correspondances déjà calculées
+        if let commentMatches = allCommentMatches {
+            for match in commentMatches {
+                let intersection = NSIntersectionRange(match.range, targetRange)
+                guard intersection.length > 0 else { continue }
+                let intersectsExcluded = excludedRanges.contains { NSIntersectionRange($0, match.range).length > 0 }
+                guard !intersectsExcluded else { continue }
 
-            textStorage.addAttributes([
-                .font: self.italicFont,
-                .foregroundColor: self.secondaryColor
-            ], range: commentBodyRange)
-            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
-            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
-        }
-        
-        // 16 bis. Esprit machine à écrire : alinéa uniquement en début de paragraphe (après ligne vide)
-                if typography.firstLineIndentPoints > 0 {
-                    var pos = targetRange.location
-                    let endPos = NSMaxRange(targetRange)
-                    while pos < endPos {
-                        let lineRange = nsText.lineRange(for: NSRange(location: pos, length: 0))
-                        pos = NSMaxRange(lineRange)
+                let openMarker = match.range(at: 1)
+                let commentBodyRange = match.range(at: 2)
+                let closeMarker = match.range(at: 3)
 
-                        guard lineRange.location > 0 else { continue }
-                        let currentStyle = textStorage.attribute(.paragraphStyle, at: lineRange.location, effectiveRange: nil) as? NSParagraphStyle
-                        guard currentStyle === defaultParagraphStyle else { continue }
-
-                        let prevLineRange = nsText.lineRange(for: NSRange(location: lineRange.location - 1, length: 0))
-                        let prevLineTrimmed = nsText.substring(with: prevLineRange).trimmingCharacters(in: .whitespacesAndNewlines)
-                        let currentLineTrimmed = nsText.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
-
-                        if !prevLineTrimmed.isEmpty && !currentLineTrimmed.isEmpty {
-                            textStorage.addAttribute(.paragraphStyle, value: flatParagraphStyle, range: lineRange)
-                        }
-                    }
-                }
-        
-        // 17. Masquage visuel des sections de titres repliées
-        if let textView {
-            let collapsedParagraphStyle = NSMutableParagraphStyle()
-            collapsedParagraphStyle.minimumLineHeight = 0.01
-            collapsedParagraphStyle.maximumLineHeight = 0.01
-            collapsedParagraphStyle.lineSpacing = 0
-            collapsedParagraphStyle.paragraphSpacing = 0
-            collapsedParagraphStyle.paragraphSpacingBefore = 0
-
-            for (idx, item) in scannedHeadings.enumerated() where HeadingRenderer.isHeadingCollapsed(at: item.lineRange.location, in: textView) {
-                let foldRange = HeadingRenderer.foldableContentRange(forHeadingAt: idx, in: scannedHeadings, textLength: nsText.length)
-                let clipped = NSIntersectionRange(foldRange, targetRange)
-                guard clipped.length > 0 else { continue }
-
-                textStorage.removeAttribute(.valentineHeading, range: clipped)
-                                textStorage.removeAttribute(.valentineBlockquote, range: clipped)
-                                textStorage.removeAttribute(.valentineHorizontalRule, range: clipped)
-                                textStorage.removeAttribute(.valentineCodeBlock, range: clipped)
-                                textStorage.removeAttribute(.valentineTable, range: clipped)
-                                textStorage.removeAttribute(.valentineImage, range: clipped)
                 textStorage.addAttributes([
-                    .valentineFolded: true,
-                    .font: hiddenMarkerFont,
-                    .foregroundColor: NSColor.clear,
-                    .backgroundColor: NSColor.clear,
-                    .paragraphStyle: collapsedParagraphStyle,
-                    .strikethroughStyle: 0,
-                    .underlineStyle: 0
-                ], range: clipped)
+                    .font: self.italicFont,
+                    .foregroundColor: self.secondaryColor
+                ], range: commentBodyRange)
+                textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
+                textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
+            }
+        }
+
+        // 16 bis. Esprit machine à écrire : alinéa uniquement en début de paragraphe (après ligne vide)
+        if typography.firstLineIndentPoints > 0 {
+            var pos = targetRange.location
+            let endPos = NSMaxRange(targetRange)
+            while pos < endPos {
+                let lineRange = nsText.lineRange(for: NSRange(location: pos, length: 0))
+                pos = NSMaxRange(lineRange)
+
+                guard lineRange.location > 0 else { continue }
+                let currentStyle = textStorage.attribute(.paragraphStyle, at: lineRange.location, effectiveRange: nil) as? NSParagraphStyle
+                guard currentStyle === defaultParagraphStyle else { continue }
+
+                let prevLineRange = nsText.lineRange(for: NSRange(location: lineRange.location - 1, length: 0))
+                let prevLineTrimmed = nsText.substring(with: prevLineRange).trimmingCharacters(in: .whitespacesAndNewlines)
+                let currentLineTrimmed = nsText.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
+
+                if !prevLineTrimmed.isEmpty && !currentLineTrimmed.isEmpty {
+                    textStorage.addAttribute(.paragraphStyle, value: flatParagraphStyle, range: lineRange)
+                }
+            }
+        }
+
+        // 17. Masquage visuel des sections de titres repliées
+        if let textView, !scannedHeadings.isEmpty {
+            let hasAnyCollapsed = scannedHeadings.contains {
+                HeadingRenderer.isHeadingCollapsed(at: $0.lineRange.location, in: textView)
+            }
+            if hasAnyCollapsed {
+                let collapsedParagraphStyle = NSMutableParagraphStyle()
+                collapsedParagraphStyle.minimumLineHeight = 0.01
+                collapsedParagraphStyle.maximumLineHeight = 0.01
+                collapsedParagraphStyle.lineSpacing = 0
+                collapsedParagraphStyle.paragraphSpacing = 0
+                collapsedParagraphStyle.paragraphSpacingBefore = 0
+
+                for (idx, item) in scannedHeadings.enumerated() where HeadingRenderer.isHeadingCollapsed(at: item.lineRange.location, in: textView) {
+                    let foldRange = HeadingRenderer.foldableContentRange(forHeadingAt: idx, in: scannedHeadings, textLength: nsText.length)
+                    let clipped = NSIntersectionRange(foldRange, targetRange)
+                    guard clipped.length > 0 else { continue }
+
+                    textStorage.removeAttribute(.valentineHeading, range: clipped)
+                    textStorage.removeAttribute(.valentineBlockquote, range: clipped)
+                    textStorage.removeAttribute(.valentineHorizontalRule, range: clipped)
+                    textStorage.removeAttribute(.valentineCodeBlock, range: clipped)
+                    textStorage.removeAttribute(.valentineTable, range: clipped)
+                    textStorage.removeAttribute(.valentineImage, range: clipped)
+                    textStorage.addAttributes([
+                        .valentineFolded: true,
+                        .font: hiddenMarkerFont,
+                        .foregroundColor: NSColor.clear,
+                        .backgroundColor: NSColor.clear,
+                        .paragraphStyle: collapsedParagraphStyle,
+                        .strikethroughStyle: 0,
+                        .underlineStyle: 0
+                    ], range: clipped)
+                }
             }
         }
 
         textStorage.endEditing()
+    }
+
+    // MARK: - Cache structurel & pré-filtrage
+
+    private func resolveStructuralScan(
+        for text: String,
+        nsText: NSString,
+        effectiveColumnWidth: CGFloat,
+        documentURL: URL?,
+        onAsyncImageReady: (() -> Void)?
+    ) -> StructuralScanCache {
+        if let cached = structuralCache,
+           cached.text == text,
+           abs(cached.columnWidth - effectiveColumnWidth) < 0.5,
+           cached.documentURL == documentURL {
+            return cached
+        }
+
+        let codeBlockRanges = text.contains("```")
+            ? CodeBlockRenderer.findCodeBlockRanges(in: text)
+            : []
+
+        let tables = text.contains("|")
+            ? TableRenderer.findTables(
+                in: text,
+                excluding: codeBlockRanges,
+                regularFont: baseFont,
+                headerFont: boldFont,
+                editorColumnWidth: effectiveColumnWidth
+            )
+            : []
+
+        let images = text.contains("![")
+            ? ImageRenderer.findImages(
+                in: text,
+                excluding: codeBlockRanges + tables.map(\.fullRange),
+                documentURL: documentURL,
+                editorColumnWidth: effectiveColumnWidth,
+                onAsyncImageReady: onAsyncImageReady
+            )
+            : []
+
+        let scannedHeadings = text.contains("#")
+            ? HeadingRenderer.scanHeadings(in: nsText)
+            : []
+
+        var headingIndexByLocation: [Int: Int] = [:]
+        headingIndexByLocation.reserveCapacity(scannedHeadings.count)
+        for (idx, item) in scannedHeadings.enumerated() {
+            headingIndexByLocation[item.lineRange.location] = idx
+        }
+
+        let fresh = StructuralScanCache(
+            text: text,
+            columnWidth: effectiveColumnWidth,
+            documentURL: documentURL,
+            codeBlockRanges: codeBlockRanges,
+            tables: tables,
+            images: images,
+            scannedHeadings: scannedHeadings,
+            headingIndexByLocation: headingIndexByLocation
+        )
+        structuralCache = fresh
+        return fresh
+    }
+
+    private func bulletListParagraphStyle(forIndentColumns indentColumns: Int) -> NSParagraphStyle {
+        if let cached = bulletListStyleCache[indentColumns] {
+            return cached
+        }
+        let prefixChars = CGFloat(indentColumns + 2)
+        let hangIndent = round(baseCharWidth * prefixChars)
+
+        let listStyle = NSMutableParagraphStyle()
+        listStyle.lineSpacing = typography.lineSpacing
+        listStyle.lineBreakMode = .byWordWrapping
+        listStyle.firstLineHeadIndent = 0
+        listStyle.headIndent = hangIndent
+        bulletListStyleCache[indentColumns] = listStyle
+        return listStyle
     }
 
     private func rangesOverlapOrTouch(_ lhs: NSRange, _ rhs: NSRange) -> Bool {
@@ -683,6 +805,34 @@ final class MarkdownHighlighter {
             result[level] = typography.fontFamily.makeFont(size: size, weight: weight)
         }
         return result
+    }
+
+    private static func buildHeadingParagraphStyles(
+        for typography: ValentineTypographySnapshot,
+        headingFonts: [Int: NSFont]
+    ) -> (regular: [Int: NSParagraphStyle], firstLine: [Int: NSParagraphStyle]) {
+        var regular: [Int: NSParagraphStyle] = [:]
+        var firstLine: [Int: NSParagraphStyle] = [:]
+
+        for level in 1...6 {
+            let fontSize = headingFonts[level]?.pointSize ?? typography.fontSize
+
+            let regStyle = NSMutableParagraphStyle()
+            regStyle.lineSpacing = typography.lineSpacing
+            regStyle.paragraphSpacing = typography.paragraphSpacing
+            regStyle.paragraphSpacingBefore = round(fontSize * 0.45)
+            regStyle.lineBreakMode = .byWordWrapping
+            regular[level] = regStyle
+
+            let firstStyle = NSMutableParagraphStyle()
+            firstStyle.lineSpacing = typography.lineSpacing
+            firstStyle.paragraphSpacing = typography.paragraphSpacing
+            firstStyle.paragraphSpacingBefore = 0
+            firstStyle.lineBreakMode = .byWordWrapping
+            firstLine[level] = firstStyle
+        }
+
+        return (regular: regular, firstLine: firstLine)
     }
 
     private static func buildParagraphStyle(
