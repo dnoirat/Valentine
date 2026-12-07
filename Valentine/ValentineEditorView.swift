@@ -337,7 +337,16 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
 
         let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
-        let textChanged = textView.string != text
+
+        let textChanged: Bool
+        if !fileChanged,
+           let emitted = context.coordinator.lastEditorEmittedText,
+           emitted == text {
+            textChanged = false
+        } else {
+            textChanged = textView.string != text
+        }
+        context.coordinator.lastEditorEmittedText = nil
 
         if previewJustClosed {
             context.coordinator.applyScrollProgress(scrollProgress, to: textView)
@@ -428,6 +437,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         var isSmartEmDashEnabled: Bool
         var isUpdatingFromSwiftUI = false
         var wasPreviewModeEnabled = false
+        var lastEditorEmittedText: String?
 
         private var selectionNotificationWorkItem: DispatchWorkItem?
         private var navigationObserver: NSObjectProtocol?
@@ -1007,7 +1017,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 return
             }
 
-            parent.text = textView.string
+            let updatedString = textView.string
+            lastEditorEmittedText = updatedString
+            parent.text = updatedString
             setModified(true)
 
             highlightPreservingScroll(in: textView, selection: selection)
@@ -1032,8 +1044,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             selectionNotificationWorkItem = nil
             NotificationCenter.default.post(
                 name: .valentineEditorSelectionDidChange,
-                object: textView.selectedRange().location,
-                userInfo: ["text": textView.string]
+                object: textView.selectedRange().location
             )
         }
 
