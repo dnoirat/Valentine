@@ -109,7 +109,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         )
     }
 
-    private func makeDefaultParagraphStyle(for snapshot: ValentineTypographySnapshot) -> NSMutableParagraphStyle {
+    fileprivate func makeDefaultParagraphStyle(for snapshot: ValentineTypographySnapshot) -> NSMutableParagraphStyle {
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineSpacing = snapshot.lineSpacing
         paragraphStyle.paragraphSpacing = snapshot.paragraphSpacing
@@ -118,7 +118,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         return paragraphStyle
     }
 
-    private func scheduleWindowAppearanceUpdate(_ snapshot: ValentineTypographySnapshot, for textView: NSTextView) {
+    fileprivate func scheduleWindowAppearanceUpdate(_ snapshot: ValentineTypographySnapshot, for textView: NSTextView) {
         DispatchQueue.main.async { [weak textView] in
             guard let window = textView?.window else { return }
             if !window.styleMask.contains(.fullSizeContentView) {
@@ -157,18 +157,20 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
     }
 
-    private func applyTypography(
+    fileprivate func applyTypography(
         _ snapshot: ValentineTypographySnapshot,
         to textView: ValentineTextView,
         in scrollView: NSScrollView
     ) {
         let paragraphStyle = makeDefaultParagraphStyle(for: snapshot)
+        let linkColor = snapshot.usesThemedAccents ? snapshot.accentColor : snapshot.syntaxColor
+
         textView.maxColumnWidth = snapshot.maxColumnWidth
         textView.editorBackgroundColor = snapshot.backgroundColor
         textView.defaultParagraphStyle = paragraphStyle
         textView.insertionPointColor = snapshot.insertionPointColor
         textView.linkTextAttributes = [
-            .foregroundColor: snapshot.accentColor,
+            .foregroundColor: linkColor,
             .underlineStyle: NSUnderlineStyle.single.rawValue,
             .cursor: NSCursor.pointingHand
         ]
@@ -242,13 +244,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             layoutManager.limitsLayoutForSuspiciousContents = true
         }
 
-        let linkColor = currentTypography.usesThemedAccents ? accentColor : currentTypography.syntaxColor
-        textView.linkTextAttributes = [
-            .foregroundColor: linkColor,
-            .underlineStyle: NSUnderlineStyle.single.rawValue,
-            .cursor: NSCursor.pointingHand
-        ]
-
         textView.isRichText = false
         textView.usesFontPanel = false
         textView.allowsUndo = true
@@ -279,11 +274,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         textView.insertionPointColor = accentColor
         textView.drawsBackground = false
         textView.backgroundColor = .clear
-        textView.linkTextAttributes = [
-            .foregroundColor: accentColor,
-            .underlineStyle: NSUnderlineStyle.single.rawValue,
-            .cursor: NSCursor.pointingHand
-        ]
 
         applyTypography(currentTypography, to: textView, in: scrollView)
 
@@ -444,6 +434,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         private var replaceDocumentObserver: NSObjectProtocol?
         private var insertImageObserver: NSObjectProtocol?
         private var boundsObserver: NSObjectProtocol?
+        private var appearanceCancellable: AnyCancellable?
         private var isApplyingTypographicSubstitution = false
         private var previousCaretLineRange: NSRange?
         private var isHandlingTextChange = false
@@ -464,6 +455,13 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             self.isSmartEmDashEnabled = typography.isSmartEmDashEnabled
             self.wasPreviewModeEnabled = parent.isPreviewModeEnabled
             super.init()
+
+            appearanceCancellable = NSApp?.publisher(for: \.effectiveAppearance)
+                .dropFirst()
+                .receive(on: RunLoop.main)
+                .sink { [weak self] _ in
+                    self?.handleSystemAppearanceChange()
+                }
 
             insertImageObserver = NotificationCenter.default.addObserver(
                 forName: .valentineInsertImage,
@@ -605,6 +603,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         deinit {
+            appearanceCancellable?.cancel()
             selectionNotificationWorkItem?.cancel()
             if let insertImageObserver {
                 NotificationCenter.default.removeObserver(insertImageObserver)
@@ -618,6 +617,33 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             if let boundsObserver {
                 NotificationCenter.default.removeObserver(boundsObserver)
             }
+        }
+
+        private func handleSystemAppearanceChange() {
+            let snapshot = parent.typography.snapshot
+            guard !snapshot.isRetroTerminal,
+                  let textView = activeTextView as? ValentineTextView,
+                  let scrollView = textView.enclosingScrollView else {
+                return
+            }
+
+            parent.applyTypography(snapshot, to: textView, in: scrollView)
+            parent.scheduleWindowAppearanceUpdate(snapshot, for: textView)
+
+            if let storage = textView.textStorage, storage.length > 0 {
+                highlighter.highlight(
+                    storage,
+                    editedRange: NSRange(location: 0, length: storage.length),
+                    selectedRange: textView.selectedRange(),
+                    editorColumnWidth: currentColumnWidth(for: textView),
+                    documentURL: fileURL,
+                    in: textView,
+                    onAsyncImageReady: { [weak textView] in
+                        textView?.needsDisplay = true
+                    }
+                )
+            }
+            textView.needsDisplay = true
         }
 
         func attach(textView: NSTextView) {

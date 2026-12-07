@@ -126,13 +126,15 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         self != .system
     }
 
+    private static var isSystemDark: Bool {
+        let match = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
+        return match == .darkAqua
+    }
+
     var isDark: Bool {
         switch self {
-        case .system:
-            let match = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
-            return match == .darkAqua
-        case .valentine, .macintosh1984:
-            return false
+        case .system, .valentine, .macintosh1984:
+            return Self.isSystemDark
         case .dosBlue, .wordStar, .greenPhosphor, .amberTerminal:
             return true
         }
@@ -140,10 +142,8 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
 
     var colorScheme: ColorScheme? {
         switch self {
-        case .system:
+        case .system, .valentine, .macintosh1984:
             return nil
-        case .valentine, .macintosh1984:
-            return .light
         case .dosBlue, .wordStar, .greenPhosphor, .amberTerminal:
             return .dark
         }
@@ -151,10 +151,8 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
 
     var appearance: NSAppearance? {
         switch self {
-        case .system:
+        case .system, .valentine, .macintosh1984:
             return nil
-        case .valentine, .macintosh1984:
-            return NSAppearance(named: .aqua)
         case .dosBlue, .wordStar, .greenPhosphor, .amberTerminal:
             return NSAppearance(named: .darkAqua)
         }
@@ -170,9 +168,19 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
                     : NSColor(calibratedWhite: 1.0, alpha: 1.0)
             }
         case .valentine:
-            return NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 1.0)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.110, green: 0.098, blue: 0.090, alpha: 1.0)
+                    : NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 1.0)
+            }
         case .macintosh1984:
-            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 0.055, alpha: 1.0)
+                    : NSColor(calibratedWhite: 1.0, alpha: 1.0)
+            }
         case .dosBlue:
             return NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
         case .wordStar:
@@ -194,9 +202,19 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
                     : NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.110, alpha: 1.0)
             }
         case .valentine:
-            return NSColor(calibratedRed: 0.106, green: 0.102, blue: 0.094, alpha: 1.0)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.929, green: 0.910, blue: 0.875, alpha: 1.0)
+                    : NSColor(calibratedRed: 0.106, green: 0.102, blue: 0.094, alpha: 1.0)
+            }
         case .macintosh1984:
-            return NSColor(calibratedWhite: 0.0, alpha: 1.0)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 0.96, alpha: 1.0)
+                    : NSColor(calibratedWhite: 0.0, alpha: 1.0)
+            }
         case .dosBlue:
             return NSColor(calibratedWhite: 1.0, alpha: 1.0)
         case .wordStar:
@@ -218,9 +236,19 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
                     : NSColor(calibratedWhite: 0.40, alpha: 1.0)
             }
         case .valentine:
-            return NSColor(calibratedRed: 0.412, green: 0.396, blue: 0.373, alpha: 1.0)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.635, green: 0.612, blue: 0.576, alpha: 1.0)
+                    : NSColor(calibratedRed: 0.412, green: 0.396, blue: 0.373, alpha: 1.0)
+            }
         case .macintosh1984:
-            return NSColor(calibratedWhite: 0.35, alpha: 1.0)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 0.64, alpha: 1.0)
+                    : NSColor(calibratedWhite: 0.35, alpha: 1.0)
+            }
         case .dosBlue:
             return NSColor(calibratedWhite: 0.667, alpha: 1.0)
         case .wordStar:
@@ -237,9 +265,19 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .system:
             return NSColor.labelColor.withAlphaComponent(0.055)
         case .valentine:
-            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.08)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.15)
+                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.08)
+            }
         case .macintosh1984:
-            return NSColor(calibratedWhite: 0.0, alpha: 0.08)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 1.0, alpha: 0.12)
+                    : NSColor(calibratedWhite: 0.0, alpha: 0.08)
+            }
         case .dosBlue:
             return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.16)
         case .wordStar:
@@ -256,9 +294,19 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .system:
             return NSColor.labelColor.withAlphaComponent(0.025)
         case .valentine:
-            return NSColor(calibratedRed: 0.106, green: 0.102, blue: 0.094, alpha: 0.025)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.929, green: 0.910, blue: 0.875, alpha: 0.035)
+                    : NSColor(calibratedRed: 0.106, green: 0.102, blue: 0.094, alpha: 0.025)
+            }
         case .macintosh1984:
-            return NSColor(calibratedWhite: 0.0, alpha: 0.03)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 1.0, alpha: 0.04)
+                    : NSColor(calibratedWhite: 0.0, alpha: 0.03)
+            }
         case .dosBlue:
             return NSColor(calibratedWhite: 0.0, alpha: 0.18)
         case .wordStar:
@@ -275,9 +323,19 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .system:
             return NSColor.labelColor.withAlphaComponent(0.11)
         case .valentine:
-            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.22)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.28)
+                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.22)
+            }
         case .macintosh1984:
-            return NSColor(calibratedWhite: 0.0, alpha: 0.28)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 1.0, alpha: 0.28)
+                    : NSColor(calibratedWhite: 0.0, alpha: 0.28)
+            }
         case .dosBlue:
             return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.32)
         case .wordStar:
@@ -294,9 +352,19 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .system:
             return Color(nsColor: .windowBackgroundColor)
         case .valentine:
-            return Color(red: 0.969, green: 0.953, blue: 0.910)
+            return Color(nsColor: NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.145, green: 0.129, blue: 0.118, alpha: 1.0)
+                    : NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 1.0)
+            })
         case .macintosh1984:
-            return .white
+            return Color(nsColor: NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 0.10, alpha: 1.0)
+                    : NSColor.white
+            })
         case .dosBlue:
             return Color(red: 0.0, green: 0.0, blue: 0.45)
         case .wordStar:
@@ -313,9 +381,19 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .system:
             return Color.primary.opacity(0.14)
         case .valentine:
-            return Color(red: 0.85, green: 0.18, blue: 0.16).opacity(0.35)
+            return Color(nsColor: NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.42)
+                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.35)
+            })
         case .macintosh1984:
-            return Color.black.opacity(0.45)
+            return Color(nsColor: NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor.white.withAlphaComponent(0.38)
+                    : NSColor.black.withAlphaComponent(0.45)
+            })
         case .dosBlue:
             return Color(red: 0.333, green: 1.0, blue: 1.0).opacity(0.65)
         case .wordStar:
@@ -337,9 +415,19 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
                     : NSColor(calibratedWhite: 0.34, alpha: 1.0)
             }
         case .valentine:
-            return NSColor(calibratedRed: 0.361, green: 0.345, blue: 0.322, alpha: 1.0)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.680, green: 0.655, blue: 0.616, alpha: 1.0)
+                    : NSColor(calibratedRed: 0.361, green: 0.345, blue: 0.322, alpha: 1.0)
+            }
         case .macintosh1984:
-            return NSColor(calibratedWhite: 0.43, alpha: 1.0)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 0.62, alpha: 1.0)
+                    : NSColor(calibratedWhite: 0.43, alpha: 1.0)
+            }
         case .dosBlue:
             return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.72)
         case .wordStar:
@@ -361,9 +449,19 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
                     : NSColor(calibratedWhite: 0.0, alpha: 0.055)
             }
         case .valentine:
-            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.065)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.12)
+                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.065)
+            }
         case .macintosh1984:
-            return NSColor(calibratedWhite: 0.0, alpha: 0.06)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 1.0, alpha: 0.09)
+                    : NSColor(calibratedWhite: 0.0, alpha: 0.06)
+            }
         case .dosBlue:
             return NSColor(calibratedWhite: 0.0, alpha: 0.24)
         case .wordStar:
@@ -380,9 +478,19 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .system:
             return .controlAccentColor
         case .valentine:
-            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 1.0)
+                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
+            }
         case .macintosh1984:
-            return NSColor(calibratedWhite: 0.0, alpha: 1.0)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 1.0, alpha: 1.0)
+                    : NSColor(calibratedWhite: 0.0, alpha: 1.0)
+            }
         case .dosBlue:
             return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 1.0)
         case .wordStar:
@@ -402,8 +510,10 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
             let g = Int(round(resolved.greenComponent * 255))
             let b = Int(round(resolved.blueComponent * 255))
             return String(format: "#%02X%02X%02X", r, g, b)
-        case .valentine:     return "#D92E29"
-        case .macintosh1984: return "#000000"
+        case .valentine:
+            return Self.isSystemDark ? "#F2443D" : "#D92E29"
+        case .macintosh1984:
+            return Self.isSystemDark ? "#FFFFFF" : "#000000"
         case .dosBlue:       return "#55FFFF"
         case .wordStar:      return "#FFFFFF"
         case .greenPhosphor: return "#80FF9E"
@@ -430,9 +540,19 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
                     : NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
             }
         case .valentine:
-            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.14)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.24)
+                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.14)
+            }
         case .macintosh1984:
-            return NSColor(calibratedWhite: 0.0, alpha: 0.92)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 1.0, alpha: 0.92)
+                    : NSColor(calibratedWhite: 0.0, alpha: 0.92)
+            }
         case .dosBlue:
             return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 0.90)
         case .wordStar:
@@ -451,7 +571,12 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .valentine:
             return accentColor
         case .macintosh1984:
-            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 0.055, alpha: 1.0)
+                    : NSColor(calibratedWhite: 1.0, alpha: 1.0)
+            }
         case .dosBlue:
             return NSColor(calibratedWhite: 0.12, alpha: 1.0)
         case .wordStar:
@@ -468,9 +593,19 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         case .system:
             return NSColor.labelColor.withAlphaComponent(0.16)
         case .valentine:
-            return NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.28)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.36)
+                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.28)
+            }
         case .macintosh1984:
-            return NSColor(calibratedWhite: 0.0, alpha: 0.32)
+            return NSColor(name: nil) { appearance in
+                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                return isDark
+                    ? NSColor(calibratedWhite: 1.0, alpha: 0.32)
+                    : NSColor(calibratedWhite: 0.0, alpha: 0.32)
+            }
         case .dosBlue:
             return NSColor(calibratedWhite: 0.667, alpha: 0.45)
         case .wordStar:
@@ -493,9 +628,12 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
 
     var swatchColor: Color {
         switch self {
-        case .system:        return .white
-        case .valentine:     return Color(red: 0.969, green: 0.953, blue: 0.910)
-        case .macintosh1984: return .white
+        case .system:
+            return .white
+        case .valentine:
+            return Color(nsColor: backgroundColor)
+        case .macintosh1984:
+            return Color(nsColor: backgroundColor)
         case .dosBlue:       return Color(red: 0.0, green: 0.0, blue: 0.667)
         case .wordStar:      return .black
         case .greenPhosphor: return Color(red: 0.020, green: 0.047, blue: 0.024)
@@ -508,6 +646,7 @@ enum ValentineFontFamily: String, CaseIterable, Identifiable {
     case courierPrime = "courierPrime"
     case plexMono = "plexMono"
     case jetBrainsMono = "jetBrainsMono"
+    case sourceCodePro = "sourceCodePro"
     case menlo = "menlo"
 
     var id: String { rawValue }
@@ -517,6 +656,7 @@ enum ValentineFontFamily: String, CaseIterable, Identifiable {
         case .courierPrime:  return "Courier Prime"
         case .plexMono:      return "IBM Plex Mono"
         case .jetBrainsMono: return "JetBrains Mono"
+        case .sourceCodePro: return "Source Code Pro"
         case .menlo:         return "Menlo"
         }
     }
@@ -564,6 +704,20 @@ enum ValentineFontFamily: String, CaseIterable, Identifiable {
             }
             return fallbackMonospaceFont(familyName: "JetBrains Mono", size: size, weight: weight, isBold: isBold, italic: italic)
 
+        case .sourceCodePro:
+            let postScriptName: String
+            switch (isBold, italic) {
+            case (false, false): postScriptName = "SourceCodePro-Regular"
+            case (true, false):  postScriptName = "SourceCodePro-Bold"
+            case (false, true):  postScriptName = "SourceCodePro-It"
+            case (true, true):   postScriptName = "SourceCodePro-BoldIt"
+            }
+            if let customFont = NSFont(name: postScriptName, size: size)
+                ?? NSFont(name: isBold && italic ? "SourceCodePro-BoldItalic" : (italic ? "SourceCodePro-Italic" : "SourceCodePro-Regular"), size: size) {
+                return applySyntheticTraitsIfNeeded(customFont, isBold: isBold, italic: italic)
+            }
+            return fallbackMonospaceFont(familyName: "Source Code Pro", size: size, weight: weight, isBold: isBold, italic: italic)
+
         case .menlo:
             let postScriptName: String
             switch (isBold, italic) {
@@ -601,11 +755,12 @@ enum ValentineFontFamily: String, CaseIterable, Identifiable {
         return applySyntheticTraitsIfNeeded(font, isBold: isBold, italic: italic)
     }
 }
+
 struct ValentineTypographySnapshot: Equatable {
     let fontFamily: ValentineFontFamily
     let fontSize: CGFloat
     let lineSpacing: CGFloat
-    let paragraphSpacing: CGFloat // <-- AJOUT
+    let paragraphSpacing: CGFloat
     let firstLineIndentPoints: CGFloat
     let maxColumnWidth: CGFloat
     let backgroundPreset: ValentineBackgroundPreset
@@ -639,41 +794,39 @@ struct ValentineTypographySnapshot: Equatable {
         backgroundPreset.usesThemedAccents
     }
 
-    // Dans ValentineTypographySnapshot.default :
-        static let `default`: ValentineTypographySnapshot = {
-            let size = ValentineFontSizePreset.m.points
-            let font = ValentineFontFamily.courierPrime.makeFont(size: size)
-            let lineHeight = ceil(font.ascender - font.descender + font.leading)
-            let spacing = max(0, round(lineHeight * (ValentineLineSpacingPreset.oneHalf.multiplier - 1.0)))
-            let pSpacing = round(size * ValentineParagraphSpacingPreset.half.multiplier) // <-- 0.5 em
-            // ...
-            let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
-            let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
-            return ValentineTypographySnapshot(
-                fontFamily: .courierPrime,
-                fontSize: size,
-                lineSpacing: spacing,
-                paragraphSpacing: pSpacing, // <-- AJOUT
-                firstLineIndentPoints: 0,
-                maxColumnWidth: columnWidth,
-                backgroundPreset: .system,
-                isFormattingBarVisible: false,
-                isTypewriterScrollingEnabled: false,
-                isFrenchQuotesEnabled: false,
-                isTypographicApostropheEnabled: false,
-                isSmartEllipsisEnabled: true,
-                isSmartEmDashEnabled: true
-            )
-        }()
-    }
+    static let `default`: ValentineTypographySnapshot = {
+        let size = ValentineFontSizePreset.m.points
+        let font = ValentineFontFamily.courierPrime.makeFont(size: size)
+        let lineHeight = ceil(font.ascender - font.descender + font.leading)
+        let spacing = max(0, round(lineHeight * (ValentineLineSpacingPreset.oneHalf.multiplier - 1.0)))
+        let pSpacing = round(size * ValentineParagraphSpacingPreset.half.multiplier)
+        let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
+        let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
+        return ValentineTypographySnapshot(
+            fontFamily: .courierPrime,
+            fontSize: size,
+            lineSpacing: spacing,
+            paragraphSpacing: pSpacing,
+            firstLineIndentPoints: 0,
+            maxColumnWidth: columnWidth,
+            backgroundPreset: .system,
+            isFormattingBarVisible: false,
+            isTypewriterScrollingEnabled: false,
+            isFrenchQuotesEnabled: false,
+            isTypographicApostropheEnabled: false,
+            isSmartEllipsisEnabled: true,
+            isSmartEmDashEnabled: true
+        )
+    }()
+}
 
 final class ValentineTypographySettings: ObservableObject {
     static let shared = ValentineTypographySettings()
-    
+
     private enum Keys {
         static let sizePreset = "valentine.typography.sizePreset"
         static let lineSpacingPreset = "valentine.typography.lineSpacingPreset"
-        static let paragraphSpacingPreset = "valentine.typography.paragraphSpacingPreset" // <-- AJOUT
+        static let paragraphSpacingPreset = "valentine.typography.paragraphSpacingPreset"
         static let firstLineIndentPreset = "valentine.typography.firstLineIndentPreset"
         static let columnWidthPreset = "valentine.typography.columnWidthPreset"
         static let backgroundPreset = "valentine.typography.backgroundPreset"
@@ -685,228 +838,227 @@ final class ValentineTypographySettings: ObservableObject {
         static let smartEmDash = "valentine.typography.smartEmDash"
         static let fontFamily = "valentine.typography.fontFamily"
     }
-    
+
     @Published var paragraphSpacingPreset: ValentineParagraphSpacingPreset {
         didSet {
             UserDefaults.standard.set(paragraphSpacingPreset.rawValue, forKey: Keys.paragraphSpacingPreset)
         }
     }
-    
+
     @Published var sizePreset: ValentineFontSizePreset {
         didSet {
             UserDefaults.standard.set(sizePreset.rawValue, forKey: Keys.sizePreset)
         }
     }
-    
+
     @Published var lineSpacingPreset: ValentineLineSpacingPreset {
         didSet {
             UserDefaults.standard.set(lineSpacingPreset.rawValue, forKey: Keys.lineSpacingPreset)
         }
     }
-    
+
     @Published var firstLineIndentPreset: ValentineFirstLineIndentPreset {
         didSet {
             UserDefaults.standard.set(firstLineIndentPreset.rawValue, forKey: Keys.firstLineIndentPreset)
         }
     }
-    
+
     @Published var columnWidthPreset: ValentineColumnWidthPreset {
         didSet {
             UserDefaults.standard.set(columnWidthPreset.rawValue, forKey: Keys.columnWidthPreset)
         }
     }
-    
+
     @Published var backgroundPreset: ValentineBackgroundPreset {
         didSet {
             UserDefaults.standard.set(backgroundPreset.rawValue, forKey: Keys.backgroundPreset)
         }
     }
-    
+
     @Published var isFormattingBarVisible: Bool {
         didSet {
             UserDefaults.standard.set(isFormattingBarVisible, forKey: Keys.formattingBarVisible)
         }
     }
-    
+
     @Published var isTypewriterScrollingEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isTypewriterScrollingEnabled, forKey: Keys.typewriterScrolling)
         }
     }
-    
+
     @Published var isFrenchQuotesEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isFrenchQuotesEnabled, forKey: Keys.frenchQuotes)
         }
     }
-    
+
     @Published var isTypographicApostropheEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isTypographicApostropheEnabled, forKey: Keys.typographicApostrophe)
         }
     }
-    
+
     @Published var isSmartEllipsisEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isSmartEllipsisEnabled, forKey: Keys.smartEllipsis)
         }
     }
-    
+
     @Published var isSmartEmDashEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isSmartEmDashEnabled, forKey: Keys.smartEmDash)
         }
     }
-    
+
     @Published var fontFamily: ValentineFontFamily {
         didSet {
             UserDefaults.standard.set(fontFamily.rawValue, forKey: Keys.fontFamily)
         }
     }
-    
+
     private init() {
         let defaults = UserDefaults.standard
-        
+
         if let rawSize = defaults.string(forKey: Keys.sizePreset),
            let savedSize = ValentineFontSizePreset(rawValue: rawSize) {
             self.sizePreset = savedSize
         } else {
             self.sizePreset = .m
         }
-        
+
         if let rawFont = defaults.string(forKey: Keys.fontFamily),
            let savedFont = ValentineFontFamily(rawValue: rawFont) {
             self.fontFamily = savedFont
         } else {
             self.fontFamily = .courierPrime
         }
-        
+
         if let rawSpacing = defaults.string(forKey: Keys.lineSpacingPreset),
            let savedSpacing = ValentineLineSpacingPreset(rawValue: rawSpacing) {
             self.lineSpacingPreset = savedSpacing
         } else {
             self.lineSpacingPreset = .oneHalf
         }
-        
+
         if let rawParagraphSpacing = defaults.string(forKey: Keys.paragraphSpacingPreset),
            let savedParagraphSpacing = ValentineParagraphSpacingPreset(rawValue: rawParagraphSpacing) {
             self.paragraphSpacingPreset = savedParagraphSpacing
         } else {
             self.paragraphSpacingPreset = .half
         }
-        
+
         if defaults.object(forKey: Keys.firstLineIndentPreset) != nil,
            let savedIndent = ValentineFirstLineIndentPreset(rawValue: defaults.integer(forKey: Keys.firstLineIndentPreset)) {
             self.firstLineIndentPreset = savedIndent
         } else {
             self.firstLineIndentPreset = .none
         }
-        
+
         if defaults.object(forKey: Keys.columnWidthPreset) != nil,
            let savedWidth = ValentineColumnWidthPreset(rawValue: defaults.integer(forKey: Keys.columnWidthPreset)) {
             self.columnWidthPreset = savedWidth
         } else {
             self.columnWidthPreset = .sixtyFour
         }
-        
+
         if let rawBg = defaults.string(forKey: Keys.backgroundPreset),
            let savedBg = ValentineBackgroundPreset(rawValue: rawBg) {
             self.backgroundPreset = savedBg
         } else {
             self.backgroundPreset = .system
         }
-        
+
         self.isFormattingBarVisible = defaults.bool(forKey: Keys.formattingBarVisible)
         self.isTypewriterScrollingEnabled = defaults.bool(forKey: Keys.typewriterScrolling)
         self.isFrenchQuotesEnabled = defaults.bool(forKey: Keys.frenchQuotes)
         self.isTypographicApostropheEnabled = defaults.bool(forKey: Keys.typographicApostrophe)
         self.isSmartEllipsisEnabled = defaults.object(forKey: Keys.smartEllipsis) != nil
-        ? defaults.bool(forKey: Keys.smartEllipsis)
-        : true
+            ? defaults.bool(forKey: Keys.smartEllipsis)
+            : true
         self.isSmartEmDashEnabled = defaults.object(forKey: Keys.smartEmDash) != nil
-        ? defaults.bool(forKey: Keys.smartEmDash)
-        : true
+            ? defaults.bool(forKey: Keys.smartEmDash)
+            : true
     }
-    
+
     var fontSize: CGFloat {
         sizePreset.points
     }
-    
+
     var firstLineIndentCharacters: Int {
         firstLineIndentPreset.rawValue
     }
-    
+
     var columnWidthCharacters: Int {
         columnWidthPreset.rawValue
     }
-    
-        var snapshot: ValentineTypographySnapshot {
-            let font = fontFamily.makeFont(size: fontSize)
-            let lineHeight = ceil(font.ascender - font.descender + font.leading)
-            let spacing = max(0, round(lineHeight * (lineSpacingPreset.multiplier - 1.0)))
-            let pSpacing = round(fontSize * paragraphSpacingPreset.multiplier) 
 
-            let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
-            let indentPoints = round(charWidth * CGFloat(firstLineIndentCharacters))
-            let columnWidth = round(charWidth * CGFloat(columnWidthCharacters)) + 10
+    var snapshot: ValentineTypographySnapshot {
+        let font = fontFamily.makeFont(size: fontSize)
+        let lineHeight = ceil(font.ascender - font.descender + font.leading)
+        let spacing = max(0, round(lineHeight * (lineSpacingPreset.multiplier - 1.0)))
+        let pSpacing = round(fontSize * paragraphSpacingPreset.multiplier)
 
-            return ValentineTypographySnapshot(
-                fontFamily: fontFamily,
-                fontSize: fontSize,
-                lineSpacing: spacing,
-                paragraphSpacing: pSpacing,
-                firstLineIndentPoints: indentPoints,
-                maxColumnWidth: columnWidth,
-                backgroundPreset: backgroundPreset,
-                isFormattingBarVisible: isFormattingBarVisible,
-                isTypewriterScrollingEnabled: isTypewriterScrollingEnabled,
-                isFrenchQuotesEnabled: isFrenchQuotesEnabled,
-                isTypographicApostropheEnabled: isTypographicApostropheEnabled,
-                isSmartEllipsisEnabled: isSmartEllipsisEnabled,
-                isSmartEmDashEnabled: isSmartEmDashEnabled
-            )
-        }
-        
-        func increaseFontSize() {
-            let all = ValentineFontSizePreset.allCases
-            guard let currentIndex = all.firstIndex(of: sizePreset),
-                  currentIndex + 1 < all.count else { return }
-            sizePreset = all[currentIndex + 1]
-        }
-        
-        func decreaseFontSize() {
-            let all = ValentineFontSizePreset.allCases
-            guard let currentIndex = all.firstIndex(of: sizePreset),
-                  currentIndex > 0 else { return }
-            sizePreset = all[currentIndex - 1]
-        }
-        
-        func resetFontSize() {
-            sizePreset = .m
-        }
-        
-        func resetAppearanceToDefaults() {
-            fontFamily = .courierPrime
-            sizePreset = .m
-            lineSpacingPreset = .oneHalf
-            paragraphSpacingPreset = .half
-            firstLineIndentPreset = .none
-            columnWidthPreset = .sixtyFour
-            backgroundPreset = .system
-        }
-        
-        func resetWritingToDefaults() {
-            isFormattingBarVisible = false
-            isTypewriterScrollingEnabled = false
-            isFrenchQuotesEnabled = false
-            isTypographicApostropheEnabled = false
-            isSmartEllipsisEnabled = true
-            isSmartEmDashEnabled = true
-        }
-        
-        func resetToDefaults() {
-            resetAppearanceToDefaults()
-            resetWritingToDefaults()
-        }
+        let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
+        let indentPoints = round(charWidth * CGFloat(firstLineIndentCharacters))
+        let columnWidth = round(charWidth * CGFloat(columnWidthCharacters)) + 10
+
+        return ValentineTypographySnapshot(
+            fontFamily: fontFamily,
+            fontSize: fontSize,
+            lineSpacing: spacing,
+            paragraphSpacing: pSpacing,
+            firstLineIndentPoints: indentPoints,
+            maxColumnWidth: columnWidth,
+            backgroundPreset: backgroundPreset,
+            isFormattingBarVisible: isFormattingBarVisible,
+            isTypewriterScrollingEnabled: isTypewriterScrollingEnabled,
+            isFrenchQuotesEnabled: isFrenchQuotesEnabled,
+            isTypographicApostropheEnabled: isTypographicApostropheEnabled,
+            isSmartEllipsisEnabled: isSmartEllipsisEnabled,
+            isSmartEmDashEnabled: isSmartEmDashEnabled
+        )
     }
 
+    func increaseFontSize() {
+        let all = ValentineFontSizePreset.allCases
+        guard let currentIndex = all.firstIndex(of: sizePreset),
+              currentIndex + 1 < all.count else { return }
+        sizePreset = all[currentIndex + 1]
+    }
+
+    func decreaseFontSize() {
+        let all = ValentineFontSizePreset.allCases
+        guard let currentIndex = all.firstIndex(of: sizePreset),
+              currentIndex > 0 else { return }
+        sizePreset = all[currentIndex - 1]
+    }
+
+    func resetFontSize() {
+        sizePreset = .m
+    }
+
+    func resetAppearanceToDefaults() {
+        fontFamily = .courierPrime
+        sizePreset = .m
+        lineSpacingPreset = .oneHalf
+        paragraphSpacingPreset = .half
+        firstLineIndentPreset = .none
+        columnWidthPreset = .sixtyFour
+        backgroundPreset = .system
+    }
+
+    func resetWritingToDefaults() {
+        isFormattingBarVisible = false
+        isTypewriterScrollingEnabled = false
+        isFrenchQuotesEnabled = false
+        isTypographicApostropheEnabled = false
+        isSmartEllipsisEnabled = true
+        isSmartEmDashEnabled = true
+    }
+
+    func resetToDefaults() {
+        resetAppearanceToDefaults()
+        resetWritingToDefaults()
+    }
+}
