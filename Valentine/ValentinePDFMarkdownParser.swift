@@ -4,7 +4,7 @@ import CoreGraphics
 enum ValentinePDFDocumentElement {
     case heading(level: Int, text: String)
     case paragraph(text: String)
-    case blockquote(text: String)
+    case blockquote(depth: Int, text: String)
     case taskItem(indentLevel: Int, isChecked: Bool, text: String)
     case bulletItem(indentLevel: Int, text: String)
     case numberedItem(indentLevel: Int, marker: String, text: String)
@@ -61,7 +61,7 @@ enum ValentinePDFMarkdownParser {
     private static let taskRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+\[([ xX])\][ \t]+(.*)$"#)
     private static let bulletRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+(.*)$"#)
     private static let numberedRegex = try! NSRegularExpression(pattern: #"^([ \t]*)(\d+\.)[ \t]+(.*)$"#)
-    private static let blockquoteRegex = try! NSRegularExpression(pattern: #"^[ \t]*>[ \t]+(.*)$"#)
+    private static let blockquoteLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*((?:>[ \t]*)+)(.*)$"#)
     private static let footnoteDefRegex = try! NSRegularExpression(pattern: #"^\[\^([^\]]+)\]:[ \t]*(.*)$"#)
     private static let footnoteRefRegex = try! NSRegularExpression(pattern: #"\[\^([^\]]+)\]"#)
     private static let imageLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)[ \t]*$"#)
@@ -176,18 +176,32 @@ enum ValentinePDFMarkdownParser {
                 continue
             }
 
-            if blockquoteRegex.firstMatch(in: line, range: lineRange) != nil {
+            if let firstQuote = parseQuoteLine(line) {
+                var currentDepth = firstQuote.depth
                 var quoteLines: [String] = []
-                while index < bodyLines.count {
-                    let cand = bodyLines[index]
-                    let nsCand = cand as NSString
-                    guard let qMatch = blockquoteRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
-                        break
+
+                while index < bodyLines.count, let parsedQuote = parseQuoteLine(bodyLines[index]) {
+                    if parsedQuote.depth != currentDepth {
+                        if !quoteLines.isEmpty {
+                            elements.append(.blockquote(depth: currentDepth, text: quoteLines.joined(separator: " ")))
+                            quoteLines.removeAll()
+                        }
+                        currentDepth = parsedQuote.depth
                     }
-                    quoteLines.append(nsCand.substring(with: qMatch.range(at: 1)))
+                    if parsedQuote.content.trimmingCharacters(in: .whitespaces).isEmpty {
+                        if !quoteLines.isEmpty {
+                            elements.append(.blockquote(depth: currentDepth, text: quoteLines.joined(separator: " ")))
+                            quoteLines.removeAll()
+                        }
+                    } else {
+                        quoteLines.append(parsedQuote.content)
+                    }
                     index += 1
                 }
-                elements.append(.blockquote(text: quoteLines.joined(separator: " ")))
+
+                if !quoteLines.isEmpty {
+                    elements.append(.blockquote(depth: currentDepth, text: quoteLines.joined(separator: " ")))
+                }
                 continue
             }
 
@@ -285,6 +299,17 @@ enum ValentinePDFMarkdownParser {
         return (elements, footnoteNumbers)
     }
 
+    private static func parseQuoteLine(_ line: String) -> (depth: Int, content: String)? {
+        let ns = line as NSString
+        guard let match = blockquoteLineRegex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else {
+            return nil
+        }
+        let markers = ns.substring(with: match.range(at: 1))
+        let depth = markers.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
+        let content = ns.substring(with: match.range(at: 2))
+        return (max(1, depth), content)
+    }
+
     private static func computeIndentLevel(from rawIndent: String) -> Int {
         let columns = rawIndent.reduce(0) { $0 + ($1 == "\t" ? 2 : 1) }
         return max(0, columns / 2)
@@ -300,7 +325,7 @@ enum ValentinePDFMarkdownParser {
         if taskRegex.firstMatch(in: line, range: range) != nil { return true }
         if bulletRegex.firstMatch(in: line, range: range) != nil { return true }
         if numberedRegex.firstMatch(in: line, range: range) != nil { return true }
-        if blockquoteRegex.firstMatch(in: line, range: range) != nil { return true }
+        if parseQuoteLine(line) != nil { return true }
         if imageLineRegex.firstMatch(in: line, range: range) != nil { return true }
         if let nextLine, let sep = parseTableSeparator(nextLine), parseTableRow(line, expectedColumns: sep.count) != nil {
             return true
@@ -326,11 +351,54 @@ enum ValentinePDFMarkdownParser {
     }
 
     private static func parseTableRow(_ line: String, expectedColumns: Int) -> [String]? {
-        var trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.contains("|") else { return nil }
-        if trimmed.hasPrefix("|") { trimmed.removeFirst() }
-        if trimmed.hasSuffix("|") { trimmed.removeLast() }
-        let cells = trimmed.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+        let nsLine = line as NSString
+        var contentEnd = nsLine.length
+        while contentEnd > 0 {
+            let ch = nsLine.character(at: contentEnd - 1)
+            if ch == 10 || ch == 13 {
+                contentEnd -= 1
+            } else {
+                break
+            }
+        }
+
+        let pipePositions = TableRenderer.unescapedPipePositions(in: nsLine, upTo: contentEnd)
+        guard !pipePositions.isEmpty else { return nil }
+
+        var cells: [String] = []
+        let hasLeadingPipe = pipePositions.first == 0 ||
+            nsLine.substring(with: NSRange(location: 0, length: pipePositions.first!))
+                .trimmingCharacters(in: .whitespaces).isEmpty
+
+        if hasLeadingPipe {
+            for i in 0..<pipePositions.count {
+                let openPipe = pipePositions[i]
+                let hasClosePipe = (i + 1) < pipePositions.count
+                if !hasClosePipe {
+                    let tail = nsLine.substring(with: NSRange(location: openPipe + 1, length: contentEnd - (openPipe + 1)))
+                    if tail.trimmingCharacters(in: .whitespaces).isEmpty {
+                        break
+                    }
+                }
+                let endLocal = hasClosePipe ? pipePositions[i + 1] : contentEnd
+                let raw = nsLine.substring(with: NSRange(location: openPipe + 1, length: endLocal - (openPipe + 1)))
+                cells.append(raw.trimmingCharacters(in: .whitespaces))
+            }
+        } else {
+            var currentStart = 0
+            for pipePos in pipePositions {
+                let raw = nsLine.substring(with: NSRange(location: currentStart, length: pipePos - currentStart))
+                cells.append(raw.trimmingCharacters(in: .whitespaces))
+                currentStart = pipePos + 1
+            }
+            if currentStart < contentEnd {
+                let tail = nsLine.substring(with: NSRange(location: currentStart, length: contentEnd - currentStart))
+                if !tail.trimmingCharacters(in: .whitespaces).isEmpty {
+                    cells.append(tail.trimmingCharacters(in: .whitespaces))
+                }
+            }
+        }
+
         guard cells.count == expectedColumns else { return nil }
         return cells
     }

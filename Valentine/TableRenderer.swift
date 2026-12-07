@@ -42,6 +42,8 @@ struct MarkdownTableBlock {
     struct CellSpan {
         let columnIndex: Int
         let text: String
+        let renderedAttributedText: NSAttributedString
+        let rawToRenderedOffsets: [Int]
         let leadingPipeRange: NSRange?
         let leadingSpacesRange: NSRange?
         let contentRange: NSRange
@@ -224,11 +226,8 @@ enum TableRenderer {
 
     nonisolated static func pipeCharacterRanges(in lineRange: NSRange, nsText: NSString) -> [NSRange] {
         let lineString = nsText.substring(with: lineRange) as NSString
-        var ranges: [NSRange] = []
-        for idx in 0..<lineString.length where lineString.character(at: idx) == 124 {
-            ranges.append(NSRange(location: lineRange.location + idx, length: 1))
-        }
-        return ranges
+        let positions = unescapedPipePositions(in: lineString, upTo: lineString.length)
+        return positions.map { NSRange(location: lineRange.location + $0, length: 1) }
     }
 
     static func lineEndsWithNewline(_ lineRange: NSRange, in nsString: NSString) -> Bool {
@@ -470,10 +469,6 @@ enum TableRenderer {
         caretLocation: Int?,
         caretColor: NSColor
     ) {
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: textColor
-        ]
         let lineHeight = ceil(font.ascender - font.descender)
 
         for cell in row.cells where cell.columnIndex < columnCount {
@@ -493,7 +488,6 @@ enum TableRenderer {
             let isCellActive = isCaretInCell || hasCellSelection
             guard !cell.text.isEmpty || isCellActive else { continue }
 
-            // Réutilise `cell.renderedWidth` déjà calculé lors du parsing
             let textWidth = cell.text.isEmpty ? 0 : cell.renderedWidth
             let alignment = colIdx < alignments.count ? alignments[colIdx] : .left
             let trailingPad = isCellActive
@@ -512,22 +506,36 @@ enum TableRenderer {
             )
             let drawY = bandTopY + max(0, (bandHeight - lineHeight) / 2.0)
 
+            let styledCell = NSMutableAttributedString(attributedString: cell.renderedAttributedText)
+            let fullCellRange = NSRange(location: 0, length: styledCell.length)
+            styledCell.enumerateAttribute(.link, in: fullCellRange, options: []) { linkValue, subRange, _ in
+                if linkValue == nil {
+                    styledCell.addAttribute(.foregroundColor, value: textColor, range: subRange)
+                } else {
+                    styledCell.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: subRange)
+                }
+            }
+
+            func visualOffsetX(forRawOffset rawOffset: Int) -> CGFloat {
+                let clampedRaw = max(0, min(rawOffset, cell.rawToRenderedOffsets.count - 1))
+                let renderedIdx = min(cell.rawToRenderedOffsets[clampedRaw], styledCell.length)
+                guard renderedIdx > 0 else { return 0 }
+                return styledCell.attributedSubstring(from: NSRange(location: 0, length: renderedIdx)).size().width
+            }
+
             NSGraphicsContext.saveGraphicsState()
             NSRect(x: cellClipLeft - 2, y: bandTopY, width: cellClipWidth + 4, height: bandHeight).clip()
 
             if hasCellSelection {
                 let localStart = max(0, cellSelection.location - cell.contentRange.location)
-                let localLength = min(cellSelection.length, max(0, nsCellText.length - localStart))
-                let prefixWidth = localStart > 0
-                    ? (nsCellText.substring(to: localStart) as NSString).size(withAttributes: attrs).width
-                    : 0
-                let selWidth = localLength > 0
-                    ? (nsCellText.substring(with: NSRange(location: localStart, length: localLength)) as NSString).size(withAttributes: attrs).width
-                    : 0
+                let localEnd = min(nsCellText.length, localStart + cellSelection.length)
+                let startX = visualOffsetX(forRawOffset: localStart)
+                let endX = visualOffsetX(forRawOffset: localEnd)
+                let selWidth = max(0, endX - startX)
 
                 if selWidth > 0 {
                     let highlightRect = NSRect(
-                        x: textDrawX + prefixWidth - 1.5,
+                        x: textDrawX + startX - 1.5,
                         y: drawY,
                         width: selWidth + 3,
                         height: lineHeight
@@ -538,12 +546,14 @@ enum TableRenderer {
                 }
             }
 
-            if !cell.text.isEmpty {
-                nsCellText.draw(at: NSPoint(x: textDrawX, y: drawY), withAttributes: attrs)
+            if styledCell.length > 0 {
+                styledCell.draw(at: NSPoint(x: textDrawX, y: drawY))
             }
 
-            if isCaretInCell {
-                let caretX = min(textDrawX + textWidth + 1, cellClipLeft + cellClipWidth)
+            if isCaretInCell, let caretLocation {
+                let rawCaretOffset = max(0, caretLocation - cell.contentRange.location)
+                let caretOffsetX = visualOffsetX(forRawOffset: rawCaretOffset)
+                let caretX = min(textDrawX + caretOffsetX + 1, cellClipLeft + cellClipWidth)
                 let caretRect = NSRect(x: round(caretX), y: drawY + 1, width: 1.5, height: max(12, lineHeight - 2))
                 caretColor.setFill()
                 caretRect.fill()
@@ -572,10 +582,7 @@ enum TableRenderer {
             }
         }
 
-        var pipePositions: [Int] = []
-        for idx in 0..<contentEnd where lineString.character(at: idx) == 124 {
-            pipePositions.append(idx)
-        }
+        let pipePositions = unescapedPipePositions(in: lineString, upTo: contentEnd)
         guard !pipePositions.isEmpty else { return nil }
 
         struct RawColumnBounds {
@@ -634,7 +641,6 @@ enum TableRenderer {
 
         guard rawColumns.count == expectedColumns else { return nil }
 
-        let fontAttrs: [NSAttributedString.Key: Any] = [.font: font]
         var cells: [MarkdownTableBlock.CellSpan] = []
 
         for (colIdx, raw) in rawColumns.enumerated() {
@@ -677,11 +683,14 @@ enum TableRenderer {
             }
 
             let cellText = contentRange.length > 0 ? nsText.substring(with: contentRange) : ""
-            let renderedWidth = (cellText as NSString).size(withAttributes: fontAttrs).width
+            let rendered = renderCellInlineMarkdown(cellText, baseFont: font)
+            let renderedWidth = rendered.attributed.size().width
 
             cells.append(MarkdownTableBlock.CellSpan(
                 columnIndex: colIdx,
                 text: cellText,
+                renderedAttributedText: rendered.attributed,
+                rawToRenderedOffsets: rendered.rawToRenderedOffsets,
                 leadingPipeRange: leadingPipeRange,
                 leadingSpacesRange: leadingSpacesRange,
                 contentRange: contentRange,
@@ -692,6 +701,260 @@ enum TableRenderer {
         }
 
         return MarkdownTableBlock.RowLayout(lineRange: lineRange, cells: cells)
+    }
+
+    nonisolated static func unescapedPipePositions(in lineString: NSString, upTo contentEnd: Int) -> [Int] {
+        var positions: [Int] = []
+        var idx = 0
+        var inBackticks = false
+        var backtickRunLength = 0
+
+        while idx < contentEnd {
+            let ch = lineString.character(at: idx)
+
+            if ch == 92 && !inBackticks { // '\'
+                idx += 2
+                continue
+            }
+
+            if ch == 96 { // '`'
+                var run = 1
+                while idx + run < contentEnd && lineString.character(at: idx + run) == 96 {
+                    run += 1
+                }
+                if !inBackticks {
+                    inBackticks = true
+                    backtickRunLength = run
+                } else if run == backtickRunLength {
+                    inBackticks = false
+                    backtickRunLength = 0
+                }
+                idx += run
+                continue
+            }
+
+            if ch == 124 && !inBackticks { // '|'
+                positions.append(idx)
+            }
+            idx += 1
+        }
+
+        return positions
+    }
+
+    private nonisolated static func renderCellInlineMarkdown(
+        _ rawText: String,
+        baseFont: NSFont
+    ) -> (attributed: NSAttributedString, rawToRenderedOffsets: [Int]) {
+        let nsRaw = rawText as NSString
+        let length = nsRaw.length
+        var rawToRendered = Array(repeating: 0, count: length + 1)
+
+        guard length > 0 else {
+            return (NSAttributedString(string: ""), rawToRendered)
+        }
+
+        let fontManager = NSFontManager.shared
+        let boldFont = fontManager.convert(baseFont, toHaveTrait: .boldFontMask)
+        let italicFont = fontManager.convert(baseFont, toHaveTrait: .italicFontMask)
+        let boldItalicFont = fontManager.convert(boldFont, toHaveTrait: .italicFontMask)
+        let monoFont = NSFont.monospacedSystemFont(ofSize: max(10, baseFont.pointSize - 1), weight: .regular)
+
+        // Étape 1 : Déséchappement et détection des spans de code inline
+        let cleanChars = NSMutableString()
+        var isCodeChar: [Bool] = []
+        var idx = 0
+        var inCode = false
+        var codeFenceLen = 0
+
+        while idx < length {
+            let ch = nsRaw.character(at: idx)
+            rawToRendered[idx] = cleanChars.length
+
+            if ch == 96 { // '`'
+                var run = 1
+                while idx + run < length && nsRaw.character(at: idx + run) == 96 {
+                    run += 1
+                }
+                if !inCode {
+                    let remaining = nsRaw.substring(from: idx + run)
+                    let closingToken = String(repeating: "`", count: run)
+                    if remaining.contains(closingToken) {
+                        inCode = true
+                        codeFenceLen = run
+                        for offset in 0..<run { rawToRendered[idx + offset] = cleanChars.length }
+                        idx += run
+                        continue
+                    }
+                } else if run == codeFenceLen {
+                    inCode = false
+                    codeFenceLen = 0
+                    for offset in 0..<run { rawToRendered[idx + offset] = cleanChars.length }
+                    idx += run
+                    continue
+                }
+            }
+
+            if ch == 92 && !inCode && idx + 1 < length {
+                let nextCh = nsRaw.character(at: idx + 1)
+                if isASCIIPunctuation(nextCh) {
+                    rawToRendered[idx] = cleanChars.length
+                    rawToRendered[idx + 1] = cleanChars.length
+                    cleanChars.appendFormat("%C", nextCh)
+                    isCodeChar.append(false)
+                    idx += 2
+                    continue
+                }
+            }
+
+            cleanChars.appendFormat("%C", ch)
+            isCodeChar.append(inCode)
+            idx += 1
+        }
+        rawToRendered[length] = cleanChars.length
+
+        // Étape 2 : Attributs de base et spans de code
+        let result = NSMutableAttributedString(
+            string: cleanChars as String,
+            attributes: [.font: baseFont]
+        )
+
+        var pos = 0
+        while pos < isCodeChar.count {
+            if isCodeChar[pos] {
+                var end = pos
+                while end < isCodeChar.count && isCodeChar[end] { end += 1 }
+                let codeRange = NSRange(location: pos, length: end - pos)
+                result.addAttributes([
+                    .font: monoFont,
+                    .backgroundColor: NSColor.labelColor.withAlphaComponent(0.08)
+                ], range: codeRange)
+                pos = end
+            } else {
+                pos += 1
+            }
+        }
+
+        // Étape 3 : Liens Markdown [texte](url) hors spans de code
+        if let linkRegex = try? NSRegularExpression(pattern: #"\[([^\[\]]+)\]\(([^()\s]+)\)"#) {
+            let currentStr = result.string as NSString
+            let matches = linkRegex.matches(in: result.string, range: NSRange(location: 0, length: currentStr.length))
+
+            for match in matches.reversed() {
+                let fullRange = match.range(at: 0)
+                let labelRange = match.range(at: 1)
+                let urlRange = match.range(at: 2)
+
+                guard fullRange.location < isCodeChar.count,
+                      !isCodeChar[fullRange.location] else { continue }
+
+                let labelText = currentStr.substring(with: labelRange)
+                let urlString = currentStr.substring(with: urlRange)
+
+                let replacement = NSMutableAttributedString(
+                    attributedString: result.attributedSubstring(from: labelRange)
+                )
+                var linkAttrs: [NSAttributedString.Key: Any] = [
+                    .underlineStyle: NSUnderlineStyle.single.rawValue,
+                    .foregroundColor: NSColor.controlAccentColor
+                ]
+                if let url = URL(string: urlString) {
+                    linkAttrs[.link] = url
+                } else {
+                    linkAttrs[.link] = urlString
+                }
+                replacement.addAttributes(linkAttrs, range: NSRange(location: 0, length: replacement.length))
+
+                result.replaceCharacters(in: fullRange, with: replacement)
+
+                let prefixLen = labelRange.location - fullRange.location
+                let suffixLen = NSMaxRange(fullRange) - NSMaxRange(labelRange)
+                let totalRemoved = prefixLen + suffixLen
+
+                for rIdx in 0..<rawToRendered.count {
+                    let mapped = rawToRendered[rIdx]
+                    if mapped > labelRange.location && mapped <= NSMaxRange(labelRange) {
+                        rawToRendered[rIdx] = mapped - prefixLen
+                    } else if mapped > NSMaxRange(labelRange) {
+                        rawToRendered[rIdx] = max(fullRange.location, mapped - totalRemoved)
+                    }
+                }
+
+                if fullRange.location + prefixLen <= isCodeChar.count {
+                    isCodeChar.removeSubrange(fullRange.location..<(fullRange.location + prefixLen))
+                }
+                let suffixStart = fullRange.location + labelText.utf16.count
+                if suffixStart + suffixLen <= isCodeChar.count {
+                    isCodeChar.removeSubrange(suffixStart..<(suffixStart + suffixLen))
+                }
+            }
+        }
+
+        // Étape 4 : Formatage inline (gras+italique, gras, italique, barré)
+        let patterns: [(String, NSFont?, Bool)] = [
+            (#"\*\*\*(.+?)\*\*\*"#, boldItalicFont, false),
+            (#"___(.+?)___"#, boldItalicFont, false),
+            (#"\*\*(.+?)\*\*"#, boldFont, false),
+            (#"__(.+?)__"#, boldFont, false),
+            (#"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)"#, italicFont, false),
+            (#"(?<!_)_(?!_)(.+?)(?<!_)_(?!_)"#, italicFont, false),
+            (#"~~(.+?)~~"#, nil, true)
+        ]
+
+        for (pattern, targetFont, isStrikethrough) in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+            let currentStr = result.string as NSString
+            let matches = regex.matches(in: result.string, range: NSRange(location: 0, length: currentStr.length))
+
+            for match in matches.reversed() {
+                let fullRange = match.range(at: 0)
+                let innerRange = match.range(at: 1)
+                guard fullRange.location < isCodeChar.count,
+                      !isCodeChar[fullRange.location] else { continue }
+
+                let innerText = currentStr.substring(with: innerRange)
+                let replacement = NSMutableAttributedString(
+                    attributedString: result.attributedSubstring(from: innerRange)
+                )
+                if let targetFont {
+                    replacement.addAttribute(.font, value: targetFont, range: NSRange(location: 0, length: replacement.length))
+                }
+                if isStrikethrough {
+                    replacement.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(location: 0, length: replacement.length))
+                }
+
+                result.replaceCharacters(in: fullRange, with: replacement)
+
+                let removedCount = fullRange.length - innerText.utf16.count
+                let prefixDelimiters = innerRange.location - fullRange.location
+                let suffixDelimiters = removedCount - prefixDelimiters
+
+                for rIdx in 0..<rawToRendered.count {
+                    let mapped = rawToRendered[rIdx]
+                    if mapped > innerRange.location && mapped <= NSMaxRange(innerRange) {
+                        rawToRendered[rIdx] = mapped - prefixDelimiters
+                    } else if mapped > NSMaxRange(innerRange) {
+                        rawToRendered[rIdx] = max(fullRange.location, mapped - removedCount)
+                    }
+                }
+                if fullRange.location + prefixDelimiters <= isCodeChar.count {
+                    isCodeChar.removeSubrange(fullRange.location..<(fullRange.location + prefixDelimiters))
+                }
+                let suffixStart = fullRange.location + innerText.utf16.count
+                if suffixStart + suffixDelimiters <= isCodeChar.count {
+                    isCodeChar.removeSubrange(suffixStart..<(suffixStart + suffixDelimiters))
+                }
+            }
+        }
+
+        return (result, rawToRendered)
+    }
+
+    private nonisolated static func isASCIIPunctuation(_ ch: unichar) -> Bool {
+        return (ch >= 33 && ch <= 47) ||
+               (ch >= 58 && ch <= 64) ||
+               (ch >= 91 && ch <= 96) ||
+               (ch >= 123 && ch <= 126)
     }
 
     private nonisolated static func parseRawCells(from rawLine: String) -> [String] {

@@ -168,6 +168,75 @@ extension TableRenderer {
         return resolvedContext
     }
 
+    /// Renvoie l'URL d'un lien Markdown situé sous `point` dans une cellule de tableau, le cas échéant.
+    static func linkURL(at point: NSPoint, in textView: NSTextView) -> URL? {
+        var resolvedURL: URL?
+
+        forEachTableGeometry(in: textView, dirtyRect: nil) { table, tableRect, lineRects, origin, equalColWidth in
+            guard resolvedURL == nil, tableRect.contains(point) else { return }
+
+            let relativeX = point.x - tableRect.minX
+            let colIdx = min(max(0, Int(floor(relativeX / equalColWidth))), max(0, table.columnCount - 1))
+
+            let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
+            let visibleBodyRects = Array(lineRects.dropFirst(2))
+
+            let targetRow: MarkdownTableBlock.RowLayout?
+            if point.y < headerBottomY || visibleBodyRects.isEmpty || table.bodyRows.isEmpty {
+                targetRow = table.headerRow
+            } else {
+                var matchedRow: MarkdownTableBlock.RowLayout?
+                for (rowIdx, rect) in visibleBodyRects.enumerated() {
+                    guard rowIdx < table.bodyRows.count else { break }
+                    let rowTop = rect.minY + origin.y
+                    let rowBottom = rowIdx == visibleBodyRects.count - 1 ? tableRect.maxY : (rect.maxY + origin.y)
+                    if point.y >= rowTop && point.y <= rowBottom {
+                        matchedRow = table.bodyRows[rowIdx]
+                        break
+                    }
+                }
+                targetRow = matchedRow ?? table.bodyRows.last
+            }
+
+            guard let cell = targetRow?.cells.first(where: { $0.columnIndex == colIdx }),
+                  cell.renderedAttributedText.length > 0 else { return }
+
+            let alignment = colIdx < table.alignments.count ? table.alignments[colIdx] : .left
+            let cellInnerLeft = alignedTextStartX(
+                tableStartX: tableRect.minX,
+                colIdx: colIdx,
+                equalColWidth: equalColWidth,
+                textWidth: cell.renderedWidth,
+                alignment: alignment,
+                reserveTrailingHandle: false
+            )
+
+            let clickOffsetX = point.x - cellInnerLeft
+            guard clickOffsetX >= 0 && clickOffsetX <= cell.renderedWidth else { return }
+
+            let attrStr = cell.renderedAttributedText
+            var clickedCharIdx: Int?
+            for idx in 0..<attrStr.length {
+                let prefixWidth = attrStr.attributedSubstring(from: NSRange(location: 0, length: idx + 1)).size().width
+                if prefixWidth >= clickOffsetX {
+                    clickedCharIdx = idx
+                    break
+                }
+            }
+
+            if let charIdx = clickedCharIdx,
+               let linkAttr = attrStr.attribute(.link, at: charIdx, effectiveRange: nil) {
+                if let url = linkAttr as? URL {
+                    resolvedURL = url
+                } else if let str = linkAttr as? String {
+                    resolvedURL = URL(string: str)
+                }
+            }
+        }
+
+        return resolvedURL
+    }
+
     /// Renvoie la position d'insertion juste derrière le dernier caractère de la cellule cliquée.
     static func insertionLocation(forClickAt point: NSPoint, in textView: NSTextView) -> Int? {
         var resolvedLocation: Int?
@@ -219,13 +288,10 @@ extension TableRenderer {
             let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
             let visibleBodyRects = Array(lineRects.dropFirst(2))
 
-            let isHeader: Bool
             let targetRow: MarkdownTableBlock.RowLayout?
             if point.y < headerBottomY || visibleBodyRects.isEmpty || table.bodyRows.isEmpty {
-                isHeader = true
                 targetRow = table.headerRow
             } else {
-                isHeader = false
                 var matchedRow: MarkdownTableBlock.RowLayout?
                 for (rowIdx, rect) in visibleBodyRects.enumerated() {
                     guard rowIdx < table.bodyRows.count else { break }
@@ -240,14 +306,13 @@ extension TableRenderer {
             }
 
             guard let cell = targetRow?.cells.first(where: { $0.columnIndex == colIdx }) else { return }
-            let nsCellText = cell.text as NSString
-            guard nsCellText.length > 0 else {
+            let renderedAttr = cell.renderedAttributedText
+            let nsRenderedStr = renderedAttr.string as NSString
+            guard nsRenderedStr.length > 0 else {
                 resolvedRange = NSRange(location: cell.contentRange.location, length: 0)
                 return
             }
 
-            let font = isHeader ? table.headerFont : table.regularFont
-            let attrs: [NSAttributedString.Key: Any] = [.font: font]
             let alignment = colIdx < table.alignments.count ? table.alignments[colIdx] : .left
             let textWidth = cell.renderedWidth
             let cellInnerLeft = alignedTextStartX(
@@ -260,30 +325,33 @@ extension TableRenderer {
             )
             let clickOffsetX = max(0, point.x - cellInnerLeft)
 
-            var clickedCharIndex = nsCellText.length - 1
-            for idx in 0..<nsCellText.length {
-                let prefixWidth = (nsCellText.substring(to: idx + 1) as NSString).size(withAttributes: attrs).width
+            var clickedRenderedIndex = nsRenderedStr.length - 1
+            for idx in 0..<nsRenderedStr.length {
+                let prefixWidth = renderedAttr.attributedSubstring(from: NSRange(location: 0, length: idx + 1)).size().width
                 if prefixWidth >= clickOffsetX {
-                    clickedCharIndex = idx
+                    clickedRenderedIndex = idx
                     break
                 }
             }
 
             var matchedWordRange: NSRange?
-            nsCellText.enumerateSubstrings(
-                in: NSRange(location: 0, length: nsCellText.length),
+            nsRenderedStr.enumerateSubstrings(
+                in: NSRange(location: 0, length: nsRenderedStr.length),
                 options: [.byWords, .substringNotRequired]
             ) { _, wordRange, _, stop in
-                if clickedCharIndex >= wordRange.location && clickedCharIndex < NSMaxRange(wordRange) {
+                if clickedRenderedIndex >= wordRange.location && clickedRenderedIndex < NSMaxRange(wordRange) {
                     matchedWordRange = wordRange
                     stop.pointee = true
                 }
             }
 
-            let localRange = matchedWordRange ?? NSRange(location: 0, length: nsCellText.length)
+            let renderedWordRange = matchedWordRange ?? NSRange(location: 0, length: nsRenderedStr.length)
+            let rawStart = cell.rawToRenderedOffsets.firstIndex(where: { $0 >= renderedWordRange.location }) ?? 0
+            let rawEnd = cell.rawToRenderedOffsets.lastIndex(where: { $0 <= NSMaxRange(renderedWordRange) }) ?? (cell.text as NSString).length
+
             resolvedRange = NSRange(
-                location: cell.contentRange.location + localRange.location,
-                length: localRange.length
+                location: cell.contentRange.location + rawStart,
+                length: max(0, rawEnd - rawStart)
             )
         }
 
@@ -301,13 +369,13 @@ extension TableRenderer {
             let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
             let visibleBodyRects = Array(lineRects.dropFirst(2))
 
-            var candidates: [(row: MarkdownTableBlock.RowLayout, topY: CGFloat, height: CGFloat, font: NSFont)] = [
-                (table.headerRow, tableRect.minY, max(0, headerBottomY - tableRect.minY), table.headerFont)
+            var candidates: [(row: MarkdownTableBlock.RowLayout, topY: CGFloat, height: CGFloat)] = [
+                (table.headerRow, tableRect.minY, max(0, headerBottomY - tableRect.minY))
             ]
 
             for (rowIdx, bodyRow) in table.bodyRows.enumerated() where rowIdx < visibleBodyRects.count {
                 let rect = visibleBodyRects[rowIdx]
-                candidates.append((bodyRow, rect.minY + origin.y, rect.height, table.regularFont))
+                candidates.append((bodyRow, rect.minY + origin.y, rect.height))
             }
 
             for candidate in candidates {
@@ -316,18 +384,22 @@ extension TableRenderer {
                     guard intersection.length > 0 else { continue }
 
                     let nsCellText = cell.text as NSString
+                    let renderedAttr = cell.renderedAttributedText
                     let localStart = max(0, intersection.location - cell.contentRange.location)
-                    let localLength = min(intersection.length, max(0, nsCellText.length - localStart))
-                    let attrs: [NSAttributedString.Key: Any] = [.font: candidate.font]
+                    let localEnd = min(nsCellText.length, localStart + intersection.length)
+
+                    func visualOffsetX(forRawOffset rawOffset: Int) -> CGFloat {
+                        let clampedRaw = max(0, min(rawOffset, cell.rawToRenderedOffsets.count - 1))
+                        let renderedIdx = min(cell.rawToRenderedOffsets[clampedRaw], renderedAttr.length)
+                        guard renderedIdx > 0 else { return 0 }
+                        return renderedAttr.attributedSubstring(from: NSRange(location: 0, length: renderedIdx)).size().width
+                    }
+
+                    let prefixWidth = visualOffsetX(forRawOffset: localStart)
+                    let endWidth = visualOffsetX(forRawOffset: localEnd)
+                    let selectionWidth = max(8, endWidth - prefixWidth)
                     let fullTextWidth = cell.renderedWidth
                     let alignment = cell.columnIndex < table.alignments.count ? table.alignments[cell.columnIndex] : .left
-
-                    let prefixWidth = localStart > 0
-                        ? (nsCellText.substring(to: localStart) as NSString).size(withAttributes: attrs).width
-                        : 0
-                    let selectionWidth = localLength > 0
-                        ? (nsCellText.substring(with: NSRange(location: localStart, length: localLength)) as NSString).size(withAttributes: attrs).width
-                        : 8
 
                     let cellInnerLeft = alignedTextStartX(
                         tableStartX: tableRect.minX,
