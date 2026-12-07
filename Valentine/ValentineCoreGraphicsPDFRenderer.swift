@@ -1,0 +1,948 @@
+import AppKit
+import CoreGraphics
+import CoreText
+import ImageIO
+import PDFKit
+
+@MainActor
+enum ValentineCoreGraphicsPDFRenderer {
+    // Dimensions A4 exactes en points (210 × 297 mm)
+    private static let pageWidth: CGFloat = 595.28
+    private static let pageHeight: CGFloat = 841.89
+    private static let topMargin: CGFloat = 56.69     // 2,0 cm
+    private static let bottomMargin: CGFloat = 56.69  // 2,0 cm
+    private static let leftMargin: CGFloat = 70.87    // 2,5 cm
+    private static let rightMargin: CGFloat = 70.87   // 2,5 cm
+
+    private static var contentWidth: CGFloat { pageWidth - leftMargin - rightMargin } // 453.54 pt (16,0 cm)
+    private static var contentTopY: CGFloat { pageHeight - topMargin }               // 785.20 pt
+    private static var contentBottomY: CGFloat { bottomMargin }                      // 56.69 pt
+
+    // Palette éditoriale Valentine
+    private static let accentColor = NSColor(calibratedWhite: 0.34, alpha: 1.0)
+    private static let inkColor = NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.110, alpha: 1.0)
+    private static let secondaryColor = NSColor(calibratedWhite: 0.38, alpha: 1.0)
+    private static let codeFillColor = NSColor(calibratedRed: 0.969, green: 0.965, blue: 0.953, alpha: 1.0)
+    private static let codeBorderColor = NSColor(calibratedWhite: 0.84, alpha: 1.0)
+    private static let inlineCodeFill = NSColor(calibratedWhite: 0.93, alpha: 1.0)
+    private static let highlightFill = NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
+    private static let tableHeaderFill = NSColor(calibratedWhite: 0.945, alpha: 1.0)
+    private static let tableEvenRowFill = NSColor(calibratedWhite: 0.98, alpha: 1.0)
+    private static let tableGridColor = NSColor(calibratedWhite: 0.80, alpha: 1.0)
+
+    // Regex inline pré-compilées (évite les compilations répétées dans makeStyledText)
+    private static let inlineLinkRegex = try! NSRegularExpression(pattern: #"(?<!!)\[([^\]]+)\]\(([^)\s]+)\)"#)
+    private static let inlineFootnoteRegex = try! NSRegularExpression(pattern: #"\[\^([^\]]+)\]"#)
+    private static let inlineBoldItalicRegex = try! NSRegularExpression(pattern: #"(?<!\*|_)(\*\*\*|___)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s)\1(?!\*|_)"#)
+    private static let inlineBoldRegex = try! NSRegularExpression(pattern: #"\*\*([^\*\n]+?)\*\*"#)
+    private static let inlineItalicRegex = try! NSRegularExpression(pattern: #"(?<!\*|_)(\*|_)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s)\1(?!\*|_)"#)
+    private static let inlineStrikeRegex = try! NSRegularExpression(pattern: #"~~([^~\n]+?)~~"#)
+    private static let inlineUnderlineRegex = try! NSRegularExpression(pattern: #"(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#)
+    private static let inlineHighlightRegex = try! NSRegularExpression(pattern: #"==([^=\n]+?)=="#)
+    private static let inlineCodeRegex = try! NSRegularExpression(pattern: #"(?<!`)`([^`\n]+)`(?!`)"#)
+
+    private static func makePDFFont(size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
+        var font = NSFont(name: "Arial", size: size) ?? NSFont.systemFont(ofSize: size, weight: weight)
+        let manager = NSFontManager.shared
+        if weight == .bold {
+            font = manager.convert(font, toHaveTrait: .boldFontMask)
+        }
+        if italic {
+            font = manager.convert(font, toHaveTrait: .italicFontMask)
+        }
+        return font
+    }
+
+    static func render(
+        markdown: String,
+        documentTitle: String,
+        sourceFileURL: URL?
+    ) throws -> Data {
+        let parsed = ValentinePDFMarkdownParser.parseElements(from: markdown, sourceFileURL: sourceFileURL)
+        let elements = parsed.elements
+        let footnoteNumbers = parsed.footnoteNumbers
+
+        let pdfData = NSMutableData()
+        var mediaBox = CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight)
+        let pdfInfo: [CFString: Any] = [
+            kCGPDFContextTitle: documentTitle,
+            kCGPDFContextCreator: "Valentine"
+        ]
+
+        guard let consumer = CGDataConsumer(data: pdfData),
+              let ctx = CGContext(consumer: consumer, mediaBox: &mediaBox, pdfInfo as CFDictionary) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+
+        let baseSize: CGFloat = 11.0
+        let regularFont = makePDFFont(size: baseSize, weight: .regular)
+        let boldFont = makePDFFont(size: baseSize, weight: .bold)
+        let italicFont = makePDFFont(size: baseSize, weight: .regular, italic: true)
+        let boldItalicFont = makePDFFont(size: baseSize, weight: .bold, italic: true)
+        let codeFont = ValentineFontFamily.courierPrime.makeFont(size: 9.5, weight: .regular)
+
+        let cursor = ValentinePDFPageCursor(
+            context: ctx,
+            mediaBox: mediaBox,
+            topY: contentTopY,
+            bottomY: contentBottomY
+        )
+        cursor.beginNewPage()
+
+        for (index, element) in elements.enumerated() {
+            let isFirstOnPage = (cursor.y == contentTopY)
+
+            switch element {
+            case .heading(let level, let rawText):
+                let sizes: [Int: CGFloat] = [
+                    1: 27.5,
+                    2: 22.0,
+                    3: 19.25,
+                    4: 16.5,
+                    5: 13.75,
+                    6: 12.5
+                ]
+                let hSize = sizes[level] ?? 11.0
+                let hFont = makePDFFont(size: hSize, weight: level <= 4 ? .bold : .regular)
+                let hItalic = makePDFFont(size: hSize, weight: level <= 4 ? .bold : .regular, italic: true)
+                let hColor = level >= 5 ? secondaryColor : inkColor
+
+                let spaceBefore: CGFloat = isFirstOnPage ? 0 : (level <= 2 ? 16 : 12)
+                let spaceAfter: CGFloat = 6
+
+                let attr = makeStyledText(
+                    rawText,
+                    baseFont: hFont,
+                    boldFont: hFont,
+                    italicFont: hItalic,
+                    boldItalicFont: hItalic,
+                    codeFont: codeFont,
+                    baseColor: hColor,
+                    lineSpacing: 3,
+                    footnoteNumbers: footnoteNumbers
+                )
+                let textHeight = measureTextHeight(attr, width: contentWidth)
+                cursor.ensureVerticalSpace(spaceBefore + textHeight + spaceAfter + 28)
+
+                if cursor.y < contentTopY {
+                    cursor.y -= spaceBefore
+                }
+                drawText(attr, in: CGRect(x: leftMargin, y: cursor.y - textHeight, width: contentWidth, height: textHeight), context: ctx)
+                cursor.y -= (textHeight + spaceAfter)
+
+            case .paragraph(let rawText):
+                let attr = makeStyledText(
+                    rawText,
+                    baseFont: regularFont,
+                    boldFont: boldFont,
+                    italicFont: italicFont,
+                    boldItalicFont: boldItalicFont,
+                    codeFont: codeFont,
+                    baseColor: inkColor,
+                    lineSpacing: 4.5,
+                    footnoteNumbers: footnoteNumbers
+                )
+                drawPaginatedText(
+                    attr,
+                    x: leftMargin,
+                    width: contentWidth,
+                    spaceAfter: 10,
+                    cursor: cursor
+                )
+
+            case .blockquote(let rawText):
+                let indent: CGFloat = 16
+                let barOffset: CGFloat = 5
+                let quoteWidth = contentWidth - indent
+                let spaceBefore: CGFloat = isFirstOnPage ? 0 : 4
+                let spaceAfter: CGFloat = 11
+
+                let attr = makeStyledText(
+                    rawText,
+                    baseFont: italicFont,
+                    boldFont: boldItalicFont,
+                    italicFont: italicFont,
+                    boldItalicFont: boldItalicFont,
+                    codeFont: codeFont,
+                    baseColor: secondaryColor,
+                    lineSpacing: 4,
+                    footnoteNumbers: footnoteNumbers
+                )
+                let textHeight = measureTextHeight(attr, width: quoteWidth)
+                cursor.ensureVerticalSpace(spaceBefore + textHeight + spaceAfter)
+
+                if cursor.y < contentTopY {
+                    cursor.y -= spaceBefore
+                }
+
+                ctx.saveGState()
+                ctx.setFillColor(accentColor.cgColor)
+                ctx.fill(CGRect(x: leftMargin + barOffset, y: cursor.y - textHeight, width: 2.2, height: textHeight))
+                ctx.restoreGState()
+
+                drawText(attr, in: CGRect(x: leftMargin + indent, y: cursor.y - textHeight, width: quoteWidth, height: textHeight), context: ctx)
+                cursor.y -= (textHeight + spaceAfter)
+
+            case .taskItem(let indentLevel, let isChecked, let rawText):
+                let levelOffset = CGFloat(min(indentLevel, 6)) * 16
+                let baseX = leftMargin + levelOffset
+                let textIndent: CGFloat = 20
+                let itemWidth = max(60, contentWidth - levelOffset - textIndent)
+                let isNextTask: Bool = {
+                    guard index + 1 < elements.count else { return false }
+                    if case .taskItem = elements[index + 1] { return true }
+                    return false
+                }()
+                let spaceAfter: CGFloat = isNextTask ? 4.5 : 10
+
+                let attr = makeStyledText(
+                    rawText,
+                    baseFont: regularFont,
+                    boldFont: boldFont,
+                    italicFont: italicFont,
+                    boldItalicFont: boldItalicFont,
+                    codeFont: codeFont,
+                    baseColor: isChecked ? secondaryColor : inkColor,
+                    lineSpacing: 4,
+                    footnoteNumbers: footnoteNumbers
+                )
+                let finalAttr: NSAttributedString
+                if isChecked {
+                    let mutable = NSMutableAttributedString(attributedString: attr)
+                    mutable.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(location: 0, length: mutable.length))
+                    finalAttr = mutable
+                } else {
+                    finalAttr = attr
+                }
+
+                let textHeight = measureTextHeight(finalAttr, width: itemWidth)
+                cursor.ensureVerticalSpace(textHeight + spaceAfter)
+
+                let boxSize: CGFloat = 9.5
+                let firstLineCenterY = cursor.y - (regularFont.ascender * 0.62)
+                let boxRect = CGRect(
+                    x: baseX + 3,
+                    y: firstLineCenterY - (boxSize / 2),
+                    width: boxSize,
+                    height: boxSize
+                )
+                let boxPath = CGPath(roundedRect: boxRect, cornerWidth: 2, cornerHeight: 2, transform: nil)
+
+                ctx.saveGState()
+                if isChecked {
+                    ctx.setFillColor(accentColor.cgColor)
+                    ctx.addPath(boxPath)
+                    ctx.fillPath()
+
+                    ctx.setStrokeColor(NSColor.white.cgColor)
+                    ctx.setLineWidth(1.3)
+                    ctx.setLineCap(.round)
+                    ctx.setLineJoin(.round)
+                    ctx.move(to: CGPoint(x: boxRect.minX + boxSize * 0.24, y: boxRect.midY))
+                    ctx.addLine(to: CGPoint(x: boxRect.minX + boxSize * 0.44, y: boxRect.minY + boxSize * 0.28))
+                    ctx.addLine(to: CGPoint(x: boxRect.minX + boxSize * 0.78, y: boxRect.maxY - boxSize * 0.26))
+                    ctx.strokePath()
+                } else {
+                    ctx.setStrokeColor(secondaryColor.cgColor)
+                    ctx.setLineWidth(1.0)
+                    ctx.addPath(boxPath)
+                    ctx.strokePath()
+                }
+                ctx.restoreGState()
+
+                drawText(finalAttr, in: CGRect(x: baseX + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)
+                cursor.y -= (textHeight + spaceAfter)
+
+            case .bulletItem(let indentLevel, let rawText):
+                let levelOffset = CGFloat(min(indentLevel, 6)) * 16
+                let baseX = leftMargin + levelOffset
+                let textIndent: CGFloat = 18
+                let itemWidth = max(60, contentWidth - levelOffset - textIndent)
+                let isNextBullet: Bool = {
+                    guard index + 1 < elements.count else { return false }
+                    if case .bulletItem = elements[index + 1] { return true }
+                    return false
+                }()
+                let spaceAfter: CGFloat = isNextBullet ? 4.5 : 10
+
+                let attr = makeStyledText(
+                    rawText,
+                    baseFont: regularFont,
+                    boldFont: boldFont,
+                    italicFont: italicFont,
+                    boldItalicFont: boldItalicFont,
+                    codeFont: codeFont,
+                    baseColor: inkColor,
+                    lineSpacing: 4,
+                    footnoteNumbers: footnoteNumbers
+                )
+                let textHeight = measureTextHeight(attr, width: itemWidth)
+                cursor.ensureVerticalSpace(textHeight + spaceAfter)
+
+                let bulletRadius: CGFloat = 2.1
+                let firstLineCenterY = cursor.y - (regularFont.ascender * 0.62)
+                let bulletRect = CGRect(
+                    x: baseX + 5,
+                    y: firstLineCenterY - bulletRadius,
+                    width: bulletRadius * 2,
+                    height: bulletRadius * 2
+                )
+
+                ctx.saveGState()
+                if indentLevel == 0 {
+                    ctx.setFillColor(accentColor.cgColor)
+                    ctx.fillEllipse(in: bulletRect)
+                } else if indentLevel == 1 {
+                    ctx.setStrokeColor(accentColor.cgColor)
+                    ctx.setLineWidth(0.9)
+                    ctx.strokeEllipse(in: bulletRect)
+                } else {
+                    ctx.setFillColor(accentColor.cgColor)
+                    ctx.fill(bulletRect)
+                }
+                ctx.restoreGState()
+
+                drawText(attr, in: CGRect(x: baseX + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)
+                cursor.y -= (textHeight + spaceAfter)
+
+            case .numberedItem(let indentLevel, let marker, let rawText):
+                let levelOffset = CGFloat(min(indentLevel, 6)) * 16
+                let baseX = leftMargin + levelOffset
+                let markerAttr = NSAttributedString(
+                    string: marker,
+                    attributes: [.font: boldFont, .foregroundColor: accentColor]
+                )
+                let markerWidth = ceil(markerAttr.size().width) + 7
+                let textIndent = max(22, markerWidth + 4)
+                let itemWidth = max(60, contentWidth - levelOffset - textIndent)
+                let isNextNumbered: Bool = {
+                    guard index + 1 < elements.count else { return false }
+                    if case .numberedItem = elements[index + 1] { return true }
+                    return false
+                }()
+                let spaceAfter: CGFloat = isNextNumbered ? 4.5 : 10
+
+                let attr = makeStyledText(
+                    rawText,
+                    baseFont: regularFont,
+                    boldFont: boldFont,
+                    italicFont: italicFont,
+                    boldItalicFont: boldItalicFont,
+                    codeFont: codeFont,
+                    baseColor: inkColor,
+                    lineSpacing: 4,
+                    footnoteNumbers: footnoteNumbers
+                )
+                let textHeight = measureTextHeight(attr, width: itemWidth)
+                let markerHeight = measureTextHeight(markerAttr, width: markerWidth)
+                cursor.ensureVerticalSpace(textHeight + spaceAfter)
+
+                drawText(markerAttr, in: CGRect(x: baseX + 2, y: cursor.y - markerHeight, width: markerWidth, height: markerHeight), context: ctx)
+                drawText(attr, in: CGRect(x: baseX + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)
+                cursor.y -= (textHeight + spaceAfter)
+
+            case .codeBlock(let code):
+                let padX: CGFloat = 12
+                let padY: CGFloat = 10
+                let spaceBefore: CGFloat = isFirstOnPage ? 0 : 4
+                let spaceAfter: CGFloat = 12
+
+                let pStyle = NSMutableParagraphStyle()
+                pStyle.lineSpacing = 3
+                let codeAttr = NSAttributedString(
+                    string: code.isEmpty ? " " : code,
+                    attributes: [
+                        .font: codeFont,
+                        .foregroundColor: inkColor,
+                        .paragraphStyle: pStyle
+                    ]
+                )
+                let innerWidth = contentWidth - (padX * 2)
+                let textHeight = measureTextHeight(codeAttr, width: innerWidth)
+                let boxHeight = textHeight + (padY * 2)
+
+                cursor.ensureVerticalSpace(spaceBefore + boxHeight + spaceAfter)
+                if cursor.y < contentTopY {
+                    cursor.y -= spaceBefore
+                }
+
+                let boxRect = CGRect(x: leftMargin, y: cursor.y - boxHeight, width: contentWidth, height: boxHeight)
+                let roundedPath = CGPath(roundedRect: boxRect, cornerWidth: 4, cornerHeight: 4, transform: nil)
+
+                ctx.saveGState()
+                ctx.setFillColor(codeFillColor.cgColor)
+                ctx.addPath(roundedPath)
+                ctx.fillPath()
+
+                ctx.setStrokeColor(codeBorderColor.cgColor)
+                ctx.setLineWidth(0.6)
+                ctx.addPath(roundedPath)
+                ctx.strokePath()
+                ctx.restoreGState()
+
+                drawText(
+                    codeAttr,
+                    in: CGRect(x: leftMargin + padX, y: cursor.y - padY - textHeight, width: innerWidth, height: textHeight),
+                    context: ctx
+                )
+                cursor.y -= (boxHeight + spaceAfter)
+
+            case .horizontalRule:
+                let spaceBefore: CGFloat = isFirstOnPage ? 4 : 10
+                let spaceAfter: CGFloat = 12
+                cursor.ensureVerticalSpace(spaceBefore + spaceAfter + 2)
+
+                if cursor.y < contentTopY {
+                    cursor.y -= spaceBefore
+                }
+                ctx.saveGState()
+                ctx.setStrokeColor(accentColor.withAlphaComponent(0.75).cgColor)
+                ctx.setLineWidth(0.9)
+                ctx.move(to: CGPoint(x: leftMargin, y: cursor.y))
+                ctx.addLine(to: CGPoint(x: leftMargin + contentWidth, y: cursor.y))
+                ctx.strokePath()
+                ctx.restoreGState()
+
+                cursor.y -= spaceAfter
+
+            case .table(let headers, let alignments, let rows):
+                let spaceBefore: CGFloat = isFirstOnPage ? 0 : 6
+                let spaceAfter: CGFloat = 14
+                if cursor.y < contentTopY {
+                    cursor.y -= spaceBefore
+                }
+                drawTable(
+                    headers: headers,
+                    alignments: alignments,
+                    rows: rows,
+                    regularFont: regularFont,
+                    boldFont: boldFont,
+                    italicFont: italicFont,
+                    boldItalicFont: boldItalicFont,
+                    codeFont: codeFont,
+                    footnoteNumbers: footnoteNumbers,
+                    cursor: cursor
+                )
+                cursor.y -= spaceAfter
+
+            case .image(let imageURL, let caption):
+                guard let cgImg = loadUnCachedCGImage(at: imageURL) else { break }
+                let naturalWidth = CGFloat(cgImg.width)
+                let naturalHeight = CGFloat(cgImg.height)
+                guard naturalWidth > 0, naturalHeight > 0 else { break }
+
+                let maxImgWidth = contentWidth * 0.88
+                let maxImgHeight: CGFloat = 340
+                let scale = min(1.0, min(maxImgWidth / naturalWidth, maxImgHeight / naturalHeight))
+                let imgWidth = round(naturalWidth * scale)
+                let imgHeight = round(naturalHeight * scale)
+
+                let capFont = makePDFFont(size: 9.5, weight: .regular, italic: true)
+                let capStyle = NSMutableParagraphStyle()
+                capStyle.alignment = .center
+                let capAttr: NSAttributedString? = caption.isEmpty ? nil : NSAttributedString(
+                    string: caption,
+                    attributes: [.font: capFont, .foregroundColor: secondaryColor, .paragraphStyle: capStyle]
+                )
+                let capHeight = capAttr.map { measureTextHeight($0, width: contentWidth) + 5 } ?? 0
+                let spaceBefore: CGFloat = isFirstOnPage ? 0 : 6
+                let spaceAfter: CGFloat = 14
+                let totalHeight = spaceBefore + imgHeight + capHeight + spaceAfter
+
+                cursor.ensureVerticalSpace(totalHeight)
+                if cursor.y < contentTopY {
+                    cursor.y -= spaceBefore
+                }
+
+                let imgX = leftMargin + round((contentWidth - imgWidth) / 2)
+                let imgRect = CGRect(x: imgX, y: cursor.y - imgHeight, width: imgWidth, height: imgHeight)
+
+                ctx.saveGState()
+                ctx.interpolationQuality = .high
+                ctx.draw(cgImg, in: imgRect)
+                ctx.restoreGState()
+                cursor.y -= imgHeight
+
+                if let capAttr {
+                    let textH = capHeight - 5
+                    cursor.y -= 5
+                    drawText(capAttr, in: CGRect(x: leftMargin, y: cursor.y - textH, width: contentWidth, height: textH), context: ctx)
+                    cursor.y -= textH
+                }
+                cursor.y -= spaceAfter
+
+            case .footnotesSection(let items):
+                guard !items.isEmpty else { break }
+                let spaceBefore: CGFloat = isFirstOnPage ? 4 : 18
+                cursor.ensureVerticalSpace(spaceBefore + 36)
+
+                if cursor.y < contentTopY {
+                    cursor.y -= spaceBefore
+                }
+
+                ctx.saveGState()
+                ctx.setStrokeColor(accentColor.withAlphaComponent(0.75).cgColor)
+                ctx.setLineWidth(0.8)
+                ctx.move(to: CGPoint(x: leftMargin, y: cursor.y))
+                ctx.addLine(to: CGPoint(x: leftMargin + (contentWidth * 0.35), y: cursor.y))
+                ctx.strokePath()
+                ctx.restoreGState()
+                cursor.y -= 10
+
+                let fnFont = makePDFFont(size: 9.5, weight: .regular)
+                let fnBold = makePDFFont(size: 9.5, weight: .bold)
+                let fnItalic = makePDFFont(size: 9.5, weight: .regular, italic: true)
+
+                for item in items {
+                    let numAttr = NSAttributedString(
+                        string: "[\(item.number)]",
+                        attributes: [.font: fnBold, .foregroundColor: accentColor]
+                    )
+                    let numWidth = ceil(numAttr.size().width) + 6
+                    let textWidth = contentWidth - numWidth
+
+                    let defAttr = makeStyledText(
+                        item.text,
+                        baseFont: fnFont,
+                        boldFont: fnBold,
+                        italicFont: fnItalic,
+                        boldItalicFont: fnBold,
+                        codeFont: fnFont,
+                        baseColor: secondaryColor,
+                        lineSpacing: 3,
+                        footnoteNumbers: footnoteNumbers
+                    )
+                    let defHeight = measureTextHeight(defAttr, width: textWidth)
+                    let numHeight = measureTextHeight(numAttr, width: numWidth)
+                    cursor.ensureVerticalSpace(defHeight + 4)
+
+                    drawText(numAttr, in: CGRect(x: leftMargin, y: cursor.y - numHeight, width: numWidth, height: numHeight), context: ctx)
+                    drawText(defAttr, in: CGRect(x: leftMargin + numWidth, y: cursor.y - defHeight, width: textWidth, height: defHeight), context: ctx)
+                    cursor.y -= (defHeight + 4)
+                }
+            }
+        }
+
+        if cursor.hasOpenPage {
+            ctx.endPDFPage()
+        }
+        ctx.closePDF()
+        return stampPageNumbers(on: pdfData as Data)
+    }
+
+    private static func loadUnCachedCGImage(at url: URL) -> CGImage? {
+        let options: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, options as CFDictionary) else {
+            return nil
+        }
+        return CGImageSourceCreateImageAtIndex(source, 0, options as CFDictionary)
+    }
+
+    private static func stampPageNumbers(on rawPDFData: Data) -> Data {
+        guard let pdfDoc = PDFDocument(data: rawPDFData), pdfDoc.pageCount > 1 else {
+            return rawPDFData
+        }
+
+        let totalPages = pdfDoc.pageCount
+        let stampedData = NSMutableData()
+        var mediaBox = CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight)
+
+        guard let consumer = CGDataConsumer(data: stampedData),
+              let ctx = CGContext(consumer: consumer, mediaBox: &mediaBox, nil) else {
+            return rawPDFData
+        }
+
+        let footerFont = makePDFFont(size: 9.0, weight: .regular)
+        let footerStyle = NSMutableParagraphStyle()
+        footerStyle.alignment = .center
+
+        for pageIndex in 0..<totalPages {
+            guard let page = pdfDoc.page(at: pageIndex) else { continue }
+            ctx.beginPDFPage(nil)
+            page.draw(with: .mediaBox, to: ctx)
+
+            let label = "\(pageIndex + 1) / \(totalPages)"
+            let attr = NSAttributedString(
+                string: label,
+                attributes: [
+                    .font: footerFont,
+                    .foregroundColor: secondaryColor,
+                    .paragraphStyle: footerStyle
+                ]
+            )
+            let footerRect = CGRect(
+                x: leftMargin,
+                y: bottomMargin * 0.42,
+                width: contentWidth,
+                height: 16
+            )
+            drawText(attr, in: footerRect, context: ctx)
+            ctx.endPDFPage()
+        }
+
+        ctx.closePDF()
+        return stampedData as Data
+    }
+
+    // MARK: - Dessin de tableau vectoriel
+
+    private static func drawTable(
+        headers: [String],
+        alignments: [NSTextAlignment],
+        rows: [[String]],
+        regularFont: NSFont,
+        boldFont: NSFont,
+        italicFont: NSFont,
+        boldItalicFont: NSFont,
+        codeFont: NSFont,
+        footnoteNumbers: [String: Int],
+        cursor: ValentinePDFPageCursor
+    ) {
+        let ctx = cursor.context
+        let colCount = max(1, headers.count)
+        let colWidth = contentWidth / CGFloat(colCount)
+        let cellPadX: CGFloat = 7
+        let cellPadY: CGFloat = 5.5
+        let innerCellWidth = max(20, colWidth - (cellPadX * 2))
+
+        let allRows = [headers] + rows
+
+        for (rowIdx, rowCells) in allRows.enumerated() {
+            let isHeader = (rowIdx == 0)
+            let rowFont = isHeader ? boldFont : regularFont
+
+            var measuredCells: [(attr: NSAttributedString, height: CGFloat)] = []
+            measuredCells.reserveCapacity(colCount)
+            var maxCellTextHeight: CGFloat = 0
+
+            for colIdx in 0..<colCount {
+                let rawCell = colIdx < rowCells.count ? rowCells[colIdx] : ""
+                let align = colIdx < alignments.count ? alignments[colIdx] : .left
+                let cellAttr = makeStyledText(
+                    rawCell,
+                    baseFont: rowFont,
+                    boldFont: boldFont,
+                    italicFont: italicFont,
+                    boldItalicFont: boldItalicFont,
+                    codeFont: codeFont,
+                    baseColor: inkColor,
+                    lineSpacing: 2.5,
+                    alignment: align,
+                    footnoteNumbers: footnoteNumbers
+                )
+                let h = measureTextHeight(cellAttr, width: innerCellWidth)
+                maxCellTextHeight = max(maxCellTextHeight, h)
+                measuredCells.append((attr: cellAttr, height: h))
+            }
+
+            let rowHeight = max(20, maxCellTextHeight + (cellPadY * 2))
+
+            if cursor.y - rowHeight < contentBottomY {
+                cursor.beginNewPage()
+            }
+
+            let rowRect = CGRect(x: leftMargin, y: cursor.y - rowHeight, width: contentWidth, height: rowHeight)
+
+            ctx.saveGState()
+            if isHeader {
+                ctx.setFillColor(tableHeaderFill.cgColor)
+                ctx.fill(rowRect)
+            } else if rowIdx % 2 == 0 {
+                ctx.setFillColor(tableEvenRowFill.cgColor)
+                ctx.fill(rowRect)
+            }
+
+            ctx.setStrokeColor(tableGridColor.cgColor)
+            ctx.setLineWidth(0.5)
+            ctx.stroke(rowRect)
+
+            for colIdx in 1..<colCount {
+                let divX = leftMargin + (colWidth * CGFloat(colIdx))
+                ctx.move(to: CGPoint(x: divX, y: rowRect.minY))
+                ctx.addLine(to: CGPoint(x: divX, y: rowRect.maxY))
+            }
+            ctx.strokePath()
+
+            if isHeader {
+                ctx.setStrokeColor(accentColor.cgColor)
+                ctx.setLineWidth(1.2)
+                ctx.move(to: CGPoint(x: rowRect.minX, y: rowRect.minY))
+                ctx.addLine(to: CGPoint(x: rowRect.maxX, y: rowRect.minY))
+                ctx.strokePath()
+            }
+            ctx.restoreGState()
+
+            for colIdx in 0..<colCount {
+                let cellX = leftMargin + (colWidth * CGFloat(colIdx)) + cellPadX
+                let cell = measuredCells[colIdx]
+                let verticalOffset = (rowHeight - cell.height) / 2
+                drawText(
+                    cell.attr,
+                    in: CGRect(x: cellX, y: cursor.y - verticalOffset - cell.height, width: innerCellWidth, height: cell.height),
+                    context: ctx
+                )
+            }
+
+            cursor.y -= rowHeight
+        }
+    }
+
+    // MARK: - Mesure et rendu CoreText
+
+    private static func measureTextHeight(_ attr: NSAttributedString, width: CGFloat) -> CGFloat {
+        guard attr.length > 0 else { return 0 }
+        let framesetter = CTFramesetterCreateWithAttributedString(attr)
+        let suggested = CTFramesetterSuggestFrameSizeWithConstraints(
+            framesetter,
+            CFRange(location: 0, length: attr.length),
+            nil,
+            CGSize(width: width, height: .greatestFiniteMagnitude),
+            nil
+        )
+        return ceil(suggested.height) + 1
+    }
+
+    private static func drawText(_ attr: NSAttributedString, in rect: CGRect, context ctx: CGContext) {
+        guard attr.length > 0 else { return }
+        ctx.saveGState()
+        ctx.textMatrix = .identity
+        let path = CGPath(rect: rect, transform: nil)
+        let framesetter = CTFramesetterCreateWithAttributedString(attr)
+        let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: attr.length), path, nil)
+        CTFrameDraw(frame, ctx)
+        ctx.restoreGState()
+    }
+
+    private static func drawPaginatedText(
+        _ attr: NSAttributedString,
+        x: CGFloat,
+        width: CGFloat,
+        spaceAfter: CGFloat,
+        cursor: ValentinePDFPageCursor
+    ) {
+        guard attr.length > 0 else { return }
+        let ctx = cursor.context
+        let framesetter = CTFramesetterCreateWithAttributedString(attr)
+        var currentIndex = 0
+        let totalLength = attr.length
+
+        while currentIndex < totalLength {
+            let availableHeight = cursor.y - contentBottomY
+            if availableHeight < 20 {
+                cursor.beginNewPage()
+                continue
+            }
+
+            let rect = CGRect(x: x, y: contentBottomY, width: width, height: availableHeight)
+            let path = CGPath(rect: rect, transform: nil)
+            let frame = CTFramesetterCreateFrame(
+                framesetter,
+                CFRange(location: currentIndex, length: totalLength - currentIndex),
+                path,
+                nil
+            )
+            let visibleRange = CTFrameGetVisibleStringRange(frame)
+            guard visibleRange.length > 0 else {
+                cursor.beginNewPage()
+                continue
+            }
+
+            ctx.saveGState()
+            ctx.textMatrix = .identity
+            CTFrameDraw(frame, ctx)
+            ctx.restoreGState()
+
+            let slice = attr.attributedSubstring(from: NSRange(location: visibleRange.location, length: visibleRange.length))
+            let usedHeight = measureTextHeight(slice, width: width)
+            cursor.y -= usedHeight
+            currentIndex += visibleRange.length
+
+            if currentIndex < totalLength {
+                cursor.beginNewPage()
+            }
+        }
+
+        cursor.y -= spaceAfter
+    }
+
+    // MARK: - Formatage inline
+
+    private static func makeStyledText(
+        _ raw: String,
+        baseFont: NSFont,
+        boldFont: NSFont,
+        italicFont: NSFont,
+        boldItalicFont: NSFont,
+        codeFont: NSFont,
+        baseColor: NSColor,
+        lineSpacing: CGFloat,
+        alignment: NSTextAlignment = .left,
+        footnoteNumbers: [String: Int]
+    ) -> NSAttributedString {
+        let pStyle = NSMutableParagraphStyle()
+        pStyle.lineSpacing = lineSpacing
+        pStyle.alignment = alignment
+        pStyle.lineBreakMode = .byWordWrapping
+
+        let baseAttrs: [NSAttributedString.Key: Any] = [
+            .font: baseFont,
+            .foregroundColor: baseColor,
+            .paragraphStyle: pStyle
+        ]
+        let attr = NSMutableAttributedString(string: raw, attributes: baseAttrs)
+
+        func applyRegex(
+            _ regex: NSRegularExpression,
+            handler: (NSTextCheckingResult, NSMutableAttributedString) -> Void
+        ) {
+            let matches = regex.matches(in: attr.string, range: NSRange(location: 0, length: attr.length))
+            for match in matches.reversed() {
+                handler(match, attr)
+            }
+        }
+
+        // Liens [texte](url)
+        if raw.contains("](") {
+            applyRegex(inlineLinkRegex) { match, mutable in
+                let label = (mutable.string as NSString).substring(with: match.range(at: 1))
+                let linkAttrs: [NSAttributedString.Key: Any] = [
+                    .font: baseFont,
+                    .foregroundColor: accentColor,
+                    .underlineStyle: NSUnderlineStyle.single.rawValue,
+                    .paragraphStyle: pStyle
+                ]
+                mutable.replaceCharacters(in: match.range, with: NSAttributedString(string: label, attributes: linkAttrs))
+            }
+        }
+
+        // Notes de bas de page [^id]
+        if raw.contains("[^") {
+            applyRegex(inlineFootnoteRegex) { match, mutable in
+                let id = (mutable.string as NSString).substring(with: match.range(at: 1))
+                let num = footnoteNumbers[id] ?? 1
+                let supFont = makePDFFont(size: max(8.0, baseFont.pointSize - 2), weight: .bold)
+                let refAttr = NSAttributedString(
+                    string: "[\(num)]",
+                    attributes: [
+                        .font: supFont,
+                        .foregroundColor: accentColor,
+                        .baselineOffset: 3,
+                        .paragraphStyle: pStyle
+                    ]
+                )
+                mutable.replaceCharacters(in: match.range, with: refAttr)
+            }
+        }
+
+        // Gras-italique (***texte*** ou ___texte___)
+        if raw.contains("***") || raw.contains("___") {
+            applyRegex(inlineBoldItalicRegex) { match, mutable in
+                let inner = (mutable.string as NSString).substring(with: match.range(at: 2))
+                mutable.replaceCharacters(
+                    in: match.range,
+                    with: NSAttributedString(string: inner, attributes: [.font: boldItalicFont, .foregroundColor: baseColor, .paragraphStyle: pStyle])
+                )
+            }
+        }
+
+        // Gras (**texte**)
+        if raw.contains("**") {
+            applyRegex(inlineBoldRegex) { match, mutable in
+                let inner = (mutable.string as NSString).substring(with: match.range(at: 1))
+                mutable.replaceCharacters(
+                    in: match.range,
+                    with: NSAttributedString(string: inner, attributes: [.font: boldFont, .foregroundColor: baseColor, .paragraphStyle: pStyle])
+                )
+            }
+        }
+
+        // Italique (*texte* ou _texte_)
+        if raw.contains("*") || raw.contains("_") {
+            applyRegex(inlineItalicRegex) { match, mutable in
+                let inner = (mutable.string as NSString).substring(with: match.range(at: 2))
+                mutable.replaceCharacters(
+                    in: match.range,
+                    with: NSAttributedString(string: inner, attributes: [.font: italicFont, .foregroundColor: baseColor, .paragraphStyle: pStyle])
+                )
+            }
+        }
+
+        // Biffé (~~texte~~)
+        if raw.contains("~~") {
+            applyRegex(inlineStrikeRegex) { match, mutable in
+                let inner = (mutable.string as NSString).substring(with: match.range(at: 1))
+                mutable.replaceCharacters(
+                    in: match.range,
+                    with: NSAttributedString(
+                        string: inner,
+                        attributes: [
+                            .font: baseFont,
+                            .foregroundColor: secondaryColor,
+                            .strikethroughStyle: NSUnderlineStyle.single.rawValue,
+                            .paragraphStyle: pStyle
+                        ]
+                    )
+                )
+            }
+        }
+
+        // Souligné (~texte~)
+        if raw.contains("~") {
+            applyRegex(inlineUnderlineRegex) { match, mutable in
+                let inner = (mutable.string as NSString).substring(with: match.range(at: 1))
+                mutable.replaceCharacters(
+                    in: match.range,
+                    with: NSAttributedString(
+                        string: inner,
+                        attributes: [
+                            .font: baseFont,
+                            .foregroundColor: baseColor,
+                            .underlineStyle: NSUnderlineStyle.single.rawValue,
+                            .paragraphStyle: pStyle
+                        ]
+                    )
+                )
+            }
+        }
+
+        // Surlignage (==texte==)
+        if raw.contains("==") {
+            applyRegex(inlineHighlightRegex) { match, mutable in
+                let inner = (mutable.string as NSString).substring(with: match.range(at: 1))
+                mutable.replaceCharacters(
+                    in: match.range,
+                    with: NSAttributedString(
+                        string: inner,
+                        attributes: [
+                            .font: baseFont,
+                            .foregroundColor: inkColor,
+                            .backgroundColor: highlightFill,
+                            .paragraphStyle: pStyle
+                        ]
+                    )
+                )
+            }
+        }
+
+        // Code inline (`code`)
+        if raw.contains("`") {
+            applyRegex(inlineCodeRegex) { match, mutable in
+                let inner = (mutable.string as NSString).substring(with: match.range(at: 1))
+                mutable.replaceCharacters(
+                    in: match.range,
+                    with: NSAttributedString(
+                        string: inner,
+                        attributes: [
+                            .font: codeFont,
+                            .foregroundColor: accentColor,
+                            .backgroundColor: inlineCodeFill,
+                            .paragraphStyle: pStyle
+                        ]
+                    )
+                )
+            }
+        }
+
+        return attr
+    }
+}
