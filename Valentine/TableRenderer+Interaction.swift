@@ -237,9 +237,11 @@ extension TableRenderer {
         return resolvedURL
     }
 
-    /// Renvoie la position d'insertion juste derrière le dernier caractère de la cellule cliquée.
+    // Dans TableRenderer+Interaction.swift : remplacer insertionLocation(forClickAt:in:)
+
     static func insertionLocation(forClickAt point: NSPoint, in textView: NSTextView) -> Int? {
         var resolvedLocation: Int?
+        let currentSelection = textView.selectedRange()
 
         forEachTableGeometry(in: textView, dirtyRect: nil) { table, tableRect, lineRects, origin, equalColWidth in
             guard resolvedLocation == nil, tableRect.contains(point) else { return }
@@ -250,10 +252,13 @@ extension TableRenderer {
             let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
             let visibleBodyRects = Array(lineRects.dropFirst(2))
 
+            let isHeader: Bool
             let targetRow: MarkdownTableBlock.RowLayout?
             if point.y < headerBottomY || visibleBodyRects.isEmpty || table.bodyRows.isEmpty {
+                isHeader = true
                 targetRow = table.headerRow
             } else {
+                isHeader = false
                 var matchedRow: MarkdownTableBlock.RowLayout?
                 for (rowIdx, rect) in visibleBodyRects.enumerated() {
                     guard rowIdx < table.bodyRows.count else { break }
@@ -267,12 +272,117 @@ extension TableRenderer {
                 targetRow = matchedRow ?? table.bodyRows.last
             }
 
-            if let cell = targetRow?.cells.first(where: { $0.columnIndex == colIdx }) {
-                resolvedLocation = NSMaxRange(cell.contentRange)
+            guard let cell = targetRow?.cells.first(where: { $0.columnIndex == colIdx }) else { return }
+            let nsCellText = cell.text as NSString
+            guard nsCellText.length > 0 else {
+                resolvedLocation = cell.contentRange.location
+                return
             }
+
+            let font = isHeader ? table.headerFont : table.regularFont
+            let rawAttrs: [NSAttributedString.Key: Any] = [.font: font]
+            let fullRawWidth = nsCellText.size(withAttributes: rawAttrs).width
+            let alignment = colIdx < table.alignments.count ? table.alignments[colIdx] : .left
+
+            let wasAlreadyActive = currentSelection.location >= cell.contentRange.location
+                && currentSelection.location <= NSMaxRange(cell.contentRange)
+
+            let trailingPad = max(cellHorizontalPadding, activeCellTrailingReserve)
+            let cellClipLeft = tableRect.minX + (CGFloat(colIdx) * equalColWidth) + cellHorizontalPadding
+            let cellClipWidth = max(10, equalColWidth - cellHorizontalPadding - trailingPad)
+
+            let scrollX: CGFloat
+            if wasAlreadyActive && fullRawWidth > cellClipWidth {
+                let prevRawOffset = max(0, min(currentSelection.location - cell.contentRange.location, nsCellText.length))
+                let prevCaretX = prevRawOffset > 0
+                    ? (nsCellText.substring(to: prevRawOffset) as NSString).size(withAttributes: rawAttrs).width
+                    : 0
+                scrollX = cellHorizontalScrollOffset(
+                    caretOffsetX: prevCaretX,
+                    contentWidth: fullRawWidth,
+                    cellClipWidth: cellClipWidth
+                )
+            } else {
+                scrollX = 0
+            }
+
+            let baseDrawX = (fullRawWidth <= cellClipWidth)
+                ? alignedTextStartX(
+                    tableStartX: tableRect.minX,
+                    colIdx: colIdx,
+                    equalColWidth: equalColWidth,
+                    textWidth: fullRawWidth,
+                    alignment: alignment,
+                    reserveTrailingHandle: true
+                )
+                : (cellClipLeft - scrollX)
+
+            let clickOffsetX = point.x - baseDrawX
+            if clickOffsetX <= 0 {
+                resolvedLocation = cell.contentRange.location
+                return
+            }
+            if clickOffsetX >= fullRawWidth {
+                resolvedLocation = NSMaxRange(cell.contentRange)
+                return
+            }
+
+            var bestCharOffset = nsCellText.length
+            var prevWidth: CGFloat = 0
+            for idx in 0..<nsCellText.length {
+                let nextWidth = (nsCellText.substring(to: idx + 1) as NSString).size(withAttributes: rawAttrs).width
+                let midPoint = (prevWidth + nextWidth) / 2.0
+                if clickOffsetX < midPoint {
+                    bestCharOffset = idx
+                    break
+                }
+                prevWidth = nextWidth
+            }
+
+            resolvedLocation = cell.contentRange.location + bestCharOffset
         }
 
         return resolvedLocation
+    }
+
+    /// Déplace le curseur d'un caractère à gauche ou à droite à l'intérieur d'un tableau,
+    /// indépendamment du clipping des glyphes de NSLayoutManager.
+    static func handleHorizontalArrow(direction: Int, extendSelection: Bool, in textView: NSTextView) -> Bool {
+        guard let textStorage = textView.textStorage, textStorage.length > 0 else { return false }
+        let selectedRange = textView.selectedRange()
+        let anchorLocation = direction < 0 ? selectedRange.location : NSMaxRange(selectedRange)
+        let safeIndex = min(max(0, anchorLocation), textStorage.length - 1)
+
+        guard textStorage.attribute(.valentineTable, at: safeIndex, effectiveRange: nil) != nil else {
+            return false
+        }
+
+        let nsString = textStorage.string as NSString
+        let newLocation: Int
+        if direction < 0 {
+            guard selectedRange.location > 0 else { return true }
+            let prevRange = nsString.rangeOfComposedCharacterSequence(at: selectedRange.location - 1)
+            newLocation = prevRange.location
+        } else {
+            let currentEnd = NSMaxRange(selectedRange)
+            guard currentEnd < nsString.length else { return true }
+            let nextRange = nsString.rangeOfComposedCharacterSequence(at: currentEnd)
+            newLocation = NSMaxRange(nextRange)
+        }
+
+        if extendSelection {
+            let start = min(selectedRange.location, newLocation)
+            let end = max(NSMaxRange(selectedRange), newLocation)
+            textView.setSelectedRange(NSRange(location: start, length: end - start))
+        } else if selectedRange.length > 0 {
+            let edge = direction < 0 ? selectedRange.location : NSMaxRange(selectedRange)
+            textView.setSelectedRange(NSRange(location: edge, length: 0))
+        } else {
+            textView.setSelectedRange(NSRange(location: newLocation, length: 0))
+        }
+
+        textView.needsDisplay = true
+        return true
     }
 
     /// Renvoie la plage du mot double-cliqué à l'intérieur de la cellule visuelle.

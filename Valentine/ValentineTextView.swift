@@ -87,14 +87,19 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     override init(frame frameRect: NSRect, textContainer container: NSTextContainer?) {
-        super.init(frame: frameRect, textContainer: container)
-        configureImageDragAndDrop()
-    }
+            super.init(frame: frameRect, textContainer: container)
+            configureImageDragAndDrop()
+        }
 
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        configureImageDragAndDrop()
-    }
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            configureImageDragAndDrop()
+        }
+
+        required init?(coder: NSCoder) {
+            super.init(coder: coder)
+            configureImageDragAndDrop()
+        }
 
     private func configureImageDragAndDrop() {
         registerForDraggedTypes([
@@ -149,6 +154,12 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
 
         if TaskListRenderer.taskItemForCheckboxClick(at: point, in: self) != nil {
+            NSCursor.pointingHand.set()
+            return
+        }
+
+        if event.modifierFlags.contains(.command),
+           TableRenderer.linkURL(at: point, in: self) != nil {
             NSCursor.pointingHand.set()
             return
         }
@@ -579,6 +590,19 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         needsDisplay = true
     }
 
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
+        let oldRange = selectedRange()
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
+        let newRange = selectedRange()
+
+        let wasInTable = TableRenderer.isLocationInsideTable(oldRange.location, in: self)
+        let isInTable = TableRenderer.isLocationInsideTable(newRange.location, in: self)
+        if wasInTable || isInTable {
+            updateNativeInsertionIndicatorVisibility()
+            needsDisplay = true
+        }
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         editorBackgroundColor.setFill()
         dirtyRect.fill()
@@ -601,6 +625,12 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+
+        if event.modifierFlags.contains(.command),
+           let url = TableRenderer.linkURL(at: point, in: self) {
+            NSWorkspace.shared.open(url)
+            return
+        }
 
         if event.clickCount == 1,
            let onToggleHeadingFold,
@@ -694,6 +724,26 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
 
         super.keyDown(with: event)
+    }
+
+    override func moveLeft(_ sender: Any?) {
+        if TableRenderer.handleHorizontalArrow(direction: -1, extendSelection: false, in: self) { return }
+        super.moveLeft(sender)
+    }
+
+    override func moveRight(_ sender: Any?) {
+        if TableRenderer.handleHorizontalArrow(direction: 1, extendSelection: false, in: self) { return }
+        super.moveRight(sender)
+    }
+
+    override func moveLeftAndModifySelection(_ sender: Any?) {
+        if TableRenderer.handleHorizontalArrow(direction: -1, extendSelection: true, in: self) { return }
+        super.moveLeftAndModifySelection(sender)
+    }
+
+    override func moveRightAndModifySelection(_ sender: Any?) {
+        if TableRenderer.handleHorizontalArrow(direction: 1, extendSelection: true, in: self) { return }
+        super.moveRightAndModifySelection(sender)
     }
 
     override func insertNewline(_ sender: Any?) {

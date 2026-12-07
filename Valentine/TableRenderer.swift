@@ -236,6 +236,22 @@ enum TableRenderer {
         return lastChar == 10 || lastChar == 13
     }
 
+    /// Calcule le décalage horizontal (pan) nécessaire pour maintenir le curseur visible dans une cellule étroite.
+    static func cellHorizontalScrollOffset(
+        caretOffsetX: CGFloat,
+        contentWidth: CGFloat,
+        cellClipWidth: CGFloat
+    ) -> CGFloat {
+        guard contentWidth > cellClipWidth else { return 0 }
+        let edgeMargin: CGFloat = min(20, cellClipWidth * 0.25)
+        let maxScroll = max(0, contentWidth - cellClipWidth + 4)
+
+        if caretOffsetX <= cellClipWidth - edgeMargin {
+            return 0
+        }
+        return min(maxScroll, caretOffsetX - (cellClipWidth - edgeMargin))
+    }
+
     // MARK: - Rendu graphique
 
     static func drawTables(in textView: NSTextView, dirtyRect: NSRect) {
@@ -488,75 +504,109 @@ enum TableRenderer {
             let isCellActive = isCaretInCell || hasCellSelection
             guard !cell.text.isEmpty || isCellActive else { continue }
 
-            let textWidth = cell.text.isEmpty ? 0 : cell.renderedWidth
             let alignment = colIdx < alignments.count ? alignments[colIdx] : .left
             let trailingPad = isCellActive
                 ? max(cellHorizontalPadding, activeCellTrailingReserve)
                 : cellHorizontalPadding
             let cellClipLeft = tableStartX + (CGFloat(colIdx) * equalColWidth) + cellHorizontalPadding
             let cellClipWidth = max(10, equalColWidth - cellHorizontalPadding - trailingPad)
-
-            let textDrawX = alignedTextStartX(
-                tableStartX: tableStartX,
-                colIdx: colIdx,
-                equalColWidth: equalColWidth,
-                textWidth: textWidth,
-                alignment: alignment,
-                reserveTrailingHandle: isCellActive
-            )
             let drawY = bandTopY + max(0, (bandHeight - lineHeight) / 2.0)
-
-            let styledCell = NSMutableAttributedString(attributedString: cell.renderedAttributedText)
-            let fullCellRange = NSRange(location: 0, length: styledCell.length)
-            styledCell.enumerateAttribute(.link, in: fullCellRange, options: []) { linkValue, subRange, _ in
-                if linkValue == nil {
-                    styledCell.addAttribute(.foregroundColor, value: textColor, range: subRange)
-                } else {
-                    styledCell.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: subRange)
-                }
-            }
-
-            func visualOffsetX(forRawOffset rawOffset: Int) -> CGFloat {
-                let clampedRaw = max(0, min(rawOffset, cell.rawToRenderedOffsets.count - 1))
-                let renderedIdx = min(cell.rawToRenderedOffsets[clampedRaw], styledCell.length)
-                guard renderedIdx > 0 else { return 0 }
-                return styledCell.attributedSubstring(from: NSRange(location: 0, length: renderedIdx)).size().width
-            }
 
             NSGraphicsContext.saveGraphicsState()
             NSRect(x: cellClipLeft - 2, y: bandTopY, width: cellClipWidth + 4, height: bandHeight).clip()
 
-            if hasCellSelection {
-                let localStart = max(0, cellSelection.location - cell.contentRange.location)
-                let localEnd = min(nsCellText.length, localStart + cellSelection.length)
-                let startX = visualOffsetX(forRawOffset: localStart)
-                let endX = visualOffsetX(forRawOffset: localEnd)
-                let selWidth = max(0, endX - startX)
+            if isCellActive {
+                let rawAttrs: [NSAttributedString.Key: Any] = [
+                    .font: font,
+                    .foregroundColor: textColor
+                ]
+                let fullRawWidth = nsCellText.length > 0 ? nsCellText.size(withAttributes: rawAttrs).width : 0
 
-                if selWidth > 0 {
-                    let highlightRect = NSRect(
-                        x: textDrawX + startX - 1.5,
-                        y: drawY,
-                        width: selWidth + 3,
-                        height: lineHeight
-                    )
-                    let highlightPath = NSBezierPath(roundedRect: highlightRect, xRadius: 3, yRadius: 3)
-                    NSColor.selectedTextBackgroundColor.setFill()
-                    highlightPath.fill()
+                let rawCaretOffset: Int
+                if let caretLocation {
+                    rawCaretOffset = max(0, min(caretLocation - cell.contentRange.location, nsCellText.length))
+                } else {
+                    rawCaretOffset = max(0, min(NSMaxRange(cellSelection) - cell.contentRange.location, nsCellText.length))
                 }
-            }
 
-            if styledCell.length > 0 {
-                styledCell.draw(at: NSPoint(x: textDrawX, y: drawY))
-            }
+                let caretOffsetX = rawCaretOffset > 0
+                    ? (nsCellText.substring(to: rawCaretOffset) as NSString).size(withAttributes: rawAttrs).width
+                    : 0
 
-            if isCaretInCell, let caretLocation {
-                let rawCaretOffset = max(0, caretLocation - cell.contentRange.location)
-                let caretOffsetX = visualOffsetX(forRawOffset: rawCaretOffset)
-                let caretX = min(textDrawX + caretOffsetX + 1, cellClipLeft + cellClipWidth)
-                let caretRect = NSRect(x: round(caretX), y: drawY + 1, width: 1.5, height: max(12, lineHeight - 2))
-                caretColor.setFill()
-                caretRect.fill()
+                let scrollX = cellHorizontalScrollOffset(
+                    caretOffsetX: caretOffsetX,
+                    contentWidth: fullRawWidth,
+                    cellClipWidth: cellClipWidth
+                )
+
+                let baseDrawX = (fullRawWidth <= cellClipWidth)
+                    ? alignedTextStartX(
+                        tableStartX: tableStartX,
+                        colIdx: colIdx,
+                        equalColWidth: equalColWidth,
+                        textWidth: fullRawWidth,
+                        alignment: alignment,
+                        reserveTrailingHandle: true
+                    )
+                    : (cellClipLeft - scrollX)
+
+                if hasCellSelection {
+                    let localStart = max(0, cellSelection.location - cell.contentRange.location)
+                    let localLen = min(cellSelection.length, max(0, nsCellText.length - localStart))
+                    let startX = localStart > 0
+                        ? (nsCellText.substring(to: localStart) as NSString).size(withAttributes: rawAttrs).width
+                        : 0
+                    let selWidth = localLen > 0
+                        ? (nsCellText.substring(with: NSRange(location: localStart, length: localLen)) as NSString).size(withAttributes: rawAttrs).width
+                        : 0
+
+                    if selWidth > 0 {
+                        let highlightRect = NSRect(
+                            x: baseDrawX + startX - 1.5,
+                            y: drawY,
+                            width: selWidth + 3,
+                            height: lineHeight
+                        )
+                        let highlightPath = NSBezierPath(roundedRect: highlightRect, xRadius: 3, yRadius: 3)
+                        NSColor.selectedTextBackgroundColor.setFill()
+                        highlightPath.fill()
+                    }
+                }
+
+                if nsCellText.length > 0 {
+                    nsCellText.draw(at: NSPoint(x: baseDrawX, y: drawY), withAttributes: rawAttrs)
+                }
+
+                if isCaretInCell {
+                    let caretX = max(cellClipLeft, min(baseDrawX + caretOffsetX + 1, cellClipLeft + cellClipWidth))
+                    let caretRect = NSRect(x: round(caretX), y: drawY + 1, width: 1.5, height: max(12, lineHeight - 2))
+                    caretColor.setFill()
+                    caretRect.fill()
+                }
+            } else {
+                let textWidth = cell.text.isEmpty ? 0 : cell.renderedWidth
+                let textDrawX = alignedTextStartX(
+                    tableStartX: tableStartX,
+                    colIdx: colIdx,
+                    equalColWidth: equalColWidth,
+                    textWidth: textWidth,
+                    alignment: alignment,
+                    reserveTrailingHandle: false
+                )
+
+                let styledCell = NSMutableAttributedString(attributedString: cell.renderedAttributedText)
+                let fullCellRange = NSRange(location: 0, length: styledCell.length)
+                styledCell.enumerateAttribute(.link, in: fullCellRange, options: []) { linkValue, subRange, _ in
+                    if linkValue == nil {
+                        styledCell.addAttribute(.foregroundColor, value: textColor, range: subRange)
+                    } else {
+                        styledCell.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: subRange)
+                    }
+                }
+
+                if styledCell.length > 0 {
+                    styledCell.draw(at: NSPoint(x: textDrawX, y: drawY))
+                }
             }
 
             NSGraphicsContext.restoreGraphicsState()
