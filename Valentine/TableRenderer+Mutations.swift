@@ -313,10 +313,7 @@ extension TableRenderer {
         guard lineIndex < lines.count else { return lineStartOffset }
 
         let line = lines[lineIndex] as NSString
-        var pipePositions: [Int] = []
-        for idx in 0..<line.length where line.character(at: idx) == 124 {
-            pipePositions.append(idx)
-        }
+        let pipePositions = unescapedPipePositions(in: line, upTo: line.length)
 
         let clampedCol = min(max(0, columnIndex), max(0, pipePositions.count - 2))
         guard clampedCol + 1 < pipePositions.count else { return lineStartOffset }

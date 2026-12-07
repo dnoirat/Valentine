@@ -9,7 +9,7 @@ final class MarkdownHighlighter {
     private static let bulletListRegex = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+])([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
     private static let taskListRegex = try! NSRegularExpression(pattern: #"^([ \t]*[-*+][ \t]+)(\[([ xX])\])([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
     private static let numberedListRegex = try! NSRegularExpression(pattern: #"^([ \t]*\d+\.)([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
-    private static let blockquoteRegex = try! NSRegularExpression(pattern: #"^(>)([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
+    private static let blockquoteRegex = try! NSRegularExpression(pattern: #"^[ \t]*((?:>[ \t]*)+)(.*)$"#, options: [.anchorsMatchLines])
     private static let footnoteDefRegex = try! NSRegularExpression(pattern: #"^(\[\^[^\]]+\]:)(.*)$"#, options: [.anchorsMatchLines])
     private static let footnoteRefRegex = try! NSRegularExpression(pattern: #"(\[\^[^\]]+\])(?!:)"#, options: [.anchorsMatchLines])
     private static let linkRegex = try! NSRegularExpression(pattern: #"(?<!!)(\[)([^\]]+)(\]\()([^)\s]+)(\))"#, options: [.anchorsMatchLines])
@@ -32,12 +32,12 @@ final class MarkdownHighlighter {
     private var headingParagraphStyles: [Int: NSParagraphStyle]
     private var firstLineHeadingParagraphStyles: [Int: NSParagraphStyle]
     private var bulletListStyleCache: [Int: NSParagraphStyle] = [:]
+    private var blockquoteStyleCache: [Int: NSParagraphStyle] = [:]
     private var baseCharWidth: CGFloat
     private var defaultParagraphStyle: NSParagraphStyle
     private var flatParagraphStyle: NSParagraphStyle
     private var listParagraphStyle: NSParagraphStyle
     private var codeBlockParagraphStyle: NSParagraphStyle
-    private var blockquoteParagraphStyle: NSParagraphStyle
 
     private var textColor: NSColor
     private var syntaxColor: NSColor
@@ -89,11 +89,6 @@ final class MarkdownHighlighter {
             paragraphSpacing: 0
         )
         self.codeBlockParagraphStyle = Self.buildParagraphStyle(lineSpacing: typography.lineSpacing, headIndent: 16, tailIndent: -16)
-        self.blockquoteParagraphStyle = Self.buildParagraphStyle(
-            lineSpacing: typography.lineSpacing,
-            paragraphSpacing: typography.paragraphSpacing,
-            headIndent: 16
-        )
         self.textColor = typography.textColor
         self.syntaxColor = typography.syntaxColor
         self.secondaryColor = typography.secondaryTextColor
@@ -109,6 +104,7 @@ final class MarkdownHighlighter {
         typography = newTypography
         structuralCache = nil
         bulletListStyleCache.removeAll()
+        blockquoteStyleCache.removeAll()
 
         baseFont = newTypography.fontFamily.makeFont(size: newTypography.fontSize, weight: .regular)
         boldFont = newTypography.fontFamily.makeFont(size: newTypography.fontSize, weight: .bold)
@@ -135,11 +131,6 @@ final class MarkdownHighlighter {
             paragraphSpacing: 0
         )
         codeBlockParagraphStyle = Self.buildParagraphStyle(lineSpacing: newTypography.lineSpacing, headIndent: 16, tailIndent: -16)
-        blockquoteParagraphStyle = Self.buildParagraphStyle(
-            lineSpacing: newTypography.lineSpacing,
-            paragraphSpacing: newTypography.paragraphSpacing,
-            headIndent: 16
-        )
         textColor = newTypography.textColor
         syntaxColor = newTypography.syntaxColor
         secondaryColor = newTypography.secondaryTextColor
@@ -242,7 +233,7 @@ final class MarkdownHighlighter {
             .strikethroughStyle: 0,
             .underlineStyle: 0,
             .valentineCodeBlock: false,
-            .valentineBlockquote: false,
+            .valentineBlockquote: 0,
             .valentineHorizontalRule: false
         ], range: targetRange)
         textStorage.removeAttribute(.link, range: targetRange)
@@ -487,19 +478,24 @@ final class MarkdownHighlighter {
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 1))
         }
 
-        // 7. Citations (> texte)
+        // 7. Citations (> texte, >> imbriquée, >>> etc.)
         applyRegex(Self.blockquoteRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let markerRange = match.range(at: 1)
-            let contentRange = match.range(at: 3)
+            let contentRange = match.range(at: 2)
+            let markerString = nsText.substring(with: markerRange)
+            let depth = max(1, min(markerString.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }, 6))
+            let quoteStyle = self.blockquoteParagraphStyle(forDepth: depth)
 
             textStorage.addAttributes([
-                .valentineBlockquote: true,
-                .paragraphStyle: self.blockquoteParagraphStyle,
+                .valentineBlockquote: depth,
+                .paragraphStyle: quoteStyle,
                 .font: self.baseFont
             ], range: match.range)
 
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: markerRange)
-            textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: contentRange)
+            if contentRange.length > 0 {
+                textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: contentRange)
+            }
         }
 
         // 8. Définitions de notes de bas de page ([^1]: note) — sans alinéa
@@ -618,7 +614,7 @@ final class MarkdownHighlighter {
             textStorage.addAttribute(.backgroundColor, value: self.codeFillColor, range: match.range(at: 0))
         }
 
-        // 16. Commentaires (%%texte%%) — réutilise les correspondances déjà calculées
+        // 16. Commentaires (%%texte%%)
         if let commentMatches = allCommentMatches {
             for match in commentMatches {
                 let intersection = NSIntersectionRange(match.range, targetRange)
@@ -779,6 +775,20 @@ final class MarkdownHighlighter {
         listStyle.headIndent = hangIndent
         bulletListStyleCache[indentColumns] = listStyle
         return listStyle
+    }
+
+    private func blockquoteParagraphStyle(forDepth depth: Int) -> NSParagraphStyle {
+        if let cached = blockquoteStyleCache[depth] {
+            return cached
+        }
+        let indent = CGFloat(depth) * BlockquoteRenderer.indentPerLevel
+        let style = Self.buildParagraphStyle(
+            lineSpacing: typography.lineSpacing,
+            paragraphSpacing: typography.paragraphSpacing,
+            headIndent: indent
+        )
+        blockquoteStyleCache[depth] = style
+        return style
     }
 
     private func rangesOverlapOrTouch(_ lhs: NSRange, _ rhs: NSRange) -> Bool {
