@@ -2,16 +2,16 @@ import AppKit
 import CoreGraphics
 
 enum ValentinePDFDocumentElement {
-    case heading(level: Int, text: String)
-    case paragraph(text: String)
-    case blockquote(depth: Int, text: String)
-    case definitionItem(term: String, definitions: [String])
-    case taskItem(indentLevel: Int, isChecked: Bool, text: String)
-    case bulletItem(indentLevel: Int, text: String)
-    case numberedItem(indentLevel: Int, marker: String, text: String)
-    case codeBlock(code: String)
-    case horizontalRule
-    case table(headers: [String], alignments: [NSTextAlignment], rows: [[String]])
+    case heading(level: Int, text: String, quoteDepth: Int = 0)
+    case paragraph(text: String, quoteDepth: Int = 0)
+    case summaryHeading(text: String, quoteDepth: Int = 0)
+    case definitionItem(term: String, definitions: [String], quoteDepth: Int = 0)
+    case taskItem(indentLevel: Int, isChecked: Bool, text: String, quoteDepth: Int = 0)
+    case bulletItem(indentLevel: Int, text: String, quoteDepth: Int = 0)
+    case numberedItem(indentLevel: Int, marker: String, text: String, quoteDepth: Int = 0)
+    case codeBlock(code: String, quoteDepth: Int = 0)
+    case horizontalRule(quoteDepth: Int = 0)
+    case table(headers: [String], alignments: [NSTextAlignment], rows: [[String]], quoteDepth: Int = 0)
     case image(url: URL, caption: String)
     case footnotesSection(items: [(number: Int, text: String)])
 }
@@ -68,12 +68,20 @@ enum ValentinePDFMarkdownParser {
     private static let footnoteRefRegex = try! NSRegularExpression(pattern: #"\[\^([^\]]+)\](?!:)"#)
     private static let imageLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)[ \t]*$"#)
     private static let separatorCellRegex = try! NSRegularExpression(pattern: #"^:?-{3,}:?$"#)
+    private static let summaryLineRegex = try! NSRegularExpression(
+        pattern: #"^[ \t]*<summary\b[^>]*>([\s\S]*?)</summary>[ \t]*$"#,
+        options: [.caseInsensitive]
+    )
+    private static let htmlBlockContainerTagRegex = try! NSRegularExpression(
+        pattern: #"^[ \t]*</?(?:details|div|section|aside|figure|figcaption)\b[^>]*>[ \t]*$"#,
+        options: [.caseInsensitive]
+    )
 
     static func parseElements(
         from markdown: String,
         sourceFileURL: URL?
     ) -> (elements: [ValentinePDFDocumentElement], footnoteNumbers: [String: Int]) {
-        let cleaned = ValentineMarkdownHTMLConverter.stripCommentsOutsideCode(in: markdown)
+        let cleaned = stripCommentsOutsideAllFences(in: markdown)
             .replacingOccurrences(of: "<<", with: "«")
             .replacingOccurrences(of: ">>", with: "»")
         let lines = cleaned.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
@@ -83,18 +91,29 @@ enum ValentinePDFMarkdownParser {
         var footnoteDefinitions: [String: String] = [:]
         var bodyLines: [String] = []
 
-        var inCodeFence = false
+        var fenceChar: Character?
+        var fenceLen = 0
         var lineIndex = 0
         while lineIndex < lines.count {
             let line = lines[lineIndex]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") {
-                inCodeFence.toggle()
+
+            if let fence = parseFenceOpener(trimmed) {
+                if let activeChar = fenceChar {
+                    if fence.char == activeChar && fence.length >= fenceLen && fence.info.isEmpty {
+                        fenceChar = nil
+                        fenceLen = 0
+                    }
+                } else {
+                    fenceChar = fence.char
+                    fenceLen = fence.length
+                }
                 bodyLines.append(line)
                 lineIndex += 1
                 continue
             }
-            if !inCodeFence,
+
+            if fenceChar == nil,
                let fnMatch = footnoteDefRegex.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) {
                 let ns = line as NSString
                 let id = ns.substring(with: fnMatch.range(at: 1))
@@ -122,205 +141,16 @@ enum ValentinePDFMarkdownParser {
                 footnoteDefinitions[id] = parts.joined(separator: " ").trimmingCharacters(in: .whitespaces)
                 continue
             }
+
             bodyLines.append(line)
             lineIndex += 1
         }
 
-        var elements: [ValentinePDFDocumentElement] = []
-        var index = 0
-
-        while index < bodyLines.count {
-            let line = bodyLines[index]
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            let nsLine = line as NSString
-            let lineRange = NSRange(location: 0, length: nsLine.length)
-
-            if trimmed.isEmpty {
-                index += 1
-                continue
-            }
-
-            if trimmed.hasPrefix("<!--") {
-                if trimmed.contains("-->") {
-                    index += 1
-                    continue
-                }
-                index += 1
-                while index < bodyLines.count {
-                    if bodyLines[index].contains("-->") {
-                        index += 1
-                        break
-                    }
-                    index += 1
-                }
-                continue
-            }
-
-            if trimmed.hasPrefix("```") {
-                var codeLines: [String] = []
-                index += 1
-                while index < bodyLines.count {
-                    let current = bodyLines[index]
-                    if current.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
-                        index += 1
-                        break
-                    }
-                    codeLines.append(current)
-                    index += 1
-                }
-                elements.append(.codeBlock(code: codeLines.joined(separator: "\n")))
-                continue
-            }
-
-            if index + 1 < bodyLines.count,
-               let alignments = parseTableSeparator(bodyLines[index + 1]),
-               let headerCells = parseTableRow(line, expectedColumns: alignments.count) {
-                var bodyRows: [[String]] = []
-                index += 2
-                while index < bodyLines.count {
-                    let candidate = bodyLines[index]
-                    let candTrimmed = candidate.trimmingCharacters(in: .whitespaces)
-                    guard !candTrimmed.isEmpty,
-                          candTrimmed.contains("|"),
-                          let cells = parseTableRow(candidate, expectedColumns: alignments.count) else {
-                        break
-                    }
-                    bodyRows.append(cells)
-                    index += 1
-                }
-                elements.append(.table(headers: headerCells, alignments: alignments, rows: bodyRows))
-                continue
-            }
-
-            if let imgMatch = imageLineRegex.firstMatch(in: line, range: lineRange) {
-                let alt = nsLine.substring(with: imgMatch.range(at: 1))
-                let rawPath = nsLine.substring(with: imgMatch.range(at: 2))
-                if let resolvedURL = resolveImageURL(rawPath, relativeTo: sourceFileURL) {
-                    elements.append(.image(url: resolvedURL, caption: alt))
-                }
-                index += 1
-                continue
-            }
-
-            if hrRegex.firstMatch(in: line, range: lineRange) != nil {
-                elements.append(.horizontalRule)
-                index += 1
-                continue
-            }
-
-            if let hMatch = headingRegex.firstMatch(in: line, range: lineRange) {
-                let level = hMatch.range(at: 1).length
-                let titleRaw = nsLine.substring(with: hMatch.range(at: 2))
-                elements.append(.heading(level: level, text: titleRaw))
-                index += 1
-                continue
-            }
-
-            if let firstQuote = parseQuoteLine(line) {
-                var currentDepth = firstQuote.depth
-                var quoteLines: [String] = []
-
-                while index < bodyLines.count, let parsedQuote = parseQuoteLine(bodyLines[index]) {
-                    if parsedQuote.depth != currentDepth {
-                        if !quoteLines.isEmpty {
-                            elements.append(.blockquote(depth: currentDepth, text: quoteLines.joined(separator: " ")))
-                            quoteLines.removeAll()
-                        }
-                        currentDepth = parsedQuote.depth
-                    }
-                    if parsedQuote.content.trimmingCharacters(in: .whitespaces).isEmpty {
-                        if !quoteLines.isEmpty {
-                            elements.append(.blockquote(depth: currentDepth, text: quoteLines.joined(separator: " ")))
-                            quoteLines.removeAll()
-                        }
-                    } else {
-                        quoteLines.append(parsedQuote.content)
-                    }
-                    index += 1
-                }
-
-                if !quoteLines.isEmpty {
-                    elements.append(.blockquote(depth: currentDepth, text: quoteLines.joined(separator: " ")))
-                }
-                continue
-            }
-
-            if isDefinitionStart(at: index, in: bodyLines) {
-                let termRaw = bodyLines[index].trimmingCharacters(in: .whitespaces)
-                var defs: [String] = []
-                index += 1
-                while index < bodyLines.count {
-                    let cand = bodyLines[index]
-                    let nsCand = cand as NSString
-                    guard let defMatch = definitionLineRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
-                        break
-                    }
-                    defs.append(nsCand.substring(with: defMatch.range(at: 1)))
-                    index += 1
-                }
-                elements.append(.definitionItem(term: termRaw, definitions: defs))
-                continue
-            }
-
-            if taskRegex.firstMatch(in: line, range: lineRange) != nil {
-                while index < bodyLines.count {
-                    let cand = bodyLines[index]
-                    let nsCand = cand as NSString
-                    guard let tMatch = taskRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
-                        break
-                    }
-                    let level = computeIndentLevel(from: nsCand.substring(with: tMatch.range(at: 1)))
-                    let state = nsCand.substring(with: tMatch.range(at: 2))
-                    let body = nsCand.substring(with: tMatch.range(at: 3))
-                    elements.append(.taskItem(indentLevel: level, isChecked: state == "x" || state == "X", text: body))
-                    index += 1
-                }
-                continue
-            }
-
-            if bulletRegex.firstMatch(in: line, range: lineRange) != nil {
-                while index < bodyLines.count {
-                    let cand = bodyLines[index]
-                    let nsCand = cand as NSString
-                    guard let bMatch = bulletRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
-                        break
-                    }
-                    let level = computeIndentLevel(from: nsCand.substring(with: bMatch.range(at: 1)))
-                    let body = nsCand.substring(with: bMatch.range(at: 2))
-                    elements.append(.bulletItem(indentLevel: level, text: body))
-                    index += 1
-                }
-                continue
-            }
-
-            if numberedRegex.firstMatch(in: line, range: lineRange) != nil {
-                while index < bodyLines.count {
-                    let cand = bodyLines[index]
-                    let nsCand = cand as NSString
-                    guard let nMatch = numberedRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
-                        break
-                    }
-                    let level = computeIndentLevel(from: nsCand.substring(with: nMatch.range(at: 1)))
-                    let marker = nsCand.substring(with: nMatch.range(at: 2))
-                    let body = nsCand.substring(with: nMatch.range(at: 3))
-                    elements.append(.numberedItem(indentLevel: level, marker: marker, text: body))
-                    index += 1
-                }
-                continue
-            }
-
-            var paragraphLines: [String] = []
-            while index < bodyLines.count {
-                let candidate = bodyLines[index]
-                let candTrimmed = candidate.trimmingCharacters(in: .whitespaces)
-                if candTrimmed.isEmpty || startsSpecialBlock(candidate, nextLine: index + 1 < bodyLines.count ? bodyLines[index + 1] : nil) {
-                    break
-                }
-                paragraphLines.append(candTrimmed)
-                index += 1
-            }
-            elements.append(.paragraph(text: paragraphLines.joined(separator: "\n")))
-        }
+        var elements = parseBlockElements(
+            from: bodyLines,
+            quoteDepth: 0,
+            sourceFileURL: sourceFileURL
+        )
 
         let fullText = bodyLines.joined(separator: "\n")
         let fullNS = fullText as NSString
@@ -356,6 +186,307 @@ enum ValentinePDFMarkdownParser {
         return (elements, footnoteNumbers)
     }
 
+    private static func parseBlockElements(
+        from bodyLines: [String],
+        quoteDepth: Int,
+        sourceFileURL: URL?
+    ) -> [ValentinePDFDocumentElement] {
+        var elements: [ValentinePDFDocumentElement] = []
+        var index = 0
+
+        while index < bodyLines.count {
+            let line = bodyLines[index]
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let nsLine = line as NSString
+            let lineRange = NSRange(location: 0, length: nsLine.length)
+
+            if trimmed.isEmpty {
+                index += 1
+                continue
+            }
+
+            // Commentaires HTML <!-- ... -->
+            if trimmed.hasPrefix("<!--") {
+                if trimmed.contains("-->") {
+                    index += 1
+                    continue
+                }
+                index += 1
+                while index < bodyLines.count {
+                    if bodyLines[index].contains("-->") {
+                        index += 1
+                        break
+                    }
+                    index += 1
+                }
+                continue
+            }
+
+            // Balise <summary>...</summary>
+            if let sumMatch = summaryLineRegex.firstMatch(in: line, range: lineRange) {
+                let sumTitle = nsLine.substring(with: sumMatch.range(at: 1)).trimmingCharacters(in: .whitespaces)
+                if !sumTitle.isEmpty {
+                    elements.append(.summaryHeading(text: sumTitle, quoteDepth: quoteDepth))
+                }
+                index += 1
+                continue
+            }
+
+            // Balises HTML conteneurs isolées (<details>, </details>, <div>, </div>, etc.)
+            if htmlBlockContainerTagRegex.firstMatch(in: line, range: lineRange) != nil {
+                index += 1
+                continue
+            }
+
+            // Blocs de code clôturés (``` ou ~~~)
+            if let opener = parseFenceOpener(trimmed) {
+                var codeLines: [String] = []
+                index += 1
+                while index < bodyLines.count {
+                    let current = bodyLines[index]
+                    let curTrimmed = current.trimmingCharacters(in: .whitespaces)
+                    if let closer = parseFenceOpener(curTrimmed),
+                       closer.char == opener.char,
+                       closer.length >= opener.length,
+                       closer.info.isEmpty {
+                        index += 1
+                        break
+                    }
+                    codeLines.append(current)
+                    index += 1
+                }
+                elements.append(.codeBlock(code: codeLines.joined(separator: "\n"), quoteDepth: quoteDepth))
+                continue
+            }
+
+            // Tableaux Markdown
+            if index + 1 < bodyLines.count,
+               let alignments = parseTableSeparator(bodyLines[index + 1]),
+               let headerCells = parseTableRow(line, expectedColumns: alignments.count) {
+                var bodyRows: [[String]] = []
+                index += 2
+                while index < bodyLines.count {
+                    let candidate = bodyLines[index]
+                    let candTrimmed = candidate.trimmingCharacters(in: .whitespaces)
+                    guard !candTrimmed.isEmpty,
+                          candTrimmed.contains("|"),
+                          let cells = parseTableRow(candidate, expectedColumns: alignments.count) else {
+                        break
+                    }
+                    bodyRows.append(cells)
+                    index += 1
+                }
+                elements.append(.table(headers: headerCells, alignments: alignments, rows: bodyRows, quoteDepth: quoteDepth))
+                continue
+            }
+
+            // Images autonomes
+            if let imgMatch = imageLineRegex.firstMatch(in: line, range: lineRange) {
+                let alt = nsLine.substring(with: imgMatch.range(at: 1))
+                let rawPath = nsLine.substring(with: imgMatch.range(at: 2))
+                if let resolvedURL = resolveImageURL(rawPath, relativeTo: sourceFileURL) {
+                    elements.append(.image(url: resolvedURL, caption: alt))
+                }
+                index += 1
+                continue
+            }
+
+            // Filets horizontaux
+            if hrRegex.firstMatch(in: line, range: lineRange) != nil {
+                elements.append(.horizontalRule(quoteDepth: quoteDepth))
+                index += 1
+                continue
+            }
+
+            // Titres
+            if let hMatch = headingRegex.firstMatch(in: line, range: lineRange) {
+                let level = hMatch.range(at: 1).length
+                let titleRaw = nsLine.substring(with: hMatch.range(at: 2))
+                elements.append(.heading(level: level, text: titleRaw, quoteDepth: quoteDepth))
+                index += 1
+                continue
+            }
+
+            // Citations récursives (>, >>, >>>)
+            if blockquoteLineRegex.firstMatch(in: line, range: lineRange) != nil {
+                var quoteLines: [String] = []
+                while index < bodyLines.count {
+                    let candidate = bodyLines[index]
+                    let nsCand = candidate as NSString
+                    guard blockquoteLineRegex.firstMatch(in: candidate, range: NSRange(location: 0, length: nsCand.length)) != nil else {
+                        break
+                    }
+                    quoteLines.append(stripOneQuoteMarker(from: candidate))
+                    index += 1
+                }
+                let nestedElements = parseBlockElements(
+                    from: quoteLines,
+                    quoteDepth: quoteDepth + 1,
+                    sourceFileURL: sourceFileURL
+                )
+                elements.append(contentsOf: nestedElements)
+                continue
+            }
+
+            // Listes de définitions (Terme suivi de `: Définition`)
+            if isDefinitionStart(at: index, in: bodyLines) {
+                let termRaw = bodyLines[index].trimmingCharacters(in: .whitespaces)
+                var defs: [String] = []
+                index += 1
+                while index < bodyLines.count {
+                    let cand = bodyLines[index]
+                    let nsCand = cand as NSString
+                    guard let defMatch = definitionLineRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
+                        break
+                    }
+                    defs.append(nsCand.substring(with: defMatch.range(at: 1)))
+                    index += 1
+                }
+                elements.append(.definitionItem(term: termRaw, definitions: defs, quoteDepth: quoteDepth))
+                continue
+            }
+
+            // Listes de tâches
+            if taskRegex.firstMatch(in: line, range: lineRange) != nil {
+                while index < bodyLines.count {
+                    let cand = bodyLines[index]
+                    let nsCand = cand as NSString
+                    guard let tMatch = taskRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
+                        break
+                    }
+                    let level = computeIndentLevel(from: nsCand.substring(with: tMatch.range(at: 1)))
+                    let state = nsCand.substring(with: tMatch.range(at: 2))
+                    let body = nsCand.substring(with: tMatch.range(at: 3))
+                    elements.append(.taskItem(indentLevel: level, isChecked: state == "x" || state == "X", text: body, quoteDepth: quoteDepth))
+                    index += 1
+                }
+                continue
+            }
+
+            // Listes à puces
+            if bulletRegex.firstMatch(in: line, range: lineRange) != nil {
+                while index < bodyLines.count {
+                    let cand = bodyLines[index]
+                    let nsCand = cand as NSString
+                    guard let bMatch = bulletRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
+                        break
+                    }
+                    let level = computeIndentLevel(from: nsCand.substring(with: bMatch.range(at: 1)))
+                    let body = nsCand.substring(with: bMatch.range(at: 2))
+                    elements.append(.bulletItem(indentLevel: level, text: body, quoteDepth: quoteDepth))
+                    index += 1
+                }
+                continue
+            }
+
+            // Listes numérotées
+            if numberedRegex.firstMatch(in: line, range: lineRange) != nil {
+                while index < bodyLines.count {
+                    let cand = bodyLines[index]
+                    let nsCand = cand as NSString
+                    guard let nMatch = numberedRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
+                        break
+                    }
+                    let level = computeIndentLevel(from: nsCand.substring(with: nMatch.range(at: 1)))
+                    let marker = nsCand.substring(with: nMatch.range(at: 2))
+                    let body = nsCand.substring(with: nMatch.range(at: 3))
+                    elements.append(.numberedItem(indentLevel: level, marker: marker, text: body, quoteDepth: quoteDepth))
+                    index += 1
+                }
+                continue
+            }
+
+            // Paragraphes standard
+            var paragraphLines: [String] = []
+            while index < bodyLines.count {
+                let candidate = bodyLines[index]
+                let candTrimmed = candidate.trimmingCharacters(in: .whitespaces)
+                if candTrimmed.isEmpty || startsSpecialBlock(candidate, nextLine: index + 1 < bodyLines.count ? bodyLines[index + 1] : nil) {
+                    break
+                }
+                paragraphLines.append(candTrimmed)
+                index += 1
+            }
+            if !paragraphLines.isEmpty {
+                elements.append(.paragraph(text: paragraphLines.joined(separator: "\n"), quoteDepth: quoteDepth))
+            }
+        }
+
+        return elements
+    }
+
+    private static func stripOneQuoteMarker(from line: String) -> String {
+        var s = line
+        while s.first == " " || s.first == "\t" {
+            s.removeFirst()
+        }
+        if s.first == ">" {
+            s.removeFirst()
+            if s.first == " " {
+                s.removeFirst()
+            }
+        }
+        return s
+    }
+
+    private static func parseFenceOpener(_ trimmedLine: String) -> (char: Character, length: Int, info: String)? {
+        guard let first = trimmedLine.first, first == "`" || first == "~" else { return nil }
+        var count = 0
+        for ch in trimmedLine {
+            if ch == first { count += 1 } else { break }
+        }
+        guard count >= 3 else { return nil }
+        let info = String(trimmedLine.dropFirst(count)).trimmingCharacters(in: .whitespaces)
+        if first == "`" && info.contains("`") { return nil }
+        return (first, count, info)
+    }
+
+    private static func stripCommentsOutsideAllFences(in markdown: String) -> String {
+        let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        var fenceChar: Character?
+        var fenceLen = 0
+        var insideFenceFlags: [Bool] = []
+        insideFenceFlags.reserveCapacity(lines.count)
+
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let fence = parseFenceOpener(trimmed) {
+                if let active = fenceChar {
+                    insideFenceFlags.append(true)
+                    if fence.char == active && fence.length >= fenceLen && fence.info.isEmpty {
+                        fenceChar = nil
+                        fenceLen = 0
+                    }
+                } else {
+                    fenceChar = fence.char
+                    fenceLen = fence.length
+                    insideFenceFlags.append(true)
+                }
+            } else {
+                insideFenceFlags.append(fenceChar != nil)
+            }
+        }
+
+        var processedLines: [String] = []
+        processedLines.reserveCapacity(lines.count)
+        let commentRegex = try! NSRegularExpression(pattern: #"%%[^%\n]*%%"#)
+        for (idx, line) in lines.enumerated() {
+            if insideFenceFlags[idx] || !line.contains("%%") {
+                processedLines.append(line)
+            } else {
+                let ns = line as NSString
+                let cleaned = commentRegex.stringByReplacingMatches(
+                    in: line,
+                    options: [],
+                    range: NSRange(location: 0, length: ns.length),
+                    withTemplate: ""
+                )
+                processedLines.append(cleaned)
+            }
+        }
+        return processedLines.joined(separator: "\n")
+    }
+
     private static func isDefinitionStart(at index: Int, in lines: [String]) -> Bool {
         guard index + 1 < lines.count else { return false }
         let termTrimmed = lines[index].trimmingCharacters(in: .whitespaces)
@@ -363,23 +494,13 @@ enum ValentinePDFMarkdownParser {
               !termTrimmed.hasPrefix(":"),
               !termTrimmed.hasPrefix("#"),
               !termTrimmed.hasPrefix(">"),
-              !termTrimmed.hasPrefix("```") else {
+              !termTrimmed.hasPrefix("```"),
+              !termTrimmed.hasPrefix("~~~") else {
             return false
         }
         let nextLine = lines[index + 1]
         let nsNext = nextLine as NSString
         return definitionLineRegex.firstMatch(in: nextLine, range: NSRange(location: 0, length: nsNext.length)) != nil
-    }
-
-    private static func parseQuoteLine(_ line: String) -> (depth: Int, content: String)? {
-        let ns = line as NSString
-        guard let match = blockquoteLineRegex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else {
-            return nil
-        }
-        let markers = ns.substring(with: match.range(at: 1))
-        let depth = markers.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
-        let content = ns.substring(with: match.range(at: 2))
-        return (max(1, depth), content)
     }
 
     private static func computeIndentLevel(from rawIndent: String) -> Int {
@@ -389,7 +510,7 @@ enum ValentinePDFMarkdownParser {
 
     private static func startsSpecialBlock(_ line: String, nextLine: String?) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        if trimmed.hasPrefix("```") || trimmed.hasPrefix("<!--") { return true }
+        if parseFenceOpener(trimmed) != nil || trimmed.hasPrefix("<!--") { return true }
         let ns = line as NSString
         let range = NSRange(location: 0, length: ns.length)
         if headingRegex.firstMatch(in: line, range: range) != nil { return true }
@@ -397,8 +518,10 @@ enum ValentinePDFMarkdownParser {
         if taskRegex.firstMatch(in: line, range: range) != nil { return true }
         if bulletRegex.firstMatch(in: line, range: range) != nil { return true }
         if numberedRegex.firstMatch(in: line, range: range) != nil { return true }
-        if parseQuoteLine(line) != nil { return true }
+        if blockquoteLineRegex.firstMatch(in: line, range: range) != nil { return true }
         if imageLineRegex.firstMatch(in: line, range: range) != nil { return true }
+        if summaryLineRegex.firstMatch(in: line, range: range) != nil { return true }
+        if htmlBlockContainerTagRegex.firstMatch(in: line, range: range) != nil { return true }
         if let nextLine {
             let nsNext = nextLine as NSString
             if definitionLineRegex.firstMatch(in: nextLine, range: NSRange(location: 0, length: nsNext.length)) != nil {

@@ -17,6 +17,7 @@ enum ValentineCoreGraphicsPDFRenderer {
     private static var contentWidth: CGFloat { pageWidth - leftMargin - rightMargin } // 453.54 pt (16,0 cm)
     private static var contentTopY: CGFloat { pageHeight - topMargin }               // 785.20 pt
     private static var contentBottomY: CGFloat { bottomMargin }                      // 56.69 pt
+    private static let quoteStepIndent: CGFloat = 14.0
 
     // Palette éditoriale Valentine
     private static let accentColor = NSColor(calibratedWhite: 0.34, alpha: 1.0)
@@ -61,6 +62,28 @@ enum ValentineCoreGraphicsPDFRenderer {
         return font
     }
 
+    private static func quoteMetrics(for depth: Int) -> (clampedDepth: Int, leftX: CGFloat, availableWidth: CGFloat) {
+        let clamped = max(0, min(depth, 6))
+        guard clamped > 0 else {
+            return (0, leftMargin, contentWidth)
+        }
+        let inset = CGFloat(clamped) * quoteStepIndent + 2
+        return (clamped, leftMargin + inset, max(60, contentWidth - inset))
+    }
+
+    private static func drawQuoteBars(depth: Int, topY: CGFloat, bottomY: CGFloat, in ctx: CGContext) {
+        let clamped = max(0, min(depth, 6))
+        guard clamped > 0, topY > bottomY else { return }
+        ctx.saveGState()
+        for level in 0..<clamped {
+            let alpha = max(0.35, 1.0 - (CGFloat(level) * 0.18))
+            ctx.setFillColor(accentColor.withAlphaComponent(alpha).cgColor)
+            let barX = leftMargin + 4 + (CGFloat(level) * quoteStepIndent)
+            ctx.fill(CGRect(x: barX, y: bottomY, width: 2.0, height: topY - bottomY))
+        }
+        ctx.restoreGState()
+    }
+
     static func render(
         markdown: String,
         documentTitle: String,
@@ -101,7 +124,8 @@ enum ValentineCoreGraphicsPDFRenderer {
             let isFirstOnPage = (cursor.y == contentTopY)
 
             switch element {
-            case .heading(let level, let rawText):
+            case .heading(let level, let rawText, let quoteDepth):
+                let q = quoteMetrics(for: quoteDepth)
                 let sizes: [Int: CGFloat] = [
                     1: 27.5,
                     2: 22.0,
@@ -115,7 +139,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                 let hItalic = makePDFFont(size: hSize, weight: level <= 4 ? .bold : .regular, italic: true)
                 let hColor = level >= 5 ? secondaryColor : inkColor
 
-                let spaceBefore: CGFloat = isFirstOnPage ? 0 : (level <= 2 ? 16 : 12)
+                let spaceBefore: CGFloat = isFirstOnPage ? 0 : (quoteDepth > 0 ? 8 : (level <= 2 ? 16 : 12))
                 let spaceAfter: CGFloat = 6
 
                 let attr = makeStyledText(
@@ -129,74 +153,70 @@ enum ValentineCoreGraphicsPDFRenderer {
                     lineSpacing: 3,
                     footnoteNumbers: footnoteNumbers
                 )
-                let textHeight = measureTextHeight(attr, width: contentWidth)
+                let textHeight = measureTextHeight(attr, width: q.availableWidth)
                 cursor.ensureVerticalSpace(spaceBefore + textHeight + spaceAfter + 28)
 
                 if cursor.y < contentTopY {
                     cursor.y -= spaceBefore
                 }
-                drawText(attr, in: CGRect(x: leftMargin, y: cursor.y - textHeight, width: contentWidth, height: textHeight), context: ctx)
+                let topY = cursor.y
+                drawText(attr, in: CGRect(x: q.leftX, y: cursor.y - textHeight, width: q.availableWidth, height: textHeight), context: ctx)
                 cursor.y -= (textHeight + spaceAfter)
+                if quoteDepth > 0 {
+                    drawQuoteBars(depth: quoteDepth, topY: topY, bottomY: cursor.y + (spaceAfter * 0.4), in: ctx)
+                }
 
-            case .paragraph(let rawText):
+            case .summaryHeading(let rawText, let quoteDepth):
+                let q = quoteMetrics(for: quoteDepth)
+                let spaceBefore: CGFloat = isFirstOnPage ? 0 : 8
+                let spaceAfter: CGFloat = 5
                 let attr = makeStyledText(
-                    rawText,
-                    baseFont: regularFont,
+                    "▸ " + rawText,
+                    baseFont: boldFont,
                     boldFont: boldFont,
-                    italicFont: italicFont,
+                    italicFont: boldItalicFont,
                     boldItalicFont: boldItalicFont,
                     codeFont: codeFont,
                     baseColor: inkColor,
+                    lineSpacing: 3.5,
+                    footnoteNumbers: footnoteNumbers
+                )
+                let textHeight = measureTextHeight(attr, width: q.availableWidth)
+                cursor.ensureVerticalSpace(spaceBefore + textHeight + spaceAfter + 16)
+                if cursor.y < contentTopY {
+                    cursor.y -= spaceBefore
+                }
+                let topY = cursor.y
+                drawText(attr, in: CGRect(x: q.leftX, y: cursor.y - textHeight, width: q.availableWidth, height: textHeight), context: ctx)
+                cursor.y -= (textHeight + spaceAfter)
+                if quoteDepth > 0 {
+                    drawQuoteBars(depth: quoteDepth, topY: topY, bottomY: cursor.y, in: ctx)
+                }
+
+            case .paragraph(let rawText, let quoteDepth):
+                let q = quoteMetrics(for: quoteDepth)
+                let attr = makeStyledText(
+                    rawText,
+                    baseFont: quoteDepth > 0 ? italicFont : regularFont,
+                    boldFont: quoteDepth > 0 ? boldItalicFont : boldFont,
+                    italicFont: italicFont,
+                    boldItalicFont: boldItalicFont,
+                    codeFont: codeFont,
+                    baseColor: quoteDepth > 0 ? secondaryColor : inkColor,
                     lineSpacing: 4.5,
                     footnoteNumbers: footnoteNumbers
                 )
                 drawPaginatedText(
                     attr,
-                    x: leftMargin,
-                    width: contentWidth,
+                    x: q.leftX,
+                    width: q.availableWidth,
                     spaceAfter: 10,
+                    quoteDepth: quoteDepth,
                     cursor: cursor
                 )
 
-            case .blockquote(let depth, let rawText):
-                let clampedDepth = max(1, min(depth, 6))
-                let stepIndent: CGFloat = 14
-                let baseIndent = CGFloat(clampedDepth) * stepIndent + 2
-                let quoteWidth = max(60, contentWidth - baseIndent)
-                let spaceBefore: CGFloat = isFirstOnPage ? 0 : 4
-                let spaceAfter: CGFloat = 10
-
-                let attr = makeStyledText(
-                    rawText,
-                    baseFont: italicFont,
-                    boldFont: boldItalicFont,
-                    italicFont: italicFont,
-                    boldItalicFont: boldItalicFont,
-                    codeFont: codeFont,
-                    baseColor: secondaryColor,
-                    lineSpacing: 4,
-                    footnoteNumbers: footnoteNumbers
-                )
-                let textHeight = measureTextHeight(attr, width: quoteWidth)
-                cursor.ensureVerticalSpace(spaceBefore + textHeight + spaceAfter)
-
-                if cursor.y < contentTopY {
-                    cursor.y -= spaceBefore
-                }
-
-                ctx.saveGState()
-                for level in 0..<clampedDepth {
-                    let alpha = max(0.35, 1.0 - (CGFloat(level) * 0.18))
-                    ctx.setFillColor(accentColor.withAlphaComponent(alpha).cgColor)
-                    let barX = leftMargin + 5 + (CGFloat(level) * stepIndent)
-                    ctx.fill(CGRect(x: barX, y: cursor.y - textHeight, width: 2.0, height: textHeight))
-                }
-                ctx.restoreGState()
-
-                drawText(attr, in: CGRect(x: leftMargin + baseIndent, y: cursor.y - textHeight, width: quoteWidth, height: textHeight), context: ctx)
-                cursor.y -= (textHeight + spaceAfter)
-
-            case .definitionItem(let term, let definitions):
+            case .definitionItem(let term, let definitions, let quoteDepth):
+                let q = quoteMetrics(for: quoteDepth)
                 let termAttr = makeStyledText(
                     term,
                     baseFont: boldFont,
@@ -208,13 +228,17 @@ enum ValentineCoreGraphicsPDFRenderer {
                     lineSpacing: 3.5,
                     footnoteNumbers: footnoteNumbers
                 )
-                let termHeight = measureTextHeight(termAttr, width: contentWidth)
+                let termHeight = measureTextHeight(termAttr, width: q.availableWidth)
                 let defIndent: CGFloat = 18
-                let defWidth = max(60, contentWidth - defIndent)
+                let defWidth = max(60, q.availableWidth - defIndent)
 
                 cursor.ensureVerticalSpace(termHeight + 22)
-                drawText(termAttr, in: CGRect(x: leftMargin, y: cursor.y - termHeight, width: contentWidth, height: termHeight), context: ctx)
+                let topY = cursor.y
+                drawText(termAttr, in: CGRect(x: q.leftX, y: cursor.y - termHeight, width: q.availableWidth, height: termHeight), context: ctx)
                 cursor.y -= (termHeight + 3)
+                if quoteDepth > 0 {
+                    drawQuoteBars(depth: quoteDepth, topY: topY, bottomY: cursor.y, in: ctx)
+                }
 
                 for (defIdx, defRaw) in definitions.enumerated() {
                     let defAttr = makeStyledText(
@@ -231,18 +255,20 @@ enum ValentineCoreGraphicsPDFRenderer {
                     let isLastDef = (defIdx == definitions.count - 1)
                     drawPaginatedText(
                         defAttr,
-                        x: leftMargin + defIndent,
+                        x: q.leftX + defIndent,
                         width: defWidth,
                         spaceAfter: isLastDef ? 9 : 4,
+                        quoteDepth: quoteDepth,
                         cursor: cursor
                     )
                 }
 
-            case .taskItem(let indentLevel, let isChecked, let rawText):
+            case .taskItem(let indentLevel, let isChecked, let rawText, let quoteDepth):
+                let q = quoteMetrics(for: quoteDepth)
                 let levelOffset = CGFloat(min(indentLevel, 6)) * 16
-                let baseX = leftMargin + levelOffset
+                let baseX = q.leftX + levelOffset
                 let textIndent: CGFloat = 20
-                let itemWidth = max(60, contentWidth - levelOffset - textIndent)
+                let itemWidth = max(60, q.availableWidth - levelOffset - textIndent)
                 let isNextTask: Bool = {
                     guard index + 1 < elements.count else { return false }
                     if case .taskItem = elements[index + 1] { return true }
@@ -272,6 +298,7 @@ enum ValentineCoreGraphicsPDFRenderer {
 
                 let textHeight = measureTextHeight(finalAttr, width: itemWidth)
                 cursor.ensureVerticalSpace(textHeight + spaceAfter)
+                let topY = cursor.y
 
                 let boxSize: CGFloat = 9.5
                 let firstLineCenterY = cursor.y - (regularFont.ascender * 0.62)
@@ -307,12 +334,16 @@ enum ValentineCoreGraphicsPDFRenderer {
 
                 drawText(finalAttr, in: CGRect(x: baseX + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)
                 cursor.y -= (textHeight + spaceAfter)
+                if quoteDepth > 0 {
+                    drawQuoteBars(depth: quoteDepth, topY: topY, bottomY: cursor.y, in: ctx)
+                }
 
-            case .bulletItem(let indentLevel, let rawText):
+            case .bulletItem(let indentLevel, let rawText, let quoteDepth):
+                let q = quoteMetrics(for: quoteDepth)
                 let levelOffset = CGFloat(min(indentLevel, 6)) * 16
-                let baseX = leftMargin + levelOffset
+                let baseX = q.leftX + levelOffset
                 let textIndent: CGFloat = 18
-                let itemWidth = max(60, contentWidth - levelOffset - textIndent)
+                let itemWidth = max(60, q.availableWidth - levelOffset - textIndent)
                 let isNextBullet: Bool = {
                     guard index + 1 < elements.count else { return false }
                     if case .bulletItem = elements[index + 1] { return true }
@@ -333,6 +364,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                 )
                 let textHeight = measureTextHeight(attr, width: itemWidth)
                 cursor.ensureVerticalSpace(textHeight + spaceAfter)
+                let topY = cursor.y
 
                 let bulletRadius: CGFloat = 2.1
                 let firstLineCenterY = cursor.y - (regularFont.ascender * 0.62)
@@ -359,17 +391,21 @@ enum ValentineCoreGraphicsPDFRenderer {
 
                 drawText(attr, in: CGRect(x: baseX + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)
                 cursor.y -= (textHeight + spaceAfter)
+                if quoteDepth > 0 {
+                    drawQuoteBars(depth: quoteDepth, topY: topY, bottomY: cursor.y, in: ctx)
+                }
 
-            case .numberedItem(let indentLevel, let marker, let rawText):
+            case .numberedItem(let indentLevel, let marker, let rawText, let quoteDepth):
+                let q = quoteMetrics(for: quoteDepth)
                 let levelOffset = CGFloat(min(indentLevel, 6)) * 16
-                let baseX = leftMargin + levelOffset
+                let baseX = q.leftX + levelOffset
                 let markerAttr = NSAttributedString(
                     string: marker,
                     attributes: [.font: boldFont, .foregroundColor: accentColor]
                 )
                 let markerWidth = ceil(markerAttr.size().width) + 7
                 let textIndent = max(22, markerWidth + 4)
-                let itemWidth = max(60, contentWidth - levelOffset - textIndent)
+                let itemWidth = max(60, q.availableWidth - levelOffset - textIndent)
                 let isNextNumbered: Bool = {
                     guard index + 1 < elements.count else { return false }
                     if case .numberedItem = elements[index + 1] { return true }
@@ -391,12 +427,17 @@ enum ValentineCoreGraphicsPDFRenderer {
                 let textHeight = measureTextHeight(attr, width: itemWidth)
                 let markerHeight = measureTextHeight(markerAttr, width: markerWidth)
                 cursor.ensureVerticalSpace(textHeight + spaceAfter)
+                let topY = cursor.y
 
                 drawText(markerAttr, in: CGRect(x: baseX + 2, y: cursor.y - markerHeight, width: markerWidth, height: markerHeight), context: ctx)
                 drawText(attr, in: CGRect(x: baseX + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)
                 cursor.y -= (textHeight + spaceAfter)
+                if quoteDepth > 0 {
+                    drawQuoteBars(depth: quoteDepth, topY: topY, bottomY: cursor.y, in: ctx)
+                }
 
-            case .codeBlock(let code):
+            case .codeBlock(let code, let quoteDepth):
+                let q = quoteMetrics(for: quoteDepth)
                 let padX: CGFloat = 12
                 let padY: CGFloat = 10
                 let spaceBefore: CGFloat = isFirstOnPage ? 0 : 4
@@ -412,7 +453,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                         .paragraphStyle: pStyle
                     ]
                 )
-                let innerWidth = contentWidth - (padX * 2)
+                let innerWidth = max(40, q.availableWidth - (padX * 2))
                 let textHeight = measureTextHeight(codeAttr, width: innerWidth)
                 let boxHeight = textHeight + (padY * 2)
 
@@ -420,8 +461,9 @@ enum ValentineCoreGraphicsPDFRenderer {
                 if cursor.y < contentTopY {
                     cursor.y -= spaceBefore
                 }
+                let topY = cursor.y
 
-                let boxRect = CGRect(x: leftMargin, y: cursor.y - boxHeight, width: contentWidth, height: boxHeight)
+                let boxRect = CGRect(x: q.leftX, y: cursor.y - boxHeight, width: q.availableWidth, height: boxHeight)
                 let roundedPath = CGPath(roundedRect: boxRect, cornerWidth: 4, cornerHeight: 4, transform: nil)
 
                 ctx.saveGState()
@@ -437,12 +479,16 @@ enum ValentineCoreGraphicsPDFRenderer {
 
                 drawText(
                     codeAttr,
-                    in: CGRect(x: leftMargin + padX, y: cursor.y - padY - textHeight, width: innerWidth, height: textHeight),
+                    in: CGRect(x: q.leftX + padX, y: cursor.y - padY - textHeight, width: innerWidth, height: textHeight),
                     context: ctx
                 )
                 cursor.y -= (boxHeight + spaceAfter)
+                if quoteDepth > 0 {
+                    drawQuoteBars(depth: quoteDepth, topY: topY, bottomY: cursor.y + (spaceAfter * 0.4), in: ctx)
+                }
 
-            case .horizontalRule:
+            case .horizontalRule(let quoteDepth):
+                let q = quoteMetrics(for: quoteDepth)
                 let spaceBefore: CGFloat = isFirstOnPage ? 4 : 10
                 let spaceAfter: CGFloat = 12
                 cursor.ensureVerticalSpace(spaceBefore + spaceAfter + 2)
@@ -450,17 +496,22 @@ enum ValentineCoreGraphicsPDFRenderer {
                 if cursor.y < contentTopY {
                     cursor.y -= spaceBefore
                 }
+                let topY = cursor.y
                 ctx.saveGState()
                 ctx.setStrokeColor(accentColor.withAlphaComponent(0.75).cgColor)
                 ctx.setLineWidth(0.9)
-                ctx.move(to: CGPoint(x: leftMargin, y: cursor.y))
-                ctx.addLine(to: CGPoint(x: leftMargin + contentWidth, y: cursor.y))
+                ctx.move(to: CGPoint(x: q.leftX, y: cursor.y))
+                ctx.addLine(to: CGPoint(x: q.leftX + q.availableWidth, y: cursor.y))
                 ctx.strokePath()
                 ctx.restoreGState()
 
                 cursor.y -= spaceAfter
+                if quoteDepth > 0 {
+                    drawQuoteBars(depth: quoteDepth, topY: topY, bottomY: cursor.y, in: ctx)
+                }
 
-            case .table(let headers, let alignments, let rows):
+            case .table(let headers, let alignments, let rows, let quoteDepth):
+                let q = quoteMetrics(for: quoteDepth)
                 let spaceBefore: CGFloat = isFirstOnPage ? 0 : 6
                 let spaceAfter: CGFloat = 14
                 if cursor.y < contentTopY {
@@ -470,6 +521,9 @@ enum ValentineCoreGraphicsPDFRenderer {
                     headers: headers,
                     alignments: alignments,
                     rows: rows,
+                    tableLeftX: q.leftX,
+                    tableWidth: q.availableWidth,
+                    quoteDepth: quoteDepth,
                     regularFont: regularFont,
                     boldFont: boldFont,
                     italicFont: italicFont,
@@ -645,6 +699,9 @@ enum ValentineCoreGraphicsPDFRenderer {
         headers: [String],
         alignments: [NSTextAlignment],
         rows: [[String]],
+        tableLeftX: CGFloat,
+        tableWidth: CGFloat,
+        quoteDepth: Int,
         regularFont: NSFont,
         boldFont: NSFont,
         italicFont: NSFont,
@@ -655,7 +712,7 @@ enum ValentineCoreGraphicsPDFRenderer {
     ) {
         let ctx = cursor.context
         let colCount = max(1, headers.count)
-        let colWidth = contentWidth / CGFloat(colCount)
+        let colWidth = tableWidth / CGFloat(colCount)
         let cellPadX: CGFloat = 7
         let cellPadY: CGFloat = 5.5
         let innerCellWidth = max(20, colWidth - (cellPadX * 2))
@@ -696,7 +753,8 @@ enum ValentineCoreGraphicsPDFRenderer {
                 cursor.beginNewPage()
             }
 
-            let rowRect = CGRect(x: leftMargin, y: cursor.y - rowHeight, width: contentWidth, height: rowHeight)
+            let topY = cursor.y
+            let rowRect = CGRect(x: tableLeftX, y: cursor.y - rowHeight, width: tableWidth, height: rowHeight)
 
             ctx.saveGState()
             if isHeader {
@@ -712,7 +770,7 @@ enum ValentineCoreGraphicsPDFRenderer {
             ctx.stroke(rowRect)
 
             for colIdx in 1..<colCount {
-                let divX = leftMargin + (colWidth * CGFloat(colIdx))
+                let divX = tableLeftX + (colWidth * CGFloat(colIdx))
                 ctx.move(to: CGPoint(x: divX, y: rowRect.minY))
                 ctx.addLine(to: CGPoint(x: divX, y: rowRect.maxY))
             }
@@ -728,7 +786,7 @@ enum ValentineCoreGraphicsPDFRenderer {
             ctx.restoreGState()
 
             for colIdx in 0..<colCount {
-                let cellX = leftMargin + (colWidth * CGFloat(colIdx)) + cellPadX
+                let cellX = tableLeftX + (colWidth * CGFloat(colIdx)) + cellPadX
                 let cell = measuredCells[colIdx]
                 let verticalOffset = (rowHeight - cell.height) / 2
                 drawText(
@@ -739,6 +797,9 @@ enum ValentineCoreGraphicsPDFRenderer {
             }
 
             cursor.y -= rowHeight
+            if quoteDepth > 0 {
+                drawQuoteBars(depth: quoteDepth, topY: topY, bottomY: cursor.y, in: ctx)
+            }
         }
     }
 
@@ -773,6 +834,7 @@ enum ValentineCoreGraphicsPDFRenderer {
         x: CGFloat,
         width: CGFloat,
         spaceAfter: CGFloat,
+        quoteDepth: Int = 0,
         cursor: ValentinePDFPageCursor
     ) {
         guard attr.length > 0 else { return }
@@ -802,6 +864,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                 continue
             }
 
+            let topY = cursor.y
             ctx.saveGState()
             ctx.textMatrix = .identity
             CTFrameDraw(frame, ctx)
@@ -812,7 +875,13 @@ enum ValentineCoreGraphicsPDFRenderer {
             cursor.y -= usedHeight
             currentIndex += visibleRange.length
 
-            if currentIndex < totalLength {
+            let isLastChunk = (currentIndex >= totalLength)
+            if quoteDepth > 0 {
+                let barBottom = isLastChunk ? (cursor.y - (spaceAfter * 0.4)) : cursor.y
+                drawQuoteBars(depth: quoteDepth, topY: topY, bottomY: barBottom, in: ctx)
+            }
+
+            if !isLastChunk {
                 cursor.beginNewPage()
             }
         }
@@ -938,7 +1007,6 @@ enum ValentineCoreGraphicsPDFRenderer {
             }
         }
 
-        // Balises HTML brutes inline (<kbd>, <mark>, <sub>, <sup>, <del>, <u>, <br>, commentaires)
         if workingText.contains("<") {
             let smallSubSupFont = makePDFFont(size: max(7.5, baseFont.pointSize - 3), weight: .regular)
 
@@ -1008,7 +1076,6 @@ enum ValentineCoreGraphicsPDFRenderer {
                 mutable.replaceCharacters(in: match.range, with: inner)
             }
 
-            // Nettoyage des balises HTML structurelles résiduelles (<details>, <summary>, <abbr>, etc.)
             applyRegex(htmlResidualTagRegex) { match, mutable in
                 mutable.replaceCharacters(in: match.range, with: "")
             }
