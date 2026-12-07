@@ -39,6 +39,15 @@ enum ValentineCoreGraphicsPDFRenderer {
     private static let inlineStrikeRegex = try! NSRegularExpression(pattern: #"~~([^~\n]+?)~~"#)
     private static let inlineUnderlineRegex = try! NSRegularExpression(pattern: #"(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#)
     private static let inlineHighlightRegex = try! NSRegularExpression(pattern: #"==([^=\n]+?)=="#)
+    private static let htmlKbdRegex = try! NSRegularExpression(pattern: #"<kbd>([^<\n]+)</kbd>"#, options: [.caseInsensitive])
+    private static let htmlMarkRegex = try! NSRegularExpression(pattern: #"<mark>([^<\n]+)</mark>"#, options: [.caseInsensitive])
+    private static let htmlSubRegex = try! NSRegularExpression(pattern: #"<sub>([^<\n]+)</sub>"#, options: [.caseInsensitive])
+    private static let htmlSupRegex = try! NSRegularExpression(pattern: #"<sup>([^<\n]+)</sup>"#, options: [.caseInsensitive])
+    private static let htmlDelRegex = try! NSRegularExpression(pattern: #"<(?:del|s)>([^<\n]+)</(?:del|s)>"#, options: [.caseInsensitive])
+    private static let htmlUnderlineRegex = try! NSRegularExpression(pattern: #"<(?:u|ins)>([^<\n]+)</(?:u|ins)>"#, options: [.caseInsensitive])
+    private static let htmlBrRegex = try! NSRegularExpression(pattern: #"<br\s*/?>"#, options: [.caseInsensitive])
+    private static let htmlCommentRegex = try! NSRegularExpression(pattern: #"<!--[\s\S]*?-->"#)
+    private static let htmlResidualTagRegex = try! NSRegularExpression(pattern: #"</?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^<>]*)?/?>"#)
 
     private static func makePDFFont(size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
         var font = NSFont(name: "Arial", size: size) ?? NSFont.systemFont(ofSize: size, weight: weight)
@@ -186,6 +195,48 @@ enum ValentineCoreGraphicsPDFRenderer {
 
                 drawText(attr, in: CGRect(x: leftMargin + baseIndent, y: cursor.y - textHeight, width: quoteWidth, height: textHeight), context: ctx)
                 cursor.y -= (textHeight + spaceAfter)
+
+            case .definitionItem(let term, let definitions):
+                let termAttr = makeStyledText(
+                    term,
+                    baseFont: boldFont,
+                    boldFont: boldFont,
+                    italicFont: boldItalicFont,
+                    boldItalicFont: boldItalicFont,
+                    codeFont: codeFont,
+                    baseColor: inkColor,
+                    lineSpacing: 3.5,
+                    footnoteNumbers: footnoteNumbers
+                )
+                let termHeight = measureTextHeight(termAttr, width: contentWidth)
+                let defIndent: CGFloat = 18
+                let defWidth = max(60, contentWidth - defIndent)
+
+                cursor.ensureVerticalSpace(termHeight + 22)
+                drawText(termAttr, in: CGRect(x: leftMargin, y: cursor.y - termHeight, width: contentWidth, height: termHeight), context: ctx)
+                cursor.y -= (termHeight + 3)
+
+                for (defIdx, defRaw) in definitions.enumerated() {
+                    let defAttr = makeStyledText(
+                        defRaw,
+                        baseFont: regularFont,
+                        boldFont: boldFont,
+                        italicFont: italicFont,
+                        boldItalicFont: boldItalicFont,
+                        codeFont: codeFont,
+                        baseColor: secondaryColor,
+                        lineSpacing: 4,
+                        footnoteNumbers: footnoteNumbers
+                    )
+                    let isLastDef = (defIdx == definitions.count - 1)
+                    drawPaginatedText(
+                        defAttr,
+                        x: leftMargin + defIndent,
+                        width: defWidth,
+                        spaceAfter: isLastDef ? 9 : 4,
+                        cursor: cursor
+                    )
+                }
 
             case .taskItem(let indentLevel, let isChecked, let rawText):
                 let levelOffset = CGFloat(min(indentLevel, 6)) * 16
@@ -884,6 +935,82 @@ enum ValentineCoreGraphicsPDFRenderer {
             let matches = regex.matches(in: attr.string, range: NSRange(location: 0, length: attr.length))
             for match in matches.reversed() {
                 handler(match, attr)
+            }
+        }
+
+        // Balises HTML brutes inline (<kbd>, <mark>, <sub>, <sup>, <del>, <u>, <br>, commentaires)
+        if workingText.contains("<") {
+            let smallSubSupFont = makePDFFont(size: max(7.5, baseFont.pointSize - 3), weight: .regular)
+
+            applyRegex(htmlCommentRegex) { match, mutable in
+                mutable.replaceCharacters(in: match.range, with: "")
+            }
+
+            applyRegex(htmlBrRegex) { match, mutable in
+                mutable.replaceCharacters(in: match.range, with: NSAttributedString(string: "\n", attributes: baseAttrs))
+            }
+
+            applyRegex(htmlKbdRegex) { match, mutable in
+                let inner = (mutable.string as NSString).substring(with: match.range(at: 1))
+                mutable.replaceCharacters(
+                    in: match.range,
+                    with: NSAttributedString(
+                        string: " \(inner) ",
+                        attributes: [
+                            .font: codeFont,
+                            .foregroundColor: inkColor,
+                            .backgroundColor: inlineCodeFill,
+                            .paragraphStyle: pStyle
+                        ]
+                    )
+                )
+            }
+
+            applyRegex(htmlMarkRegex) { match, mutable in
+                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                inner.addAttributes([
+                    .foregroundColor: inkColor,
+                    .backgroundColor: highlightFill
+                ], range: NSRange(location: 0, length: inner.length))
+                mutable.replaceCharacters(in: match.range, with: inner)
+            }
+
+            applyRegex(htmlSubRegex) { match, mutable in
+                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                inner.addAttributes([
+                    .font: smallSubSupFont,
+                    .baselineOffset: -2.5
+                ], range: NSRange(location: 0, length: inner.length))
+                mutable.replaceCharacters(in: match.range, with: inner)
+            }
+
+            applyRegex(htmlSupRegex) { match, mutable in
+                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                inner.addAttributes([
+                    .font: smallSubSupFont,
+                    .baselineOffset: 3.5
+                ], range: NSRange(location: 0, length: inner.length))
+                mutable.replaceCharacters(in: match.range, with: inner)
+            }
+
+            applyRegex(htmlDelRegex) { match, mutable in
+                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                inner.addAttributes([
+                    .foregroundColor: secondaryColor,
+                    .strikethroughStyle: NSUnderlineStyle.single.rawValue
+                ], range: NSRange(location: 0, length: inner.length))
+                mutable.replaceCharacters(in: match.range, with: inner)
+            }
+
+            applyRegex(htmlUnderlineRegex) { match, mutable in
+                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                inner.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(location: 0, length: inner.length))
+                mutable.replaceCharacters(in: match.range, with: inner)
+            }
+
+            // Nettoyage des balises HTML structurelles résiduelles (<details>, <summary>, <abbr>, etc.)
+            applyRegex(htmlResidualTagRegex) { match, mutable in
+                mutable.replaceCharacters(in: match.range, with: "")
             }
         }
 

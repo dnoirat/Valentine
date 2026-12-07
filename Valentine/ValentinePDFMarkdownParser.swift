@@ -5,6 +5,7 @@ enum ValentinePDFDocumentElement {
     case heading(level: Int, text: String)
     case paragraph(text: String)
     case blockquote(depth: Int, text: String)
+    case definitionItem(term: String, definitions: [String])
     case taskItem(indentLevel: Int, isChecked: Bool, text: String)
     case bulletItem(indentLevel: Int, text: String)
     case numberedItem(indentLevel: Int, marker: String, text: String)
@@ -62,8 +63,9 @@ enum ValentinePDFMarkdownParser {
     private static let bulletRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+(.*)$"#)
     private static let numberedRegex = try! NSRegularExpression(pattern: #"^([ \t]*)(\d+\.)[ \t]+(.*)$"#)
     private static let blockquoteLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*((?:>[ \t]*)+)(.*)$"#)
+    private static let definitionLineRegex = try! NSRegularExpression(pattern: #"^:[ \t]+(.*)$"#)
     private static let footnoteDefRegex = try! NSRegularExpression(pattern: #"^\[\^([^\]]+)\]:[ \t]*(.*)$"#)
-    private static let footnoteRefRegex = try! NSRegularExpression(pattern: #"\[\^([^\]]+)\]"#)
+    private static let footnoteRefRegex = try! NSRegularExpression(pattern: #"\[\^([^\]]+)\](?!:)"#)
     private static let imageLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)[ \t]*$"#)
     private static let separatorCellRegex = try! NSRegularExpression(pattern: #"^:?-{3,}:?$"#)
 
@@ -76,30 +78,52 @@ enum ValentinePDFMarkdownParser {
             .replacingOccurrences(of: ">>", with: "»")
         let lines = cleaned.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
 
+        // Extraction des définitions de notes de bas de page (y compris multi-lignes indentées)
         var definedOrder: [String] = []
         var footnoteDefinitions: [String: String] = [:]
         var bodyLines: [String] = []
 
         var inCodeFence = false
-        for line in lines {
+        var lineIndex = 0
+        while lineIndex < lines.count {
+            let line = lines[lineIndex]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") {
                 inCodeFence.toggle()
                 bodyLines.append(line)
+                lineIndex += 1
                 continue
             }
             if !inCodeFence,
                let fnMatch = footnoteDefRegex.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) {
                 let ns = line as NSString
                 let id = ns.substring(with: fnMatch.range(at: 1))
-                let content = ns.substring(with: fnMatch.range(at: 2))
+                var parts: [String] = [ns.substring(with: fnMatch.range(at: 2))]
+                lineIndex += 1
+
+                while lineIndex < lines.count {
+                    let nextLine = lines[lineIndex]
+                    if nextLine.hasPrefix("  ") || nextLine.hasPrefix("\t") {
+                        parts.append(nextLine.trimmingCharacters(in: .whitespaces))
+                        lineIndex += 1
+                    } else if nextLine.trimmingCharacters(in: .whitespaces).isEmpty,
+                              lineIndex + 1 < lines.count,
+                              (lines[lineIndex + 1].hasPrefix("  ") || lines[lineIndex + 1].hasPrefix("\t")) {
+                        parts.append("")
+                        lineIndex += 1
+                    } else {
+                        break
+                    }
+                }
+
                 if footnoteDefinitions[id] == nil {
                     definedOrder.append(id)
                 }
-                footnoteDefinitions[id] = content
+                footnoteDefinitions[id] = parts.joined(separator: " ").trimmingCharacters(in: .whitespaces)
                 continue
             }
             bodyLines.append(line)
+            lineIndex += 1
         }
 
         var elements: [ValentinePDFDocumentElement] = []
@@ -113,6 +137,22 @@ enum ValentinePDFMarkdownParser {
 
             if trimmed.isEmpty {
                 index += 1
+                continue
+            }
+
+            if trimmed.hasPrefix("<!--") {
+                if trimmed.contains("-->") {
+                    index += 1
+                    continue
+                }
+                index += 1
+                while index < bodyLines.count {
+                    if bodyLines[index].contains("-->") {
+                        index += 1
+                        break
+                    }
+                    index += 1
+                }
                 continue
             }
 
@@ -202,6 +242,23 @@ enum ValentinePDFMarkdownParser {
                 if !quoteLines.isEmpty {
                     elements.append(.blockquote(depth: currentDepth, text: quoteLines.joined(separator: " ")))
                 }
+                continue
+            }
+
+            if isDefinitionStart(at: index, in: bodyLines) {
+                let termRaw = bodyLines[index].trimmingCharacters(in: .whitespaces)
+                var defs: [String] = []
+                index += 1
+                while index < bodyLines.count {
+                    let cand = bodyLines[index]
+                    let nsCand = cand as NSString
+                    guard let defMatch = definitionLineRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
+                        break
+                    }
+                    defs.append(nsCand.substring(with: defMatch.range(at: 1)))
+                    index += 1
+                }
+                elements.append(.definitionItem(term: termRaw, definitions: defs))
                 continue
             }
 
@@ -299,6 +356,21 @@ enum ValentinePDFMarkdownParser {
         return (elements, footnoteNumbers)
     }
 
+    private static func isDefinitionStart(at index: Int, in lines: [String]) -> Bool {
+        guard index + 1 < lines.count else { return false }
+        let termTrimmed = lines[index].trimmingCharacters(in: .whitespaces)
+        guard !termTrimmed.isEmpty,
+              !termTrimmed.hasPrefix(":"),
+              !termTrimmed.hasPrefix("#"),
+              !termTrimmed.hasPrefix(">"),
+              !termTrimmed.hasPrefix("```") else {
+            return false
+        }
+        let nextLine = lines[index + 1]
+        let nsNext = nextLine as NSString
+        return definitionLineRegex.firstMatch(in: nextLine, range: NSRange(location: 0, length: nsNext.length)) != nil
+    }
+
     private static func parseQuoteLine(_ line: String) -> (depth: Int, content: String)? {
         let ns = line as NSString
         guard let match = blockquoteLineRegex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else {
@@ -317,7 +389,7 @@ enum ValentinePDFMarkdownParser {
 
     private static func startsSpecialBlock(_ line: String, nextLine: String?) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        if trimmed.hasPrefix("```") { return true }
+        if trimmed.hasPrefix("```") || trimmed.hasPrefix("<!--") { return true }
         let ns = line as NSString
         let range = NSRange(location: 0, length: ns.length)
         if headingRegex.firstMatch(in: line, range: range) != nil { return true }
@@ -327,8 +399,14 @@ enum ValentinePDFMarkdownParser {
         if numberedRegex.firstMatch(in: line, range: range) != nil { return true }
         if parseQuoteLine(line) != nil { return true }
         if imageLineRegex.firstMatch(in: line, range: range) != nil { return true }
-        if let nextLine, let sep = parseTableSeparator(nextLine), parseTableRow(line, expectedColumns: sep.count) != nil {
-            return true
+        if let nextLine {
+            let nsNext = nextLine as NSString
+            if definitionLineRegex.firstMatch(in: nextLine, range: NSRange(location: 0, length: nsNext.length)) != nil {
+                return true
+            }
+            if let sep = parseTableSeparator(nextLine), parseTableRow(line, expectedColumns: sep.count) != nil {
+                return true
+            }
         }
         return false
     }

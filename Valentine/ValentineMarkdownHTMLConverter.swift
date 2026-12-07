@@ -10,10 +10,19 @@ enum ValentineMarkdownHTMLConverter {
     private static let bulletRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+(.*)$"#)
     private static let numberedRegex = try! NSRegularExpression(pattern: #"^([ \t]*)\d+\.[ \t]+(.*)$"#)
     private static let blockquoteLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*((?:>[ \t]*)+)(.*)$"#)
+    private static let definitionLineRegex = try! NSRegularExpression(pattern: #"^:[ \t]+(.*)$"#)
     private static let footnoteDefRegex = try! NSRegularExpression(pattern: #"^\[\^([^\]]+)\]:[ \t]*(.*)$"#)
-    private static let footnoteRefRegex = try! NSRegularExpression(pattern: #"\[\^([^\]]+)\]"#)
+    private static let footnoteRefRegex = try! NSRegularExpression(pattern: #"\[\^([^\]]+)\](?!:)"#)
     private static let imageLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)[ \t]*$"#)
     private static let separatorCellRegex = try! NSRegularExpression(pattern: #"^:?-{3,}:?$"#)
+    private static let safeHTMLBlockOpenRegex = try! NSRegularExpression(
+        pattern: #"^</?(details|summary|div|section|aside|figure|figcaption|blockquote|hr|br)\b[^>]*>"#,
+        options: [.caseInsensitive]
+    )
+    private static let safeHTMLInlineTagRegex = try! NSRegularExpression(
+        pattern: #"</?(?:kbd|mark|sub|sup|del|s|u|ins|small|abbr|cite|q|var|samp|span|br|wbr|strong|em|b|i)(?:\s+(?:title|class|lang|dir|id)="[^"]*")?\s*/?>"#,
+        options: [.caseInsensitive]
+    )
 
     static func convert(
         markdown: String,
@@ -27,16 +36,20 @@ enum ValentineMarkdownHTMLConverter {
             .replacingOccurrences(of: "\r\n", with: "\n")
             .components(separatedBy: "\n")
 
+        // Extraction des définitions de notes de bas de page (y compris multi-lignes indentées)
         var definedOrder: [String] = []
         var footnoteDefinitions: [String: String] = [:]
         var bodyLines: [String] = []
 
         var inCodeFence = false
-        for line in lines {
+        var lineIndex = 0
+        while lineIndex < lines.count {
+            let line = lines[lineIndex]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") {
                 inCodeFence.toggle()
                 bodyLines.append(line)
+                lineIndex += 1
                 continue
             }
 
@@ -44,15 +57,33 @@ enum ValentineMarkdownHTMLConverter {
                let fnMatch = footnoteDefRegex.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) {
                 let ns = line as NSString
                 let id = ns.substring(with: fnMatch.range(at: 1))
-                let content = ns.substring(with: fnMatch.range(at: 2))
+                var parts: [String] = [ns.substring(with: fnMatch.range(at: 2))]
+                lineIndex += 1
+
+                while lineIndex < lines.count {
+                    let nextLine = lines[lineIndex]
+                    if nextLine.hasPrefix("  ") || nextLine.hasPrefix("\t") {
+                        parts.append(nextLine.trimmingCharacters(in: .whitespaces))
+                        lineIndex += 1
+                    } else if nextLine.trimmingCharacters(in: .whitespaces).isEmpty,
+                              lineIndex + 1 < lines.count,
+                              (lines[lineIndex + 1].hasPrefix("  ") || lines[lineIndex + 1].hasPrefix("\t")) {
+                        parts.append("")
+                        lineIndex += 1
+                    } else {
+                        break
+                    }
+                }
+
                 if footnoteDefinitions[id] == nil {
                     definedOrder.append(id)
                 }
-                footnoteDefinitions[id] = content
+                footnoteDefinitions[id] = parts.joined(separator: " ").trimmingCharacters(in: .whitespaces)
                 continue
             }
 
             bodyLines.append(line)
+            lineIndex += 1
         }
 
         let fullBodyText = bodyLines.joined(separator: "\n")
@@ -74,6 +105,36 @@ enum ValentineMarkdownHTMLConverter {
             footnoteNumbers[id] = idx + 1
         }
 
+        var bodyHTML = convertFragment(
+            lines: bodyLines,
+            footnoteNumbers: footnoteNumbers,
+            sourceFileURL: sourceFileURL
+        )
+
+        if !orderedFootnoteIDs.isEmpty {
+            var notesHTML = "<section class=\"footnotes\">\n<hr>\n<ol>\n"
+            for id in orderedFootnoteIDs {
+                let defRaw = footnoteDefinitions[id] ?? ""
+                let defHTML = formatInline(defRaw, footnoteNumbers: footnoteNumbers)
+                let escapedID = escapeHTML(id)
+                notesHTML += "<li id=\"fn-\(escapedID)\">\(defHTML) <a href=\"#fnref-\(escapedID)\" class=\"footnote-backref\">↩</a></li>\n"
+            }
+            notesHTML += "</ol>\n</section>"
+            if bodyHTML.isEmpty {
+                bodyHTML = notesHTML
+            } else {
+                bodyHTML += "\n\n" + notesHTML
+            }
+        }
+
+        return wrapInDocumentTemplate(title: documentTitle, bodyHTML: bodyHTML)
+    }
+
+    private static func convertFragment(
+        lines bodyLines: [String],
+        footnoteNumbers: [String: Int],
+        sourceFileURL: URL?
+    ) -> String {
         var htmlBlocks: [String] = []
         var index = 0
 
@@ -86,6 +147,24 @@ enum ValentineMarkdownHTMLConverter {
                 continue
             }
 
+            // Commentaires HTML <!-- ... --> ignorés à l'export
+            if trimmed.hasPrefix("<!--") {
+                if trimmed.contains("-->") {
+                    index += 1
+                    continue
+                }
+                index += 1
+                while index < bodyLines.count {
+                    if bodyLines[index].contains("-->") {
+                        index += 1
+                        break
+                    }
+                    index += 1
+                }
+                continue
+            }
+
+            // Blocs de code clôturés
             if trimmed.hasPrefix("```") {
                 let language = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
                 var codeLines: [String] = []
@@ -105,6 +184,100 @@ enum ValentineMarkdownHTMLConverter {
                 continue
             }
 
+            // Blocs HTML autonomes (<details>, <summary>, </details>, etc.)
+            let nsTrimmed = trimmed as NSString
+            if safeHTMLBlockOpenRegex.firstMatch(in: trimmed, range: NSRange(location: 0, length: nsTrimmed.length)) != nil {
+                let lowerTrimmed = trimmed.lowercased()
+
+                if lowerTrimmed.hasPrefix("<details") {
+                    // Cas où <details> et </details> sont sur la même ligne
+                    if lowerTrimmed.contains("</details>") {
+                        htmlBlocks.append(sanitizeBlockHTML(line, footnoteNumbers: footnoteNumbers))
+                        index += 1
+                        continue
+                    }
+
+                    htmlBlocks.append(sanitizeBlockHTML(line, footnoteNumbers: footnoteNumbers))
+                    index += 1
+                    var innerLines: [String] = []
+                    var depth = 1
+
+                    while index < bodyLines.count && depth > 0 {
+                        let current = bodyLines[index]
+                        let currentLower = current.trimmingCharacters(in: .whitespaces).lowercased()
+
+                        if currentLower.hasPrefix("<details") && !currentLower.contains("</details>") {
+                            depth += 1
+                            innerLines.append(current)
+                        } else if currentLower.hasPrefix("</details>") {
+                            depth -= 1
+                            if depth == 0 {
+                                if !innerLines.isEmpty {
+                                    let innerBody = convertFragment(
+                                        lines: innerLines,
+                                        footnoteNumbers: footnoteNumbers,
+                                        sourceFileURL: sourceFileURL
+                                    )
+                                    if !innerBody.isEmpty {
+                                        htmlBlocks.append(innerBody)
+                                    }
+                                }
+                                htmlBlocks.append("</details>")
+                                index += 1
+                                break
+                            } else {
+                                innerLines.append(current)
+                            }
+                        } else {
+                            innerLines.append(current)
+                        }
+                        index += 1
+                    }
+
+                    // Si la balise fermante </details> était absente du document, on ferme proprement
+                    if depth > 0 {
+                        if !innerLines.isEmpty {
+                            let innerBody = convertFragment(
+                                lines: innerLines,
+                                footnoteNumbers: footnoteNumbers,
+                                sourceFileURL: sourceFileURL
+                            )
+                            if !innerBody.isEmpty {
+                                htmlBlocks.append(innerBody)
+                            }
+                        }
+                        htmlBlocks.append("</details>")
+                    }
+                    continue
+                }
+
+                // Autres balises de bloc ou balises fermantes isolées (<summary>...</summary>, <div>, </div>, etc.)
+                var rawHTMLBlock: [String] = []
+                while index < bodyLines.count {
+                    let current = bodyLines[index]
+                    let curTrimmed = current.trimmingCharacters(in: .whitespaces)
+                    if curTrimmed.isEmpty {
+                        break
+                    }
+                    if curTrimmed.lowercased().hasPrefix("<details") {
+                        break
+                    }
+                    let nsCur = curTrimmed as NSString
+                    let isHTMLBlockLine = safeHTMLBlockOpenRegex.firstMatch(
+                        in: curTrimmed,
+                        range: NSRange(location: 0, length: nsCur.length)
+                    ) != nil
+                    if !rawHTMLBlock.isEmpty && !isHTMLBlockLine {
+                        break
+                    }
+                    rawHTMLBlock.append(sanitizeBlockHTML(current, footnoteNumbers: footnoteNumbers))
+                    index += 1
+                }
+                htmlBlocks.append(rawHTMLBlock.joined(separator: "\n"))
+                continue
+            }
+
+            // Tableaux Markdown
             if index + 1 < bodyLines.count,
                let alignments = parseTableSeparator(bodyLines[index + 1]),
                let headerCells = parseTableRow(line, expectedColumns: alignments.count) {
@@ -131,6 +304,7 @@ enum ValentineMarkdownHTMLConverter {
                 continue
             }
 
+            // Images
             let nsLine = line as NSString
             if let imgMatch = imageLineRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) {
                 let alt = nsLine.substring(with: imgMatch.range(at: 1))
@@ -146,12 +320,14 @@ enum ValentineMarkdownHTMLConverter {
                 continue
             }
 
+            // Règles horizontales
             if hrRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) != nil {
                 htmlBlocks.append("<hr>")
                 index += 1
                 continue
             }
 
+            // Titres
             if let hMatch = headingRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) {
                 let level = hMatch.range(at: 1).length
                 let titleRaw = nsLine.substring(with: hMatch.range(at: 2))
@@ -161,6 +337,7 @@ enum ValentineMarkdownHTMLConverter {
                 continue
             }
 
+            // Citations récursives (supporte tous les blocs enfants : titres, code, tableaux, listes, sous-citations)
             if blockquoteLineRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) != nil {
                 var quoteLines: [String] = []
                 while index < bodyLines.count {
@@ -172,11 +349,16 @@ enum ValentineMarkdownHTMLConverter {
                     quoteLines.append(stripOneQuoteMarker(from: candidate))
                     index += 1
                 }
-                let innerHTML = renderBlockquoteContentHTML(lines: quoteLines, footnoteNumbers: footnoteNumbers)
+                let innerHTML = convertFragment(
+                    lines: quoteLines,
+                    footnoteNumbers: footnoteNumbers,
+                    sourceFileURL: sourceFileURL
+                )
                 htmlBlocks.append("<blockquote>\n\(innerHTML)\n</blockquote>")
                 continue
             }
 
+            // Listes à puces, numérotées et tâches
             if isListLine(line) {
                 let listHTML = parseNestedListHTML(
                     lines: bodyLines,
@@ -187,6 +369,39 @@ enum ValentineMarkdownHTMLConverter {
                 continue
             }
 
+            // Listes de définitions (Terme suivi de `: Définition`)
+            if isDefinitionStart(at: index, in: bodyLines) {
+                var dlItems: [String] = []
+                while index < bodyLines.count {
+                    if bodyLines[index].trimmingCharacters(in: .whitespaces).isEmpty {
+                        if index + 1 < bodyLines.count && isDefinitionStart(at: index + 1, in: bodyLines) {
+                            index += 1
+                            continue
+                        }
+                        break
+                    }
+                    guard isDefinitionStart(at: index, in: bodyLines) else { break }
+
+                    let termRaw = bodyLines[index].trimmingCharacters(in: .whitespaces)
+                    dlItems.append("<dt>\(formatInline(termRaw, footnoteNumbers: footnoteNumbers))</dt>")
+                    index += 1
+
+                    while index < bodyLines.count {
+                        let cand = bodyLines[index]
+                        let nsCand = cand as NSString
+                        guard let defMatch = definitionLineRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) else {
+                            break
+                        }
+                        let defRaw = nsCand.substring(with: defMatch.range(at: 1))
+                        dlItems.append("<dd>\(formatInline(defRaw, footnoteNumbers: footnoteNumbers))</dd>")
+                        index += 1
+                    }
+                }
+                htmlBlocks.append("<dl>\n\(dlItems.joined(separator: "\n"))\n</dl>")
+                continue
+            }
+
+            // Paragraphes standard
             var paragraphLines: [String] = []
             while index < bodyLines.count {
                 let candidate = bodyLines[index]
@@ -203,19 +418,7 @@ enum ValentineMarkdownHTMLConverter {
             htmlBlocks.append("<p>\(paragraphHTML)</p>")
         }
 
-        if !orderedFootnoteIDs.isEmpty {
-            var notesHTML = "<section class=\"footnotes\">\n<hr>\n<ol>\n"
-            for id in orderedFootnoteIDs {
-                let defRaw = footnoteDefinitions[id] ?? ""
-                let defHTML = formatInline(defRaw, footnoteNumbers: footnoteNumbers)
-                let escapedID = escapeHTML(id)
-                notesHTML += "<li id=\"fn-\(escapedID)\">\(defHTML) <a href=\"#fnref-\(escapedID)\" class=\"footnote-backref\">↩</a></li>\n"
-            }
-            notesHTML += "</ol>\n</section>"
-            htmlBlocks.append(notesHTML)
-        }
-
-        return wrapInDocumentTemplate(title: documentTitle, bodyHTML: htmlBlocks.joined(separator: "\n\n"))
+        return htmlBlocks.joined(separator: "\n\n")
     }
 
     static func stripCommentsOutsideCode(in markdown: String) -> String {
@@ -241,9 +444,52 @@ enum ValentineMarkdownHTMLConverter {
         return mutable as String
     }
 
+    private static func isDefinitionStart(at index: Int, in lines: [String]) -> Bool {
+        guard index + 1 < lines.count else { return false }
+        let termTrimmed = lines[index].trimmingCharacters(in: .whitespaces)
+        guard !termTrimmed.isEmpty,
+              !termTrimmed.hasPrefix(":"),
+              !termTrimmed.hasPrefix("#"),
+              !termTrimmed.hasPrefix(">"),
+              !termTrimmed.hasPrefix("```") else {
+            return false
+        }
+        let nextLine = lines[index + 1]
+        let nsNext = nextLine as NSString
+        return definitionLineRegex.firstMatch(in: nextLine, range: NSRange(location: 0, length: nsNext.length)) != nil
+    }
+
+    private static func sanitizeBlockHTML(_ line: String, footnoteNumbers: [String: Int]) -> String {
+        let tagSplitRegex = try! NSRegularExpression(
+            pattern: #"(</?(?:details|summary|div|section|aside|figure|figcaption|blockquote|hr|br)\b[^>]*>)"#,
+            options: [.caseInsensitive]
+        )
+        let ns = line as NSString
+        let matches = tagSplitRegex.matches(in: line, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else {
+            return formatInline(line, footnoteNumbers: footnoteNumbers)
+        }
+
+        var output = ""
+        var lastEnd = 0
+        for match in matches {
+            if match.range.location > lastEnd {
+                let textSegment = ns.substring(with: NSRange(location: lastEnd, length: match.range.location - lastEnd))
+                output += formatInline(textSegment, footnoteNumbers: footnoteNumbers)
+            }
+            output += ns.substring(with: match.range)
+            lastEnd = NSMaxRange(match.range)
+        }
+        if lastEnd < ns.length {
+            let tailSegment = ns.substring(from: lastEnd)
+            output += formatInline(tailSegment, footnoteNumbers: footnoteNumbers)
+        }
+        return output
+    }
+
     private static func startsSpecialBlock(_ line: String, nextLine: String?) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        if trimmed.hasPrefix("```") { return true }
+        if trimmed.hasPrefix("```") || trimmed.hasPrefix("<!--") { return true }
         let ns = line as NSString
         let range = NSRange(location: 0, length: ns.length)
         if headingRegex.firstMatch(in: line, range: range) != nil { return true }
@@ -253,8 +499,16 @@ enum ValentineMarkdownHTMLConverter {
         if numberedRegex.firstMatch(in: line, range: range) != nil { return true }
         if blockquoteLineRegex.firstMatch(in: line, range: range) != nil { return true }
         if imageLineRegex.firstMatch(in: line, range: range) != nil { return true }
-        if let nextLine, let sep = parseTableSeparator(nextLine), parseTableRow(line, expectedColumns: sep.count) != nil {
-            return true
+        let nsTrimmed = trimmed as NSString
+        if safeHTMLBlockOpenRegex.firstMatch(in: trimmed, range: NSRange(location: 0, length: nsTrimmed.length)) != nil { return true }
+        if let nextLine {
+            let nsNext = nextLine as NSString
+            if definitionLineRegex.firstMatch(in: nextLine, range: NSRange(location: 0, length: nsNext.length)) != nil {
+                return true
+            }
+            if let sep = parseTableSeparator(nextLine), parseTableRow(line, expectedColumns: sep.count) != nil {
+                return true
+            }
         }
         return false
     }
@@ -275,69 +529,6 @@ enum ValentineMarkdownHTMLConverter {
         return s
     }
 
-    private static func renderBlockquoteContentHTML(
-        lines: [String],
-        footnoteNumbers: [String: Int]
-    ) -> String {
-        var blocks: [String] = []
-        var i = 0
-
-        while i < lines.count {
-            let current = lines[i]
-            let trimmed = current.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty {
-                i += 1
-                continue
-            }
-
-            let nsCur = current as NSString
-            if blockquoteLineRegex.firstMatch(in: current, range: NSRange(location: 0, length: nsCur.length)) != nil {
-                var nestedLines: [String] = []
-                while i < lines.count {
-                    let cand = lines[i]
-                    let nsCand = cand as NSString
-                    guard blockquoteLineRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) != nil else {
-                        break
-                    }
-                    nestedLines.append(stripOneQuoteMarker(from: cand))
-                    i += 1
-                }
-                let nestedHTML = renderBlockquoteContentHTML(lines: nestedLines, footnoteNumbers: footnoteNumbers)
-                blocks.append("<blockquote>\n\(nestedHTML)\n</blockquote>")
-                continue
-            }
-
-            if isListLine(current) {
-                let listHTML = parseNestedListHTML(
-                    lines: lines,
-                    index: &i,
-                    footnoteNumbers: footnoteNumbers
-                )
-                blocks.append(listHTML)
-                continue
-            }
-
-            var paraLines: [String] = []
-            while i < lines.count {
-                let cand = lines[i]
-                let candTrimmed = cand.trimmingCharacters(in: .whitespaces)
-                let nsCand = cand as NSString
-                if candTrimmed.isEmpty ||
-                   blockquoteLineRegex.firstMatch(in: cand, range: NSRange(location: 0, length: nsCand.length)) != nil ||
-                   isListLine(cand) {
-                    break
-                }
-                paraLines.append(candTrimmed)
-                i += 1
-            }
-            let paraHTML = paraLines
-                .map { formatInline($0, footnoteNumbers: footnoteNumbers) }
-                .joined(separator: "<br>\n")
-            blocks.append("<p>\(paraHTML)</p>")
-        }
-
-        return blocks.joined(separator: "\n")
-    }
 
     // MARK: - Listes
 
@@ -636,7 +827,23 @@ enum ValentineMarkdownHTMLConverter {
 
         var working = tokenizedBuffer as String
 
-        // 2. Protéger les liens Markdown [texte](url "titre optionnel")
+        // 2. Protéger les balises HTML inline sûres (<kbd>, <mark>, <sub>, <sup>, <br>, etc.) et supprimer <!-- ... -->
+        if working.contains("<") {
+            working = replacingRegex(#"<!--[\s\S]*?-->"#, in: working) { _, _ in "" }
+
+            let nsHTML = working as NSString
+            let htmlMatches = safeHTMLInlineTagRegex.matches(in: working, range: NSRange(location: 0, length: nsHTML.length))
+            if !htmlMatches.isEmpty {
+                let mutable = NSMutableString(string: working)
+                for match in htmlMatches.reversed() {
+                    let rawTag = nsHTML.substring(with: match.range)
+                    mutable.replaceCharacters(in: match.range, with: protect(rawTag))
+                }
+                working = mutable as String
+            }
+        }
+
+        // 3. Protéger les liens Markdown [texte](url "titre optionnel")
         let markdownLinkRegex = try! NSRegularExpression(pattern: #"\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)"#)
         let nsLink = working as NSString
         let linkMatches = markdownLinkRegex.matches(in: working, range: NSRange(location: 0, length: nsLink.length))
@@ -659,7 +866,7 @@ enum ValentineMarkdownHTMLConverter {
             working = mutable as String
         }
 
-        // 3. Protéger les liens automatiques entre chevrons <https://...>
+        // 4. Protéger les liens automatiques entre chevrons <https://...>
         let angleLinkRegex = try! NSRegularExpression(pattern: #"<(https?://[^\s<>]+)>"#, options: [.caseInsensitive])
         let nsAngle = working as NSString
         let angleMatches = angleLinkRegex.matches(in: working, range: NSRange(location: 0, length: nsAngle.length))
@@ -673,14 +880,14 @@ enum ValentineMarkdownHTMLConverter {
             working = mutable as String
         }
 
-        // 4. Échapper le HTML restant et détecter les URL brutes
+        // 5. Échapper le HTML restant et détecter les URL brutes
         working = escapeHTML(working)
         working = autolinkPlainURLs(in: working)
 
-        // 5. Appliquer les styles typographiques
+        // 6. Appliquer les styles typographiques
         working = formatInlineStyles(working)
 
-        // 6. Convertir les appels de notes de bas de page [^id]
+        // 7. Convertir les appels de notes de bas de page [^id]
         working = replacingRegex(#"\[\^([^\]]+)\]"#, in: working) { match, ns in
             let id = ns.substring(with: match.range(at: 1))
             let number = footnoteNumbers[id] ?? 0
@@ -688,7 +895,7 @@ enum ValentineMarkdownHTMLConverter {
             return "<sup id=\"fnref-\(escapedID)\"><a href=\"#fn-\(escapedID)\">\(number)</a></sup>"
         }
 
-        // 7. Restaurer les jetons protégés
+        // 8. Restaurer les jetons protégés
         for (idx, htmlSnippet) in protectedTokens.enumerated() {
             working = working.replacingOccurrences(of: "\u{E000}TOK\(idx)\u{E001}", with: htmlSnippet)
         }
@@ -790,9 +997,19 @@ enum ValentineMarkdownHTMLConverter {
         return mutable as String
     }
 
+    private static let unescapedAmpersandRegex = try! NSRegularExpression(
+        pattern: #"&(?!(?:lt|gt|amp|quot|apos|#\d+|#x[0-9a-fA-F]+);)"#
+    )
+
     private static func escapeHTML(_ text: String) -> String {
-        text
-            .replacingOccurrences(of: "&", with: "&amp;")
+        let range = NSRange(location: 0, length: (text as NSString).length)
+        let ampSafe = unescapedAmpersandRegex.stringByReplacingMatches(
+            in: text,
+            options: [],
+            range: range,
+            withTemplate: "&amp;"
+        )
+        return ampSafe
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
             .replacingOccurrences(of: "\"", with: "&quot;")
@@ -889,9 +1106,26 @@ enum ValentineMarkdownHTMLConverter {
             padding: 1px 4px;
             border-radius: 3px;
           }
-          u { text-underline-offset: 2px; }
-          del {
+          u, ins {
+            text-decoration: underline;
+            text-underline-offset: 2px;
+          }
+          del, s {
             color: var(--secondary);
+          }
+          kbd {
+            font-family: "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
+            font-size: 0.84em;
+            color: var(--text);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-bottom-width: 2px;
+            border-radius: 4px;
+            padding: 1px 6px;
+          }
+          sub, sup {
+            font-size: 0.76em;
+            line-height: 0;
           }
           code {
             font-family: "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
@@ -929,6 +1163,29 @@ enum ValentineMarkdownHTMLConverter {
           }
           blockquote p:last-child {
             margin-bottom: 0;
+          }
+          dl {
+            margin: 0 0 1.2em;
+          }
+          dt {
+            font-weight: 700;
+            margin-top: 0.75em;
+            color: var(--text);
+          }
+          dd {
+            margin: 0.2em 0 0.5em 1.4em;
+            color: var(--secondary);
+          }
+          details {
+            margin: 1em 0;
+            padding: 10px 14px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+          }
+          summary {
+            cursor: pointer;
+            font-weight: 700;
           }
           ul, ol {
             margin: 0 0 1.2em;

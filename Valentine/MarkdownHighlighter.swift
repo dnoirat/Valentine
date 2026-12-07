@@ -1,42 +1,84 @@
 import AppKit
 
 final class MarkdownHighlighter {
-    private static let headingRegex = try! NSRegularExpression(pattern: #"^(#{1,6})([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
-    private static let hrRegex = try! NSRegularExpression(
-        pattern: #"^[ \t]*(?:-(?:\s*-){3,}|([*_])(?:\s*\1){2,})[ \t]*$"#,
+    private static let headingRegex = try! NSRegularExpression(
+        pattern: #"^([ \t]*(?:>[ \t]*)*)(#{1,6})([ \t]+)(.*)$"#,
         options: [.anchorsMatchLines]
     )
-    private static let bulletListRegex = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+])([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
-    private static let taskListRegex = try! NSRegularExpression(pattern: #"^([ \t]*[-*+][ \t]+)(\[([ xX])\])([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
-    private static let numberedListRegex = try! NSRegularExpression(pattern: #"^([ \t]*\d+\.)([ \t]+)(.*)$"#, options: [.anchorsMatchLines])
-    private static let blockquoteRegex = try! NSRegularExpression(pattern: #"^[ \t]*((?:>[ \t]*)+)(.*)$"#, options: [.anchorsMatchLines])
+    private static let hrRegex = try! NSRegularExpression(
+        pattern: #"^[ \t]*(?:>[ \t]*)*(?:-(?:\s*-){3,}|([*_])(?:\s*\1){2,})[ \t]*$"#,
+        options: [.anchorsMatchLines]
+    )
+    private static let bulletListRegex = try! NSRegularExpression(
+        pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+])([ \t]+)(.*)$"#,
+        options: [.anchorsMatchLines]
+    )
+    private static let taskListRegex = try! NSRegularExpression(
+        pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+][ \t]+)(\[([ xX])\])([ \t]+)(.*)$"#,
+        options: [.anchorsMatchLines]
+    )
+    private static let numberedListRegex = try! NSRegularExpression(
+        pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)(\d+\.)([ \t]+)(.*)$"#,
+        options: [.anchorsMatchLines]
+    )
+    private static let blockquoteRegex = try! NSRegularExpression(
+        pattern: #"^[ \t]*((?:>[ \t]*)+)(.*)$"#,
+        options: [.anchorsMatchLines]
+    )
+    private static let quotedFenceRegex = try! NSRegularExpression(
+        pattern: #"^[ \t]*((?:>[ \t]*)+)(`{3,}|~{3,})(.*)$"#,
+        options: [.anchorsMatchLines]
+    )
+    private static let tildeFenceRegex = try! NSRegularExpression(
+        pattern: #"^[ \t]*(~{3,})(.*)$"#,
+        options: [.anchorsMatchLines]
+    )
     private static let footnoteDefRegex = try! NSRegularExpression(pattern: #"^(\[\^[^\]]+\]:)(.*)$"#, options: [.anchorsMatchLines])
-    private static let footnoteRefRegex = try! NSRegularExpression(pattern: #"(\[\^[^\]]+\])(?!:)"#, options: [.anchorsMatchLines])
-    private static let linkRegex = try! NSRegularExpression(pattern: #"(?<!!)(\[)([^\]]+)(\]\()([^)\s]+)(\))"#, options: [.anchorsMatchLines])
-    private static let highlightRegex = try! NSRegularExpression(pattern: #"(==)([^=\n]+)(==)"#, options: [.anchorsMatchLines])
-    private static let strikethroughRegex = try! NSRegularExpression(pattern: #"(~~)([^~\n]+)(~~)"#, options: [.anchorsMatchLines])
-    private static let underlineRegex = try! NSRegularExpression(pattern: #"(?<!~)(~)(?!~|\s)([^~\n]+?)(?<!~|\s)(~)(?!~)"#, options: [.anchorsMatchLines])
-    private static let boldItalicRegex = try! NSRegularExpression(pattern: #"(?<!\*|_)(\*\*\*|___)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s)(\1)(?!\*|_)"#, options: [.anchorsMatchLines])
-    private static let boldRegex = try! NSRegularExpression(pattern: #"(\*\*)([^\*\n]+?)(\*\*)"#, options: [.anchorsMatchLines])
-    private static let italicRegex = try! NSRegularExpression(pattern: #"(?<!\*|_)(\*|_)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s)(\1)(?!\*|_)"#, options: [.anchorsMatchLines])
-    private static let inlineCodeRegex = try! NSRegularExpression(pattern: #"(?<!`)`([^`\n]+)`(?!`)"#, options: [.anchorsMatchLines])
+    private static let footnoteRefRegex = try! NSRegularExpression(pattern: #"(?<!\\)(\[\^[^\]]+\])(?!:)"#, options: [.anchorsMatchLines])
+    private static let definitionLineRegex = try! NSRegularExpression(pattern: #"^(:[ \t]+)(.*)$"#, options: [.anchorsMatchLines])
+    private static let linkRegex = try! NSRegularExpression(pattern: #"(?<!!|\\)(\[)([^\]]+)(\]\()([^)\s]+)(\))"#, options: [.anchorsMatchLines])
+    private static let highlightRegex = try! NSRegularExpression(pattern: #"(?<!\\)(==)([^=\n]+?)(?<!\\)(==)"#, options: [.anchorsMatchLines])
+    private static let strikethroughRegex = try! NSRegularExpression(pattern: #"(?<!\\)(~~)([^~\n]+?)(?<!\\)(~~)"#, options: [.anchorsMatchLines])
+    private static let underlineRegex = try! NSRegularExpression(pattern: #"(?<!~|\\)(~)(?!~|\s)([^~\n]+?)(?<!~|\s|\\)(~)(?!~)"#, options: [.anchorsMatchLines])
+    private static let boldItalicRegex = try! NSRegularExpression(pattern: #"(?<!\*|_|\\)(\*\*\*|___)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s|\\)(\1)(?!\*|_)"#, options: [.anchorsMatchLines])
+    private static let boldRegex = try! NSRegularExpression(pattern: #"(?<!\\)(\*\*)([^\*\n]+?)(?<!\\)(\*\*)"#, options: [.anchorsMatchLines])
+    private static let italicRegex = try! NSRegularExpression(pattern: #"(?<!\*|_|\\)(\*|_)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s|\\)(\1)(?!\*|_)"#, options: [.anchorsMatchLines])
+    private static let inlineCodeRegex = try! NSRegularExpression(pattern: #"(?<!`|\\)`([^`\n]+)`(?!`)"#, options: [.anchorsMatchLines])
     private static let commentRegex = try! NSRegularExpression(pattern: #"(%%)([\s\S]+?)(%%)"#, options: [.anchorsMatchLines])
+    private static let htmlCommentRegex = try! NSRegularExpression(pattern: #"<!--[\s\S]*?-->"#, options: [.anchorsMatchLines])
+    private static let htmlBlockContainerLineRegex = try! NSRegularExpression(
+        pattern: #"^[ \t]*</?(?:details|summary|div|section|aside|figure|figcaption)\b[^>]*>[ \t]*$"#,
+        options: [.anchorsMatchLines, .caseInsensitive]
+    )
+    private static let htmlSummaryRegex = try! NSRegularExpression(
+        pattern: #"(<summary\b[^>]*>)([\s\S]*?)(</summary>)"#,
+        options: [.anchorsMatchLines, .caseInsensitive]
+    )
+    private static let htmlTagRegex = try! NSRegularExpression(pattern: #"</?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^<>]*)?/?>"#, options: [.anchorsMatchLines])
+    private static let htmlKbdRegex = try! NSRegularExpression(pattern: #"(<kbd>)([^<\n]+)(</kbd>)"#, options: [.anchorsMatchLines, .caseInsensitive])
+    private static let htmlMarkRegex = try! NSRegularExpression(pattern: #"(<mark>)([^<\n]+)(</mark>)"#, options: [.anchorsMatchLines, .caseInsensitive])
+    private static let htmlSubRegex = try! NSRegularExpression(pattern: #"(<sub>)([^<\n]+)(</sub>)"#, options: [.anchorsMatchLines, .caseInsensitive])
+    private static let htmlSupRegex = try! NSRegularExpression(pattern: #"(<sup>)([^<\n]+)(</sup>)"#, options: [.anchorsMatchLines, .caseInsensitive])
+    private static let htmlDelRegex = try! NSRegularExpression(pattern: #"(<(?:del|s)>)([^<\n]+)(</(?:del|s)>)"#, options: [.anchorsMatchLines, .caseInsensitive])
+    private static let htmlUnderlineRegex = try! NSRegularExpression(pattern: #"(<(?:u|ins)>)([^<\n]+)(</(?:u|ins)>)"#, options: [.anchorsMatchLines, .caseInsensitive])
 
     private var typography: ValentineTypographySnapshot
     private var baseFont: NSFont
     private var boldFont: NSFont
     private var italicFont: NSFont
     private var boldItalicFont: NSFont
+    private var monoInlineFont: NSFont
     private var footnoteRefFont: NSFont
+    private var subSupFont: NSFont
     private var headingFonts: [Int: NSFont]
     private var headingParagraphStyles: [Int: NSParagraphStyle]
     private var firstLineHeadingParagraphStyles: [Int: NSParagraphStyle]
-    private var bulletListStyleCache: [Int: NSParagraphStyle] = [:]
+    private var bulletListStyleCache: [String: NSParagraphStyle] = [:]
     private var blockquoteStyleCache: [Int: NSParagraphStyle] = [:]
     private var baseCharWidth: CGFloat
     private var defaultParagraphStyle: NSParagraphStyle
     private var flatParagraphStyle: NSParagraphStyle
-    private var listParagraphStyle: NSParagraphStyle
+    private var definitionParagraphStyle: NSParagraphStyle
     private var codeBlockParagraphStyle: NSParagraphStyle
 
     private var textColor: NSColor
@@ -54,6 +96,7 @@ final class MarkdownHighlighter {
         let columnWidth: CGFloat
         let documentURL: URL?
         let codeBlockRanges: [NSRange]
+        let quotedCodeBlockRanges: [(range: NSRange, depth: Int)]
         let tables: [MarkdownTableBlock]
         let images: [ValentineRenderedImage]
         let scannedHeadings: [HeadingRenderer.ScannedHeading]
@@ -69,7 +112,9 @@ final class MarkdownHighlighter {
         self.boldFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .bold)
         self.italicFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .regular, italic: true)
         self.boldItalicFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .bold, italic: true)
+        self.monoInlineFont = NSFont.monospacedSystemFont(ofSize: max(11, typography.fontSize - 1.5), weight: .regular)
         self.footnoteRefFont = typography.fontFamily.makeFont(size: max(11, typography.fontSize - 2), weight: .bold)
+        self.subSupFont = typography.fontFamily.makeFont(size: max(10, typography.fontSize - 3), weight: .regular)
         self.headingFonts = initialHeadingFonts
         let builtHeadingStyles = Self.buildHeadingParagraphStyles(for: typography, headingFonts: initialHeadingFonts)
         self.headingParagraphStyles = builtHeadingStyles.regular
@@ -84,9 +129,10 @@ final class MarkdownHighlighter {
             lineSpacing: typography.lineSpacing,
             paragraphSpacing: typography.paragraphSpacing
         )
-        self.listParagraphStyle = Self.buildParagraphStyle(
+        self.definitionParagraphStyle = Self.buildParagraphStyle(
             lineSpacing: typography.lineSpacing,
-            paragraphSpacing: 0
+            paragraphSpacing: typography.paragraphSpacing * 0.6,
+            headIndent: 20
         )
         self.codeBlockParagraphStyle = Self.buildParagraphStyle(lineSpacing: typography.lineSpacing, headIndent: 16, tailIndent: -16)
         self.textColor = typography.textColor
@@ -110,7 +156,9 @@ final class MarkdownHighlighter {
         boldFont = newTypography.fontFamily.makeFont(size: newTypography.fontSize, weight: .bold)
         italicFont = newTypography.fontFamily.makeFont(size: newTypography.fontSize, weight: .regular, italic: true)
         boldItalicFont = newTypography.fontFamily.makeFont(size: newTypography.fontSize, weight: .bold, italic: true)
+        monoInlineFont = NSFont.monospacedSystemFont(ofSize: max(11, newTypography.fontSize - 1.5), weight: .regular)
         footnoteRefFont = newTypography.fontFamily.makeFont(size: max(11, newTypography.fontSize - 2), weight: .bold)
+        subSupFont = newTypography.fontFamily.makeFont(size: max(10, newTypography.fontSize - 3), weight: .regular)
         headingFonts = Self.buildHeadingFonts(for: newTypography)
         let builtHeadingStyles = Self.buildHeadingParagraphStyles(for: newTypography, headingFonts: headingFonts)
         headingParagraphStyles = builtHeadingStyles.regular
@@ -126,9 +174,10 @@ final class MarkdownHighlighter {
             lineSpacing: newTypography.lineSpacing,
             paragraphSpacing: newTypography.paragraphSpacing
         )
-        listParagraphStyle = Self.buildParagraphStyle(
+        definitionParagraphStyle = Self.buildParagraphStyle(
             lineSpacing: newTypography.lineSpacing,
-            paragraphSpacing: 0
+            paragraphSpacing: newTypography.paragraphSpacing * 0.6,
+            headIndent: 20
         )
         codeBlockParagraphStyle = Self.buildParagraphStyle(lineSpacing: newTypography.lineSpacing, headIndent: 16, tailIndent: -16)
         textColor = newTypography.textColor
@@ -170,6 +219,7 @@ final class MarkdownHighlighter {
         )
 
         let codeBlockRanges = structure.codeBlockRanges
+        let quotedCodeBlockRanges = structure.quotedCodeBlockRanges
         let tables = structure.tables
         let images = structure.images
         let scannedHeadings = structure.scannedHeadings
@@ -193,6 +243,9 @@ final class MarkdownHighlighter {
 
             for blockRange in codeBlockRanges where rangesOverlapOrTouch(blockRange, expanded) {
                 expanded = NSUnionRange(expanded, blockRange)
+            }
+            for item in quotedCodeBlockRanges where rangesOverlapOrTouch(item.range, expanded) {
+                expanded = NSUnionRange(expanded, item.range)
             }
             for table in tables where rangesOverlapOrTouch(table.fullRange, expanded) {
                 expanded = NSUnionRange(expanded, table.fullRange)
@@ -232,18 +285,20 @@ final class MarkdownHighlighter {
             .paragraphStyle: defaultParagraphStyle,
             .strikethroughStyle: 0,
             .underlineStyle: 0,
+            .baselineOffset: 0,
             .valentineCodeBlock: false,
             .valentineBlockquote: 0,
             .valentineHorizontalRule: false
         ], range: targetRange)
         textStorage.removeAttribute(.link, range: targetRange)
         textStorage.removeAttribute(.attachment, range: targetRange)
+        textStorage.removeAttribute(.backgroundColor, range: targetRange)
         textStorage.removeAttribute(.valentineTable, range: targetRange)
         textStorage.removeAttribute(.valentineImage, range: targetRange)
         textStorage.removeAttribute(.valentineHeading, range: targetRange)
         textStorage.removeAttribute(.valentineFolded, range: targetRange)
 
-        // 2. Blocs de code clôturés (``` ... ```)
+        // 2. Blocs de code clôturés (``` ... ``` et ~~~ ... ~~~)
         for blockRange in codeBlockRanges {
             let intersection = NSIntersectionRange(blockRange, targetRange)
             guard intersection.length > 0 else { continue }
@@ -283,22 +338,29 @@ final class MarkdownHighlighter {
             }
         }
 
-        // 2 bis. Tableaux Markdown
+        // 2 bis. Tableaux Markdown (y compris imbriqués dans une citation `> | ... |`)
         var renderedTableRanges: [NSRange] = []
 
         for table in tables {
             renderedTableRanges.append(table.fullRange)
-            let tableParagraphStyle = TableRenderer.makeParagraphStyle(lineSpacing: typography.lineSpacing)
+            let tableParagraphStyle = TableRenderer.makeParagraphStyle(
+                lineSpacing: typography.lineSpacing,
+                quoteDepth: table.quoteDepth
+            )
 
             let fullIntersection = NSIntersectionRange(table.fullRange, targetRange)
             guard fullIntersection.length > 0 else { continue }
 
-            textStorage.addAttributes([
+            var tableAttrs: [NSAttributedString.Key: Any] = [
                 .valentineTable: table,
                 .paragraphStyle: tableParagraphStyle,
                 .font: baseFont,
                 .foregroundColor: NSColor.clear
-            ], range: fullIntersection)
+            ]
+            if table.quoteDepth > 0 {
+                tableAttrs[.valentineBlockquote] = table.quoteDepth
+            }
+            textStorage.addAttributes(tableAttrs, range: fullIntersection)
 
             let headerIntersection = NSIntersectionRange(table.headerRow.lineRange, targetRange)
             if headerIntersection.length > 0 {
@@ -350,32 +412,123 @@ final class MarkdownHighlighter {
             hideRange(intersection, in: textStorage)
         }
 
-        let excludedRanges = codeBlockRanges + renderedTableRanges + renderedImageRanges
+        let structuralExcluded = codeBlockRanges + renderedTableRanges + renderedImageRanges
 
-        // 3. Titres (# Titre) — triangle ▼/▶ en marge, syntaxe # éditable au curseur
-        if !scannedHeadings.isEmpty {
-            applyRegex(Self.headingRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-                let hashesRange = match.range(at: 1)
-                let spaceRange = match.range(at: 2)
-                let markerRange = NSRange(location: hashesRange.location, length: hashesRange.length + spaceRange.length)
+        // 3. Citations (> texte, >> imbriquée, >>> etc.)
+        applyRegex(Self.blockquoteRegex, in: text, searchRange: targetRange, excluding: structuralExcluded) { match in
+            let markerRange = match.range(at: 1)
+            let contentRange = match.range(at: 2)
+            let markerString = nsText.substring(with: markerRange)
+            let depth = max(1, min(markerString.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }, 6))
+            let quoteStyle = self.blockquoteParagraphStyle(forDepth: depth)
 
-                let level = hashesRange.length
-                let headingFont = self.headingFonts[level] ?? self.boldFont
-                let lineRange = nsText.lineRange(for: match.range)
+            textStorage.addAttributes([
+                .valentineBlockquote: depth,
+                .paragraphStyle: quoteStyle,
+                .font: self.baseFont
+            ], range: match.range)
 
-                let isCaretOnLine: Bool
-                if let selectedRange {
-                    if selectedRange.length == 0 {
-                        isCaretOnLine = selectedRange.location >= lineRange.location
-                            && selectedRange.location <= NSMaxRange(lineRange)
-                            && (selectedRange.location < NSMaxRange(lineRange) || NSMaxRange(lineRange) == nsText.length)
-                    } else {
-                        isCaretOnLine = NSIntersectionRange(selectedRange, lineRange).length > 0
-                    }
-                } else {
-                    isCaretOnLine = false
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: markerRange)
+            if contentRange.length > 0 {
+                textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: contentRange)
+            }
+        }
+
+        // 3 bis. Blocs de code clôturés à l'intérieur d'une citation (> ```swift ... > ``` ou > ~~~)
+        var quotedCodeRangesOnly: [NSRange] = []
+        for item in quotedCodeBlockRanges {
+            quotedCodeRangesOnly.append(item.range)
+            let intersection = NSIntersectionRange(item.range, targetRange)
+            guard intersection.length > 0 else { continue }
+
+            let quoteBaseIndent = CGFloat(item.depth) * BlockquoteRenderer.indentPerLevel
+            let quotedCodeStyle = Self.buildParagraphStyle(
+                lineSpacing: typography.lineSpacing,
+                headIndent: quoteBaseIndent + 12,
+                tailIndent: -16
+            )
+
+            textStorage.addAttributes([
+                .font: monoInlineFont,
+                .foregroundColor: secondaryColor,
+                .backgroundColor: codeFillColor,
+                .paragraphStyle: quotedCodeStyle,
+                .strikethroughStyle: 0,
+                .underlineStyle: 0,
+                .valentineBlockquote: item.depth
+            ], range: intersection)
+
+            let openLineRange = nsText.lineRange(for: NSRange(location: item.range.location, length: 0))
+            let closeAnchor = max(item.range.location, NSMaxRange(item.range) - 1)
+            let closeLineRange = nsText.lineRange(for: NSRange(location: closeAnchor, length: 0))
+
+            let collapsedFenceStyle = NSMutableParagraphStyle()
+            collapsedFenceStyle.minimumLineHeight = 0.01
+            collapsedFenceStyle.maximumLineHeight = 0.01
+            collapsedFenceStyle.lineSpacing = 0
+            collapsedFenceStyle.paragraphSpacing = 0
+            collapsedFenceStyle.paragraphSpacingBefore = 0
+
+            let openHide = NSIntersectionRange(openLineRange, targetRange)
+            if openHide.length > 0 {
+                hideRange(openHide, in: textStorage)
+                textStorage.addAttributes([
+                    .backgroundColor: NSColor.clear,
+                    .paragraphStyle: collapsedFenceStyle
+                ], range: openHide)
+            }
+
+            if closeLineRange.location > openLineRange.location {
+                let closeHide = NSIntersectionRange(closeLineRange, targetRange)
+                if closeHide.length > 0 {
+                    hideRange(closeHide, in: textStorage)
+                    textStorage.addAttributes([
+                        .backgroundColor: NSColor.clear,
+                        .paragraphStyle: collapsedFenceStyle
+                    ], range: closeHide)
                 }
+            }
 
+            var scanPos = NSMaxRange(openLineRange)
+            let scanEnd = closeLineRange.location
+            while scanPos < scanEnd {
+                let lineR = nsText.lineRange(for: NSRange(location: scanPos, length: 0))
+                let lineStr = nsText.substring(with: lineR) as NSString
+                if let qMatch = Self.blockquoteRegex.firstMatch(in: lineStr as String, range: NSRange(location: 0, length: lineStr.length)) {
+                    let prefixRange = NSRange(location: lineR.location + qMatch.range(at: 1).location, length: qMatch.range(at: 1).length)
+                    let isCaretOnLine = self.isSelectionOnLine(lineR, selectedRange: selectedRange, textLength: nsText.length)
+
+                    textStorage.addAttribute(.backgroundColor, value: NSColor.clear, range: prefixRange)
+                    if isCaretOnLine {
+                        textStorage.addAttribute(.foregroundColor, value: syntaxColor, range: prefixRange)
+                    } else {
+                        hideRange(prefixRange, in: textStorage)
+                    }
+                }
+                scanPos = NSMaxRange(lineR)
+            }
+        }
+
+        let excludedRanges = structuralExcluded + quotedCodeRangesOnly
+
+        // 4. Titres (# Titre et > ### Titre dans une citation)
+        applyRegex(Self.headingRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let quotePrefixRange = match.range(at: 1)
+            let hashesRange = match.range(at: 2)
+            let spaceRange = match.range(at: 3)
+            let titleContentRange = match.range(at: 4)
+            let markerRange = NSRange(location: hashesRange.location, length: hashesRange.length + spaceRange.length)
+            let styledRange = NSRange(location: hashesRange.location, length: NSMaxRange(titleContentRange) - hashesRange.location)
+
+            let level = hashesRange.length
+            let headingFont = self.headingFonts[level] ?? self.boldFont
+            let lineRange = nsText.lineRange(for: match.range)
+            let isCaretOnLine = self.isSelectionOnLine(lineRange, selectedRange: selectedRange, textLength: nsText.length)
+
+            let quotePrefixStr = quotePrefixRange.length > 0 ? nsText.substring(with: quotePrefixRange) : ""
+            let quoteDepth = quotePrefixStr.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
+
+            if quoteDepth == 0 {
                 let isCollapsed = textView.map { HeadingRenderer.isHeadingCollapsed(at: match.range.location, in: $0) } ?? false
                 let hasContent: Bool = {
                     guard let idx = headingIndexByLocation[match.range.location] else {
@@ -402,66 +555,84 @@ final class MarkdownHighlighter {
                     .paragraphStyle: headingStyle,
                     .valentineHeading: renderedHeading
                 ], range: match.range)
+            } else {
+                let quotedHeadingStyle = NSMutableParagraphStyle()
+                let indent = CGFloat(min(quoteDepth, 6)) * BlockquoteRenderer.indentPerLevel
+                quotedHeadingStyle.lineSpacing = self.typography.lineSpacing
+                quotedHeadingStyle.paragraphSpacing = self.typography.paragraphSpacing * 0.6
+                quotedHeadingStyle.paragraphSpacingBefore = round(headingFont.pointSize * 0.25)
+                quotedHeadingStyle.firstLineHeadIndent = indent
+                quotedHeadingStyle.headIndent = indent
+                quotedHeadingStyle.lineBreakMode = .byWordWrapping
 
-                if isCaretOnLine {
-                    textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: markerRange)
-                } else {
-                    self.hideRange(markerRange, in: textStorage)
-                }
+                textStorage.addAttribute(.paragraphStyle, value: quotedHeadingStyle, range: match.range)
+                textStorage.addAttributes([
+                    .font: headingFont,
+                    .foregroundColor: self.textColor
+                ], range: styledRange)
+            }
+
+            if isCaretOnLine {
+                textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: markerRange)
+            } else {
+                self.hideRange(markerRange, in: textStorage)
             }
         }
 
-        // 4. Règles horizontales (---- , ***, ___) — filet graphique, éditable au curseur
+        // 5. Règles horizontales (---- , ***, ___, y compris dans une citation)
         applyRegex(Self.hrRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let lineRange = nsText.lineRange(for: match.range)
-            let isCaretOnLine: Bool
-            if let selectedRange {
-                if selectedRange.length == 0 {
-                    isCaretOnLine = selectedRange.location >= lineRange.location
-                        && selectedRange.location <= NSMaxRange(lineRange)
-                        && (selectedRange.location < NSMaxRange(lineRange) || NSMaxRange(lineRange) == nsText.length)
-                } else {
-                    isCaretOnLine = NSIntersectionRange(selectedRange, lineRange).length > 0
-                }
-            } else {
-                isCaretOnLine = false
-            }
+            let isCaretOnLine = self.isSelectionOnLine(lineRange, selectedRange: selectedRange, textLength: nsText.length)
+
+            let existingQuoteDepth = (textStorage.attribute(.valentineBlockquote, at: match.range.location, effectiveRange: nil) as? Int) ?? 0
+            let ruleParagraphStyle = existingQuoteDepth > 0
+                ? self.blockquoteParagraphStyle(forDepth: existingQuoteDepth)
+                : self.flatParagraphStyle
 
             if isCaretOnLine {
                 textStorage.addAttributes([
                     .valentineHorizontalRule: false,
-                    .paragraphStyle: self.flatParagraphStyle,
+                    .paragraphStyle: ruleParagraphStyle,
                     .foregroundColor: self.syntaxColor
                 ], range: match.range)
             } else {
                 textStorage.addAttributes([
                     .valentineHorizontalRule: true,
-                    .paragraphStyle: self.flatParagraphStyle
+                    .paragraphStyle: ruleParagraphStyle
                 ], range: match.range)
                 hideRange(match.range, in: textStorage)
             }
         }
 
-        // 5. Listes à puces (- / * / +) — avec retrait suspendu selon le niveau
+        // 6. Listes à puces (- / * / +, y compris dans une citation et multi-niveaux)
         applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            let indentStr = nsText.substring(with: match.range(at: 1))
+            let quotePrefixStr = nsText.substring(with: match.range(at: 1))
+            let quoteDepth = quotePrefixStr.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
+            let indentStr = nsText.substring(with: match.range(at: 2))
             let expandedIndentCount = indentStr.reduce(into: 0) { count, ch in
                 count += (ch == "\t") ? 2 : 1
             }
-            let listStyle = self.bulletListParagraphStyle(forIndentColumns: expandedIndentCount)
+            let listStyle = self.bulletListParagraphStyle(forIndentColumns: expandedIndentCount, quoteDepth: quoteDepth)
 
             textStorage.addAttribute(.paragraphStyle, value: listStyle, range: match.range)
-            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 2))
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 3))
         }
 
-        // 5 bis. Listes de tâches (- [ ] / - [x])
+        // 6 bis. Listes de tâches (- [ ] / - [x], y compris imbriquées et dans une citation)
         applyRegex(Self.taskListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            let checkboxRange = match.range(at: 2)
-            let stateChar = nsText.substring(with: match.range(at: 3))
-            let contentRange = match.range(at: 5)
+            let quotePrefixStr = nsText.substring(with: match.range(at: 1))
+            let quoteDepth = quotePrefixStr.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
+            let indentStr = nsText.substring(with: match.range(at: 2))
+            let expandedIndentCount = indentStr.reduce(into: 0) { count, ch in
+                count += (ch == "\t") ? 2 : 1
+            }
+            let checkboxRange = match.range(at: 4)
+            let stateChar = nsText.substring(with: match.range(at: 5))
+            let contentRange = match.range(at: 7)
             let isChecked = (stateChar == "x" || stateChar == "X")
 
-            textStorage.addAttribute(.paragraphStyle, value: self.listParagraphStyle, range: match.range)
+            let listStyle = self.bulletListParagraphStyle(forIndentColumns: expandedIndentCount, quoteDepth: quoteDepth)
+            textStorage.addAttribute(.paragraphStyle, value: listStyle, range: match.range)
             textStorage.addAttribute(.foregroundColor, value: NSColor.clear, range: checkboxRange)
 
             if isChecked && contentRange.length > 0 {
@@ -472,43 +643,88 @@ final class MarkdownHighlighter {
             }
         }
 
-        // 6. Listes numérotées (1. ) — sans alinéa
+        // 7. Listes numérotées (1. , y compris imbriquées et dans une citation)
         applyRegex(Self.numberedListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            textStorage.addAttribute(.paragraphStyle, value: self.listParagraphStyle, range: match.range)
-            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 1))
+            let quotePrefixStr = nsText.substring(with: match.range(at: 1))
+            let quoteDepth = quotePrefixStr.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
+            let indentStr = nsText.substring(with: match.range(at: 2))
+            let expandedIndentCount = indentStr.reduce(into: 0) { count, ch in
+                count += (ch == "\t") ? 2 : 1
+            }
+            let listStyle = self.bulletListParagraphStyle(forIndentColumns: expandedIndentCount + 1, quoteDepth: quoteDepth)
+
+            textStorage.addAttribute(.paragraphStyle, value: listStyle, range: match.range)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 3))
         }
 
-        // 7. Citations (> texte, >> imbriquée, >>> etc.)
-        applyRegex(Self.blockquoteRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            let markerRange = match.range(at: 1)
-            let contentRange = match.range(at: 2)
-            let markerString = nsText.substring(with: markerRange)
-            let depth = max(1, min(markerString.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }, 6))
-            let quoteStyle = self.blockquoteParagraphStyle(forDepth: depth)
+        // 8. Définitions de notes de bas de page ([^1]: note) et lignes de continuation indentées
+        applyRegex(Self.footnoteDefRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            textStorage.addAttribute(.paragraphStyle, value: self.definitionParagraphStyle, range: match.range)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 1))
+            textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: match.range(at: 2))
 
-            textStorage.addAttributes([
-                .valentineBlockquote: depth,
-                .paragraphStyle: quoteStyle,
-                .font: self.baseFont
-            ], range: match.range)
+            var nextPos = NSMaxRange(nsText.lineRange(for: match.range))
+            while nextPos < NSMaxRange(targetRange) {
+                let contLineRange = nsText.lineRange(for: NSRange(location: nextPos, length: 0))
+                let contLine = nsText.substring(with: contLineRange)
+                let trimmedCont = contLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmedCont.isEmpty { break }
 
-            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: markerRange)
-            if contentRange.length > 0 {
-                textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: contentRange)
+                let hasIndent = contLine.hasPrefix("  ") || contLine.hasPrefix("\t")
+                guard hasIndent else { break }
+
+                textStorage.addAttribute(.paragraphStyle, value: self.definitionParagraphStyle, range: contLineRange)
+                textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: contLineRange)
+                nextPos = NSMaxRange(contLineRange)
             }
         }
 
-        // 8. Définitions de notes de bas de page ([^1]: note) — sans alinéa
-        applyRegex(Self.footnoteDefRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
-            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 1))
-            textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: match.range(at: 2))
+        // 8 bis. Listes de définitions (Terme suivi de `: Définition`)
+        applyRegex(Self.definitionLineRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let colonRange = match.range(at: 1)
+            let defRange = match.range(at: 2)
+
+            textStorage.addAttribute(.paragraphStyle, value: self.definitionParagraphStyle, range: match.range)
+            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: colonRange)
+            textStorage.addAttribute(.foregroundColor, value: self.secondaryColor, range: defRange)
+
+            let defLineRange = nsText.lineRange(for: match.range)
+            if defLineRange.location > 0 {
+                let prevLineRange = nsText.lineRange(for: NSRange(location: defLineRange.location - 1, length: 0))
+                let prevLine = nsText.substring(with: prevLineRange)
+                let prevTrimmed = prevLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                let intersectsExcluded = excludedRanges.contains { NSIntersectionRange($0, prevLineRange).length > 0 }
+                if !intersectsExcluded &&
+                   !prevTrimmed.isEmpty &&
+                   !prevTrimmed.hasPrefix(":") &&
+                   !prevTrimmed.hasPrefix("#") &&
+                   !prevTrimmed.hasPrefix(">") &&
+                   !prevTrimmed.hasPrefix("-") &&
+                   !prevTrimmed.hasPrefix("*") {
+                    var trimmedLen = prevLineRange.length
+                    while trimmedLen > 0 {
+                        let ch = nsText.character(at: prevLineRange.location + trimmedLen - 1)
+                        if ch == 10 || ch == 13 { trimmedLen -= 1 } else { break }
+                    }
+                    if trimmedLen > 0 {
+                        let termRange = NSRange(location: prevLineRange.location, length: trimmedLen)
+                        textStorage.addAttributes([
+                            .font: self.boldFont,
+                            .foregroundColor: self.textColor,
+                            .paragraphStyle: self.flatParagraphStyle
+                        ], range: termRange)
+                    }
+                }
+            }
         }
 
         // 9. Références inline de notes de bas de page ([^1])
         applyRegex(Self.footnoteRefRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range(at: 1))
-            textStorage.addAttribute(.font, value: self.footnoteRefFont, range: match.range(at: 1))
+            textStorage.addAttributes([
+                .foregroundColor: self.accentColor,
+                .font: self.footnoteRefFont,
+                .baselineOffset: 4
+            ], range: match.range(at: 1))
         }
 
         // 10. Liens ([texte](url))
@@ -605,6 +821,79 @@ final class MarkdownHighlighter {
             textStorage.addAttribute(.font, value: isAlreadyBold ? self.boldItalicFont : self.italicFont, range: contentRange)
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
+        }
+
+        // 14 bis. Balises HTML brutes (blocs conteneurs + balises inline)
+        if text.contains("<") {
+            applyRegex(Self.htmlBlockContainerLineRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
+            }
+
+            applyRegex(Self.htmlSummaryRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                let contentRange = match.range(at: 2)
+                textStorage.addAttribute(.paragraphStyle, value: self.flatParagraphStyle, range: match.range)
+                textStorage.addAttributes([
+                    .font: self.boldFont,
+                    .foregroundColor: self.textColor
+                ], range: contentRange)
+            }
+
+            applyRegex(Self.htmlTagRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: match.range)
+            }
+
+            applyRegex(Self.htmlKbdRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                let contentRange = match.range(at: 2)
+                textStorage.addAttributes([
+                    .font: self.monoInlineFont,
+                    .foregroundColor: self.textColor,
+                    .backgroundColor: self.codeFillColor
+                ], range: contentRange)
+            }
+
+            applyRegex(Self.htmlMarkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                let contentRange = match.range(at: 2)
+                textStorage.addAttributes([
+                    .backgroundColor: self.highlightFillColor,
+                    .foregroundColor: self.highlightTextColor
+                ], range: contentRange)
+            }
+
+            applyRegex(Self.htmlSubRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                let contentRange = match.range(at: 2)
+                textStorage.addAttributes([
+                    .font: self.subSupFont,
+                    .baselineOffset: -3
+                ], range: contentRange)
+            }
+
+            applyRegex(Self.htmlSupRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                let contentRange = match.range(at: 2)
+                textStorage.addAttributes([
+                    .font: self.subSupFont,
+                    .baselineOffset: 4
+                ], range: contentRange)
+            }
+
+            applyRegex(Self.htmlDelRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                let contentRange = match.range(at: 2)
+                textStorage.addAttributes([
+                    .strikethroughStyle: NSUnderlineStyle.single.rawValue,
+                    .foregroundColor: self.secondaryColor
+                ], range: contentRange)
+            }
+
+            applyRegex(Self.htmlUnderlineRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                let contentRange = match.range(at: 2)
+                textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: contentRange)
+            }
+
+            applyRegex(Self.htmlCommentRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                textStorage.addAttributes([
+                    .font: self.italicFont,
+                    .foregroundColor: self.syntaxColor
+                ], range: match.range)
+            }
         }
 
         // 15. Code inline (`code`)
@@ -713,14 +1002,25 @@ final class MarkdownHighlighter {
             return cached
         }
 
-        let codeBlockRanges = text.contains("```")
+        var codeBlockRanges = text.contains("```")
             ? CodeBlockRenderer.findCodeBlockRanges(in: text)
             : []
+
+        if text.contains("~~~") {
+            let tildeRanges = findTildeCodeBlockRanges(in: nsText, excluding: codeBlockRanges)
+            codeBlockRanges.append(contentsOf: tildeRanges)
+        }
+
+        let quotedCodeBlockRanges = ((text.contains("```") || text.contains("~~~")) && text.contains(">"))
+            ? findQuotedCodeBlockRanges(in: nsText, excluding: codeBlockRanges)
+            : []
+
+        let allCodeExcluded = codeBlockRanges + quotedCodeBlockRanges.map(\.range)
 
         let tables = text.contains("|")
             ? TableRenderer.findTables(
                 in: text,
-                excluding: codeBlockRanges,
+                excluding: allCodeExcluded,
                 regularFont: baseFont,
                 headerFont: boldFont,
                 editorColumnWidth: effectiveColumnWidth
@@ -730,7 +1030,7 @@ final class MarkdownHighlighter {
         let images = text.contains("![")
             ? ImageRenderer.findImages(
                 in: text,
-                excluding: codeBlockRanges + tables.map(\.fullRange),
+                excluding: allCodeExcluded + tables.map(\.fullRange),
                 documentURL: documentURL,
                 editorColumnWidth: effectiveColumnWidth,
                 onAsyncImageReady: onAsyncImageReady
@@ -752,6 +1052,7 @@ final class MarkdownHighlighter {
             columnWidth: effectiveColumnWidth,
             documentURL: documentURL,
             codeBlockRanges: codeBlockRanges,
+            quotedCodeBlockRanges: quotedCodeBlockRanges,
             tables: tables,
             images: images,
             scannedHeadings: scannedHeadings,
@@ -761,19 +1062,121 @@ final class MarkdownHighlighter {
         return fresh
     }
 
-    private func bulletListParagraphStyle(forIndentColumns indentColumns: Int) -> NSParagraphStyle {
-        if let cached = bulletListStyleCache[indentColumns] {
+    private func findTildeCodeBlockRanges(
+        in nsText: NSString,
+        excluding excludedRanges: [NSRange]
+    ) -> [NSRange] {
+        let totalLength = nsText.length
+        var results: [NSRange] = []
+        var location = 0
+        var openStart: Int?
+        var openTildeCount = 3
+
+        while location < totalLength {
+            let lineRange = nsText.lineRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(lineRange)
+
+            if excludedRanges.contains(where: { NSIntersectionRange($0, lineRange).length > 0 }) {
+                continue
+            }
+
+            let lineStr = nsText.substring(with: lineRange) as NSString
+            if let match = Self.tildeFenceRegex.firstMatch(in: lineStr as String, range: NSRange(location: 0, length: lineStr.length)) {
+                let tildesLen = match.range(at: 1).length
+                let trailing = lineStr.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespacesAndNewlines)
+
+                if let start = openStart {
+                    if tildesLen >= openTildeCount && trailing.isEmpty {
+                        results.append(NSRange(location: start, length: NSMaxRange(lineRange) - start))
+                        openStart = nil
+                    }
+                } else {
+                    openStart = lineRange.location
+                    openTildeCount = tildesLen
+                }
+            }
+        }
+
+        if let start = openStart {
+            results.append(NSRange(location: start, length: totalLength - start))
+        }
+        return results
+    }
+
+    private func findQuotedCodeBlockRanges(
+        in nsText: NSString,
+        excluding excludedRanges: [NSRange]
+    ) -> [(range: NSRange, depth: Int)] {
+        let totalLength = nsText.length
+        var results: [(range: NSRange, depth: Int)] = []
+        var location = 0
+        var openStart: Int?
+        var openDepth = 1
+        var openFenceChar: unichar = 96
+        var openFenceLen = 3
+
+        while location < totalLength {
+            let lineRange = nsText.lineRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(lineRange)
+
+            if excludedRanges.contains(where: { NSIntersectionRange($0, lineRange).length > 0 }) {
+                continue
+            }
+
+            let lineStr = nsText.substring(with: lineRange) as NSString
+            if let match = Self.quotedFenceRegex.firstMatch(in: lineStr as String, range: NSRange(location: 0, length: lineStr.length)) {
+                let prefix = lineStr.substring(with: match.range(at: 1))
+                let fenceRange = match.range(at: 2)
+                let fenceChar = lineStr.character(at: fenceRange.location)
+                let depth = max(1, min(prefix.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }, 6))
+
+                if let start = openStart {
+                    if fenceChar == openFenceChar && fenceRange.length >= openFenceLen {
+                        results.append((range: NSRange(location: start, length: NSMaxRange(lineRange) - start), depth: openDepth))
+                        openStart = nil
+                    }
+                } else {
+                    openStart = lineRange.location
+                    openDepth = depth
+                    openFenceChar = fenceChar
+                    openFenceLen = fenceRange.length
+                }
+            } else if openStart != nil {
+                let trimmed = (lineStr as String).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.hasPrefix(">") {
+                    openStart = nil
+                }
+            }
+        }
+
+        return results
+    }
+
+    private func isSelectionOnLine(_ lineRange: NSRange, selectedRange: NSRange?, textLength: Int) -> Bool {
+        guard let selectedRange else { return false }
+        if selectedRange.length == 0 {
+            return selectedRange.location >= lineRange.location
+                && selectedRange.location <= NSMaxRange(lineRange)
+                && (selectedRange.location < NSMaxRange(lineRange) || NSMaxRange(lineRange) == textLength)
+        }
+        return NSIntersectionRange(selectedRange, lineRange).length > 0
+    }
+
+    private func bulletListParagraphStyle(forIndentColumns indentColumns: Int, quoteDepth: Int = 0) -> NSParagraphStyle {
+        let cacheKey = "\(quoteDepth):\(indentColumns)"
+        if let cached = bulletListStyleCache[cacheKey] {
             return cached
         }
+        let quoteBaseIndent = CGFloat(min(quoteDepth, 6)) * BlockquoteRenderer.indentPerLevel
         let prefixChars = CGFloat(indentColumns + 2)
-        let hangIndent = round(baseCharWidth * prefixChars)
+        let hangIndent = quoteBaseIndent + round(baseCharWidth * prefixChars)
 
         let listStyle = NSMutableParagraphStyle()
         listStyle.lineSpacing = typography.lineSpacing
         listStyle.lineBreakMode = .byWordWrapping
-        listStyle.firstLineHeadIndent = 0
+        listStyle.firstLineHeadIndent = quoteBaseIndent
         listStyle.headIndent = hangIndent
-        bulletListStyleCache[indentColumns] = listStyle
+        bulletListStyleCache[cacheKey] = listStyle
         return listStyle
     }
 
