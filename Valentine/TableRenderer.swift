@@ -66,10 +66,16 @@ struct MarkdownTableBlock {
     let regularFont: NSFont
     let headerFont: NSFont
     var editorColumnWidth: CGFloat
+    let quoteDepth: Int
+
+    nonisolated var effectiveTableWidth: CGFloat {
+        let quoteInset = CGFloat(min(max(0, quoteDepth), 6)) * BlockquoteRenderer.indentPerLevel
+        return max(40, editorColumnWidth - quoteInset)
+    }
 
     nonisolated var columnWidth: CGFloat {
         guard columnCount > 0 else { return 0 }
-        return max(40, editorColumnWidth) / CGFloat(columnCount)
+        return effectiveTableWidth / CGFloat(columnCount)
     }
 
     nonisolated func columnOffsetX(at index: Int) -> CGFloat {
@@ -93,6 +99,7 @@ enum TableRenderer {
     nonisolated static let defaultEditorColumnWidth: CGFloat = 680
 
     private nonisolated static let separatorCellRegex = try! NSRegularExpression(pattern: #"^:?-{3,}:?$"#)
+    private nonisolated static let quotePrefixRegex = try! NSRegularExpression(pattern: #"^[ \t]*((?:>[ \t]*)+)"#)
 
     nonisolated static func findTables(
         in text: String,
@@ -119,7 +126,6 @@ enum TableRenderer {
         var index = 0
 
         while index + 1 < lineRanges.count {
-            // Court-circuit sans allocation de chaîne si la ligne d'en-tête ou de séparation n'a pas de '|'
             guard lineHasPipe[index] && lineHasPipe[index + 1] else {
                 index += 1
                 continue
@@ -136,7 +142,18 @@ enum TableRenderer {
                 continue
             }
 
-            let sepCells = parseRawCells(from: nsText.substring(with: sepRange))
+            let headerQuote = parseQuotePrefix(in: nsText, lineRange: headerRange)
+            let sepQuote = parseQuotePrefix(in: nsText, lineRange: sepRange)
+            guard headerQuote.depth == sepQuote.depth else {
+                index += 1
+                continue
+            }
+
+            let sepContentRange = NSRange(
+                location: sepRange.location + sepQuote.prefixLength,
+                length: max(0, sepRange.length - sepQuote.prefixLength)
+            )
+            let sepCells = parseRawCells(from: nsText.substring(with: sepContentRange))
             guard sepCells.count >= 2, isValidSeparatorRow(sepCells) else {
                 index += 1
                 continue
@@ -145,6 +162,7 @@ enum TableRenderer {
             let columnCount = sepCells.count
             guard let headerRow = buildRowLayout(
                 lineRange: headerRange,
+                quotePrefixLength: headerQuote.prefixLength,
                 nsText: nsText,
                 expectedColumns: columnCount,
                 font: headerFont
@@ -164,8 +182,12 @@ enum TableRenderer {
                 if excludedRanges.contains(where: { NSIntersectionRange($0, candidateRange).length > 0 }) {
                     break
                 }
+                let candQuote = parseQuotePrefix(in: nsText, lineRange: candidateRange)
+                guard candQuote.depth == headerQuote.depth else { break }
+
                 guard let bodyRow = buildRowLayout(
                     lineRange: candidateRange,
+                    quotePrefixLength: candQuote.prefixLength,
                     nsText: nsText,
                     expectedColumns: columnCount,
                     font: regularFont
@@ -189,7 +211,8 @@ enum TableRenderer {
                     columnCount: columnCount,
                     regularFont: regularFont,
                     headerFont: headerFont,
-                    editorColumnWidth: editorColumnWidth
+                    editorColumnWidth: editorColumnWidth,
+                    quoteDepth: headerQuote.depth
                 )
             )
 
@@ -197,6 +220,17 @@ enum TableRenderer {
         }
 
         return tables
+    }
+
+    private nonisolated static func parseQuotePrefix(in nsText: NSString, lineRange: NSRange) -> (depth: Int, prefixLength: Int) {
+        guard lineRange.length > 0 else { return (0, 0) }
+        let lineStr = nsText.substring(with: lineRange) as NSString
+        guard let match = quotePrefixRegex.firstMatch(in: lineStr as String, range: NSRange(location: 0, length: lineStr.length)) else {
+            return (0, 0)
+        }
+        let prefix = lineStr.substring(with: match.range(at: 1))
+        let depth = max(1, min(prefix.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }, 6))
+        return (depth, match.range.length)
     }
 
     private nonisolated static func rangeContainsPipe(_ range: NSRange, in nsText: NSString) -> Bool {
@@ -207,10 +241,15 @@ enum TableRenderer {
         return false
     }
 
-    nonisolated static func makeParagraphStyle(lineSpacing: CGFloat) -> NSParagraphStyle {
+    nonisolated static func makeParagraphStyle(lineSpacing: CGFloat, quoteDepth: Int = 0) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = lineSpacing + 4
         style.lineBreakMode = .byClipping
+        if quoteDepth > 0 {
+            let indent = CGFloat(min(quoteDepth, 6)) * BlockquoteRenderer.indentPerLevel
+            style.firstLineHeadIndent = indent
+            style.headIndent = indent
+        }
         return style
     }
 
@@ -424,10 +463,11 @@ enum TableRenderer {
             }
             guard !lineRects.isEmpty else { return }
 
-            let tableStartX = lineRects.first!.minX + origin.x + linePadding
+            let quoteInset = CGFloat(min(max(0, table.quoteDepth), 6)) * BlockquoteRenderer.indentPerLevel
+            let tableStartX = lineRects.first!.minX + origin.x + linePadding + quoteInset
             let minY = (lineRects.first!.minY + origin.y) - verticalPadding
             let maxY = (lineRects.last!.maxY + origin.y) + verticalPadding
-            let tableWidth = max(40, containerWidth - (linePadding * 2))
+            let tableWidth = max(40, containerWidth - (linePadding * 2) - quoteInset)
             let equalColWidth = tableWidth / CGFloat(max(1, table.columnCount))
 
             let tableRect = NSRect(
@@ -617,13 +657,14 @@ enum TableRenderer {
 
     private nonisolated static func buildRowLayout(
         lineRange: NSRange,
+        quotePrefixLength: Int = 0,
         nsText: NSString,
         expectedColumns: Int,
         font: NSFont
     ) -> MarkdownTableBlock.RowLayout? {
         let lineString = nsText.substring(with: lineRange) as NSString
         var contentEnd = lineString.length
-        while contentEnd > 0 {
+        while contentEnd > quotePrefixLength {
             let ch = lineString.character(at: contentEnd - 1)
             if ch == 10 || ch == 13 {
                 contentEnd -= 1
@@ -632,7 +673,8 @@ enum TableRenderer {
             }
         }
 
-        let pipePositions = unescapedPipePositions(in: lineString, upTo: contentEnd)
+        let allPipePositions = unescapedPipePositions(in: lineString, upTo: contentEnd)
+        let pipePositions = allPipePositions.filter { $0 >= quotePrefixLength }
         guard !pipePositions.isEmpty else { return nil }
 
         struct RawColumnBounds {
@@ -643,8 +685,10 @@ enum TableRenderer {
         }
 
         var rawColumns: [RawColumnBounds] = []
-        let hasLeadingPipe = pipePositions.first == 0 ||
-            lineString.substring(with: NSRange(location: 0, length: pipePositions.first!)).trimmingCharacters(in: .whitespaces).isEmpty
+        let firstPipe = pipePositions.first!
+        let hasLeadingPipe = firstPipe == quotePrefixLength ||
+            lineString.substring(with: NSRange(location: quotePrefixLength, length: firstPipe - quotePrefixLength))
+                .trimmingCharacters(in: .whitespaces).isEmpty
 
         if hasLeadingPipe {
             for i in 0..<pipePositions.count {
@@ -666,7 +710,7 @@ enum TableRenderer {
                 ))
             }
         } else {
-            var currentStart = 0
+            var currentStart = quotePrefixLength
             for (i, pipePos) in pipePositions.enumerated() {
                 rawColumns.append(RawColumnBounds(
                     leadingPipeLocal: i == 0 ? nil : pipePositions[i - 1],
@@ -810,7 +854,6 @@ enum TableRenderer {
         let boldItalicFont = fontManager.convert(boldFont, toHaveTrait: .italicFontMask)
         let monoFont = NSFont.monospacedSystemFont(ofSize: max(10, baseFont.pointSize - 1), weight: .regular)
 
-        // Étape 1 : Déséchappement et détection des spans de code inline
         let cleanChars = NSMutableString()
         var isCodeChar: [Bool] = []
         var idx = 0
@@ -863,7 +906,6 @@ enum TableRenderer {
         }
         rawToRendered[length] = cleanChars.length
 
-        // Étape 2 : Attributs de base et spans de code
         let result = NSMutableAttributedString(
             string: cleanChars as String,
             attributes: [.font: baseFont]
@@ -885,7 +927,6 @@ enum TableRenderer {
             }
         }
 
-        // Étape 3 : Liens Markdown [texte](url) hors spans de code
         if let linkRegex = try? NSRegularExpression(pattern: #"\[([^\[\]]+)\]\(([^()\s]+)\)"#) {
             let currentStr = result.string as NSString
             let matches = linkRegex.matches(in: result.string, range: NSRange(location: 0, length: currentStr.length))
@@ -940,7 +981,6 @@ enum TableRenderer {
             }
         }
 
-        // Étape 4 : Formatage inline (gras+italique, gras, italique, barré)
         let patterns: [(String, NSFont?, Bool)] = [
             (#"\*\*\*(.+?)\*\*\*"#, boldItalicFont, false),
             (#"___(.+?)___"#, boldItalicFont, false),

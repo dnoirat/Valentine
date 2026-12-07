@@ -5,10 +5,11 @@ extension NSAttributedString.Key {
 }
 
 enum BlockquoteRenderer {
-    static let barWidth: CGFloat = 2.5
-    static let barInsetFromMargin: CGFloat = 2
-    static let indentPerLevel: CGFloat = 16
-    static let verticalPadding: CGFloat = 1
+    nonisolated static let barWidth: CGFloat = 2.5
+    nonisolated static let barInsetFromMargin: CGFloat = 2
+    nonisolated static let indentPerLevel: CGFloat = 16
+    nonisolated static let verticalPadding: CGFloat = 1
+    
 
     /// Dessine les barres verticales accentuées pour chaque niveau d'imbrication des citations visibles.
     static func drawBars(in textView: NSTextView, dirtyRect: NSRect) {
