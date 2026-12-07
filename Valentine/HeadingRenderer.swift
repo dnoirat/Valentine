@@ -259,7 +259,6 @@ enum HeadingRenderer {
         if willCollapse {
             if let headingBounds = verticalBounds(for: heading.lineRange, in: textView),
                let bounds = verticalBounds(for: foldRange, in: textView) {
-                // Plancher strict sous le titre parent : le masque ne recouvre jamais le titre lui-même
                 let safeTopY = max(bounds.minY, headingBounds.maxY)
                 let safeHeight = max(0, bounds.maxY - safeTopY)
                 sectionTopY = safeTopY
@@ -289,10 +288,7 @@ enum HeadingRenderer {
             collapsedHeadingOffsets[id] = offsets
             applyHighlight()
 
-            if let layoutManager = textView.layoutManager {
-                let fullGlyphRange = layoutManager.glyphRange(forCharacterRange: NSRange(location: 0, length: textStorage.length), actualCharacterRange: nil)
-                layoutManager.ensureLayout(forGlyphRange: fullGlyphRange)
-            }
+            ensureLayoutAroundVisibleArea(in: textView, buffer: captureBuffer)
 
             if let scrollView = textView.enclosingScrollView, let clipView, let savedScrollOrigin {
                 let maxScrollY = max(-clipView.contentInsets.top, textView.bounds.height - clipView.bounds.height + clipView.contentInsets.bottom)
@@ -305,10 +301,7 @@ enum HeadingRenderer {
             collapsedHeadingOffsets[id] = offsets
             applyHighlight()
 
-            if let layoutManager = textView.layoutManager {
-                let fullGlyphRange = layoutManager.glyphRange(forCharacterRange: NSRange(location: 0, length: textStorage.length), actualCharacterRange: nil)
-                layoutManager.ensureLayout(forGlyphRange: fullGlyphRange)
-            }
+            ensureLayoutAroundVisibleArea(in: textView, buffer: captureBuffer)
 
             if let headingBounds = verticalBounds(for: heading.lineRange, in: textView),
                let bounds = verticalBounds(for: foldRange, in: textView) {
@@ -369,6 +362,15 @@ enum HeadingRenderer {
         RunLoop.main.add(timer, forMode: .common)
 
         return true
+    }
+
+    private static func ensureLayoutAroundVisibleArea(in textView: NSTextView, buffer: CGFloat) {
+        guard let layoutManager = textView.layoutManager,
+              let textContainer = textView.textContainer else { return }
+        let origin = textView.textContainerOrigin
+        let visibleMaxY = textView.visibleRect.maxY - origin.y + buffer
+        let targetRect = NSRect(x: 0, y: 0, width: textContainer.size.width, height: max(400, visibleMaxY))
+        layoutManager.ensureLayout(forBoundingRect: targetRect, in: textContainer)
     }
 
     private static func verticalBounds(for charRange: NSRange, in textView: NSTextView) -> (minY: CGFloat, maxY: CGFloat, height: CGFloat)? {
@@ -448,7 +450,6 @@ enum HeadingRenderer {
     static func foldableContentRange(forHeadingAt idx: Int, in headings: [ScannedHeading], textLength: Int) -> NSRange {
         guard idx >= 0, idx < headings.count else { return NSRange(location: 0, length: 0) }
         let current = headings[idx]
-        // Commence strictement après le saut de ligne du titre pour ne jamais englober le fragment de ligne du titre
         let contentStart = NSMaxRange(current.fullLineRange)
 
         var contentEnd = textLength
@@ -564,7 +565,6 @@ enum HeadingRenderer {
         }
     }
 
-    /// Dessine la transition fluide Retina par snapshot lors du pliage et du dépliage (appelé après super.draw).
     static func drawRevealOverlays(in textView: NSTextView, dirtyRect: NSRect) {
         let id = ObjectIdentifier(textView)
         guard let anims = visualAnimations[id], !anims.isEmpty else { return }
@@ -584,11 +584,9 @@ enum HeadingRenderer {
 
             guard coverRect.intersects(dirtyRect) else { continue }
 
-            // 1. Masque uniquement sous le titre (jamais sur le titre lui-même)
             bgColor.setFill()
             coverRect.fill()
 
-            // 2. Déploie/rétracte la section à l'échelle 1:1 exacte
             if let sectionImg = anim.sectionImage, currentHeight > 0.5 {
                 let destRect = NSRect(
                     x: anim.textColumnLeftX,
@@ -612,7 +610,6 @@ enum HeadingRenderer {
                 )
             }
 
-            // 3. Fait glisser tout le texte situé sous la section
             if let belowImg = anim.belowImage {
                 let belowDestRect = NSRect(
                     x: anim.textColumnLeftX,
