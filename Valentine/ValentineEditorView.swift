@@ -295,6 +295,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textView.updateImageResizeHandles()
         }
         scrollView.documentView = textView
+        textView.wantsLayer = false
 
         let currentTypography = typography.snapshot
         let accentColor = currentTypography.accentColor

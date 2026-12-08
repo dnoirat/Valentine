@@ -40,16 +40,16 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     private var columnOriginX: CGFloat = 52
     private var cachedDefaultSelectedTextAttributes: [NSAttributedString.Key: Any]?
     var quickLookImageURL: URL?
-    
-    // Surlignage des occurrences de recherche
-        private var searchHighlightRanges: [NSRange] = []
-        private var activeSearchHighlightRange: NSRange?
 
-        func updateSearchHighlights(ranges: [NSRange], activeRange: NSRange?) {
-            searchHighlightRanges = ranges
-            activeSearchHighlightRange = activeRange
-            needsDisplay = true
-        }
+    // Surlignage des occurrences de recherche
+    private var searchHighlightRanges: [NSRange] = []
+    private var activeSearchHighlightRange: NSRange?
+
+    func updateSearchHighlights(ranges: [NSRange], activeRange: NSRange?) {
+        searchHighlightRanges = ranges
+        activeSearchHighlightRange = activeRange
+        needsDisplay = true
+    }
 
     // Poignée contextuelle de cellule active/survolée dans les tableaux
     private var hoveredTableCellContext: ActiveTableCellContext?
@@ -616,6 +616,15 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         editorBackgroundColor.setFill()
         dirtyRect.fill()
 
+        if let cgContext = NSGraphicsContext.current?.cgContext {
+            cgContext.setAllowsAntialiasing(true)
+            cgContext.setShouldAntialias(true)
+            cgContext.setAllowsFontSmoothing(true)
+            cgContext.setShouldSmoothFonts(true)
+            cgContext.setAllowsFontSubpixelPositioning(true)
+            cgContext.setShouldSubpixelPositionFonts(true)
+        }
+
         CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
         BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
         HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
@@ -628,10 +637,10 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
 
+        drawTagPills(in: dirtyRect)
         drawSearchHighlights(in: dirtyRect)
-                super.draw(dirtyRect)
-        
         super.draw(dirtyRect)
+
         HeadingRenderer.drawRevealOverlays(in: self, dirtyRect: dirtyRect)
     }
 
@@ -786,15 +795,15 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     )
 
     override func insertNewline(_ sender: Any?) {
-            if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
-                hoveredTableCellContext = nil
-                updateNativeInsertionIndicatorVisibility()
-                updateTableCellHandle()
-                centerCurrentLineIfNeeded(animated: false)
-                return
-            }
-            super.insertNewline(sender)
+        if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
+            hoveredTableCellContext = nil
+            updateNativeInsertionIndicatorVisibility()
+            updateTableCellHandle()
+            centerCurrentLineIfNeeded(animated: false)
+            return
         }
+        super.insertNewline(sender)
+    }
 
     private func handleTaskListNewline() -> Bool {
         let sel = selectedRange()
@@ -880,52 +889,126 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
 
         updateTableCellHandle()
     }
-    
-    private func drawSearchHighlights(in dirtyRect: NSRect) {
-            guard !searchHighlightRanges.isEmpty,
-                  let layoutManager,
-                  let textContainer,
-                  let storage = textStorage else {
-                return
+
+    private func drawTagPills(in dirtyRect: NSRect) {
+        guard let storage = textStorage,
+              let layoutManager,
+              let textContainer,
+              storage.length > 0 else {
+            return
+        }
+
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let accent = snapshot.usesThemedAccents ? snapshot.accentColor : snapshot.syntaxColor
+        let fillColor = accent.withAlphaComponent(snapshot.isRetroTerminal ? 0.16 : 0.10)
+        let strokeColor = accent.withAlphaComponent(snapshot.isRetroTerminal ? 0.55 : 0.34)
+        let origin = textContainerOrigin
+
+        let visibleGlyphRange = layoutManager.glyphRange(
+            forBoundingRectWithoutAdditionalLayout: dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y),
+            in: textContainer
+        )
+        let visibleCharRange = layoutManager.characterRange(forGlyphRange: visibleGlyphRange, actualGlyphRange: nil)
+        guard visibleCharRange.length > 0 else { return }
+
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+
+        storage.enumerateAttribute(.valentineTag, in: visibleCharRange, options: []) { value, charRange, _ in
+            guard value != nil else { return }
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+            guard glyphRange.length > 0 else { return }
+
+            let font = (storage.attribute(.font, at: charRange.location, effectiveRange: nil) as? NSFont)
+                ?? snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .medium)
+
+            layoutManager.enumerateEnclosingRects(
+                forGlyphRange: glyphRange,
+                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                in: textContainer
+            ) { rect, _ in
+                let sampleGlyph = layoutManager.glyphIndexForCharacter(at: charRange.location)
+                let lineFragment = layoutManager.lineFragmentRect(forGlyphAt: sampleGlyph, effectiveRange: nil)
+                let baselineOffset = layoutManager.typesetter.baselineOffset(
+                    in: layoutManager,
+                    glyphIndex: sampleGlyph
+                )
+
+                // Position Y de la ligne de base dans les coordonnées de NSTextView (flipped)
+                let baselineY = origin.y + lineFragment.minY + baselineOffset
+                let glyphTop = baselineY - font.ascender
+                let glyphBottom = baselineY - font.descender
+
+                let horizontalPadding: CGFloat = 5.5
+                let verticalPadding: CGFloat = 2.0
+
+                let pillRect = NSRect(
+                    x: origin.x + rect.minX - horizontalPadding,
+                    y: glyphTop - verticalPadding,
+                    width: rect.width + horizontalPadding * 2.0,
+                    height: (glyphBottom - glyphTop) + verticalPadding * 2.0
+                )
+
+                guard pillRect.intersects(dirtyRect) else { return }
+
+                let radius = snapshot.isRetroTerminal ? 3.5 : (pillRect.height / 2.0)
+                let path = NSBezierPath(roundedRect: pillRect, xRadius: radius, yRadius: radius)
+
+                fillColor.setFill()
+                path.fill()
+
+                strokeColor.setStroke()
+                path.lineWidth = 1.0
+                path.stroke()
             }
+        }
+    }
 
-            let totalLength = storage.length
-            guard totalLength > 0 else { return }
+    private func drawSearchHighlights(in dirtyRect: NSRect) {
+        guard !searchHighlightRanges.isEmpty,
+              let layoutManager,
+              let textContainer,
+              let storage = textStorage else {
+            return
+        }
 
-            let accent = ValentineTypographySettings.shared.snapshot.accentColor
-            let passiveFill = accent.withAlphaComponent(0.18)
-            let activeFill = accent.withAlphaComponent(0.38)
-            let activeBorder = accent.withAlphaComponent(0.85)
-            let origin = textContainerOrigin
+        let totalLength = storage.length
+        guard totalLength > 0 else { return }
 
-            NSGraphicsContext.saveGraphicsState()
-            defer { NSGraphicsContext.restoreGraphicsState() }
+        let accent = ValentineTypographySettings.shared.snapshot.accentColor
+        let passiveFill = accent.withAlphaComponent(0.18)
+        let activeFill = accent.withAlphaComponent(0.38)
+        let activeBorder = accent.withAlphaComponent(0.85)
+        let origin = textContainerOrigin
 
-            for range in searchHighlightRanges {
-                guard range.location >= 0, NSMaxRange(range) <= totalLength else { continue }
-                let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-                guard glyphRange.length > 0 else { continue }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
 
-                let isActive = (range == activeSearchHighlightRange)
-                layoutManager.enumerateEnclosingRects(
-                    forGlyphRange: glyphRange,
-                    withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-                    in: textContainer
-                ) { rect, _ in
-                    var drawRect = rect.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -1.5, dy: -0.5)
-                    drawRect = NSIntegralRect(drawRect)
-                    guard drawRect.intersects(dirtyRect) else { return }
+        for range in searchHighlightRanges {
+            guard range.location >= 0, NSMaxRange(range) <= totalLength else { continue }
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            guard glyphRange.length > 0 else { continue }
 
-                    let path = NSBezierPath(roundedRect: drawRect, xRadius: 3.5, yRadius: 3.5)
-                    (isActive ? activeFill : passiveFill).setFill()
-                    path.fill()
+            let isActive = (range == activeSearchHighlightRange)
+            layoutManager.enumerateEnclosingRects(
+                forGlyphRange: glyphRange,
+                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                in: textContainer
+            ) { rect, _ in
+                var drawRect = rect.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -1.5, dy: -0.5)
+                drawRect = NSIntegralRect(drawRect)
+                guard drawRect.intersects(dirtyRect) else { return }
 
-                    if isActive {
-                        activeBorder.setStroke()
-                        path.lineWidth = 1.0
-                        path.stroke()
-                    }
+                let path = NSBezierPath(roundedRect: drawRect, xRadius: 3.5, yRadius: 3.5)
+                (isActive ? activeFill : passiveFill).setFill()
+                path.fill()
+
+                if isActive {
+                    activeBorder.setStroke()
+                    path.lineWidth = 1.0
+                    path.stroke()
                 }
             }
         }
+    }
 }

@@ -1,5 +1,9 @@
 import AppKit
 
+extension NSAttributedString.Key {
+    static let valentineTag = NSAttributedString.Key("valentineTag")
+}
+
 final class MarkdownHighlighter {
     private static let headingRegex = try! NSRegularExpression(
         pattern: #"^([ \t]*(?:>[ \t]*)*)(#{1,6})([ \t]+)(.*)$"#,
@@ -61,6 +65,9 @@ final class MarkdownHighlighter {
     private static let htmlSupRegex = try! NSRegularExpression(pattern: #"(<sup>)([^<\n]+)(</sup>)"#, options: [.anchorsMatchLines, .caseInsensitive])
     private static let htmlDelRegex = try! NSRegularExpression(pattern: #"(<(?:del|s)>)([^<\n]+)(</(?:del|s)>)"#, options: [.anchorsMatchLines, .caseInsensitive])
     private static let htmlUnderlineRegex = try! NSRegularExpression(pattern: #"(<(?:u|ins)>)([^<\n]+)(</(?:u|ins)>)"#, options: [.anchorsMatchLines, .caseInsensitive])
+    private static let inlineTagRegex = try! NSRegularExpression(
+            pattern: #"(?:^|(?<=[\s(\[«]))#(?=[\p{L}\p{N}_/-]*\p{L})[\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_-]+)*"#
+        )
 
     private var typography: ValentineTypographySnapshot
     private var baseFont: NSFont
@@ -300,6 +307,7 @@ final class MarkdownHighlighter {
         textStorage.removeAttribute(.valentineImage, range: targetRange)
         textStorage.removeAttribute(.valentineHeading, range: targetRange)
         textStorage.removeAttribute(.valentineFolded, range: targetRange)
+        textStorage.removeAttribute(.valentineTag, range: targetRange)
 
         // 2. Blocs de code clôturés (``` ... ``` et ~~~ ... ~~~)
         for blockRange in codeBlockRanges {
@@ -916,11 +924,33 @@ final class MarkdownHighlighter {
         }
 
         // 15. Code inline (`code`)
-        let inlineCodeTextColor = self.typography.usesThemedAccents ? self.accentColor : self.syntaxColor
-        applyRegex(Self.inlineCodeRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            textStorage.addAttribute(.foregroundColor, value: inlineCodeTextColor, range: match.range(at: 0))
-            textStorage.addAttribute(.backgroundColor, value: self.codeFillColor, range: match.range(at: 0))
-        }
+                var inlineCodeRanges: [NSRange] = []
+                let inlineCodeTextColor = self.typography.usesThemedAccents ? self.accentColor : self.syntaxColor
+                applyRegex(Self.inlineCodeRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                    let fullCodeRange = match.range(at: 0)
+                    inlineCodeRanges.append(fullCodeRange)
+                    textStorage.addAttribute(.foregroundColor, value: inlineCodeTextColor, range: fullCodeRange)
+                    textStorage.addAttribute(.backgroundColor, value: self.codeFillColor, range: fullCodeRange)
+                }
+
+                // 15 bis. Étiquettes inline (#tag, #projet/v1.4)
+                let tagAccent = self.typography.usesThemedAccents ? self.accentColor : self.syntaxColor
+                let tagFont = self.typography.fontFamily.makeFont(size: self.typography.fontSize, weight: .medium)
+
+                applyRegex(Self.inlineTagRegex, in: text, searchRange: targetRange, excluding: excludedRanges + inlineCodeRanges) { match in
+                    let tagRange = match.range
+                    let loc = tagRange.location
+
+                    let isLink = textStorage.attribute(.link, at: loc, effectiveRange: nil) != nil
+                    let isHeading = textStorage.attribute(.valentineHeading, at: loc, effectiveRange: nil) != nil
+                    guard !isLink, !isHeading else { return }
+
+                    textStorage.addAttributes([
+                        .foregroundColor: tagAccent,
+                        .font: tagFont,
+                        .valentineTag: true
+                    ], range: tagRange)
+                }
 
         // 16. Commentaires (%%texte%%)
         if let commentMatches = allCommentMatches {
@@ -984,11 +1014,12 @@ final class MarkdownHighlighter {
                     guard clipped.length > 0 else { continue }
 
                     textStorage.removeAttribute(.valentineHeading, range: clipped)
-                    textStorage.removeAttribute(.valentineBlockquote, range: clipped)
-                    textStorage.removeAttribute(.valentineHorizontalRule, range: clipped)
-                    textStorage.removeAttribute(.valentineCodeBlock, range: clipped)
-                    textStorage.removeAttribute(.valentineTable, range: clipped)
-                    textStorage.removeAttribute(.valentineImage, range: clipped)
+                                        textStorage.removeAttribute(.valentineBlockquote, range: clipped)
+                                        textStorage.removeAttribute(.valentineHorizontalRule, range: clipped)
+                                        textStorage.removeAttribute(.valentineCodeBlock, range: clipped)
+                                        textStorage.removeAttribute(.valentineTable, range: clipped)
+                                        textStorage.removeAttribute(.valentineImage, range: clipped)
+                                        textStorage.removeAttribute(.valentineTag, range: clipped)
                     textStorage.addAttributes([
                         .valentineFolded: true,
                         .font: hiddenMarkerFont,

@@ -23,7 +23,10 @@ enum ValentineMarkdownHTMLConverter {
         pattern: #"</?(?:kbd|mark|sub|sup|del|s|u|ins|small|abbr|cite|q|var|samp|span|br|wbr|strong|em|b|i)(?:\s+(?:title|class|lang|dir|id)="[^"]*")?\s*/?>"#,
         options: [.caseInsensitive]
     )
-
+    private static let inlineTagRegex = try! NSRegularExpression(
+            pattern: #"(?:^|(?<=[\s(\[«]))#(?=[\p{L}\p{N}_/-]*\p{L})[\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_-]+)*"#
+        )
+    
     static func convert(
             markdown: String,
             documentTitle: String,
@@ -856,6 +859,8 @@ enum ValentineMarkdownHTMLConverter {
         }
 
         var working = tokenizedBuffer as String
+        
+        
 
         // 2. Protéger les balises HTML inline sûres (<kbd>, <mark>, <sub>, <sup>, <br>, etc.) et supprimer <!-- ... -->
         if working.contains("<") {
@@ -915,8 +920,11 @@ enum ValentineMarkdownHTMLConverter {
         working = autolinkPlainURLs(in: working)
 
         // 6. Appliquer les styles typographiques
-        working = formatInlineStyles(working)
+                working = formatInlineStyles(working)
 
+        // 6 bis. Convertir les étiquettes inline (#tag, #projet/v1.4)
+                working = formatInlineTags(working)
+        
         // 7. Convertir les appels de notes de bas de page [^id]
         working = replacingRegex(#"\[\^([^\]]+)\]"#, in: working) { match, ns in
             let id = ns.substring(with: match.range(at: 1))
@@ -962,6 +970,22 @@ enum ValentineMarkdownHTMLConverter {
         }
         return result
     }
+    
+    private static func formatInlineTags(_ text: String) -> String {
+            let ns = text as NSString
+            let matches = inlineTagRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            guard !matches.isEmpty else { return text }
+
+            let mutable = NSMutableString(string: text)
+            for match in matches.reversed() {
+                let tagText = ns.substring(with: match.range)
+                mutable.replaceCharacters(
+                    in: match.range,
+                    with: #"<span class="valentine-tag">\#(tagText)</span>"#
+                )
+            }
+            return mutable as String
+        }
 
     private static func sanitizeURL(_ rawURL: String) -> String {
         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1356,6 +1380,20 @@ enum ValentineMarkdownHTMLConverter {
             padding: 1px 4px;
             border-radius: 3px;
           }
+        .valentine-tag {
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    padding: 0.05em 0.55em;
+                    border-radius: 999px;
+                    font-size: 0.90em;
+                    font-weight: 500;
+                    line-height: 1.2;
+                    color: var(--accent);
+                    background: color-mix(in srgb, var(--accent) 10%, transparent);
+                    border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+                    vertical-align: 0.04em;
+                  }
           u, ins {
             text-decoration: underline;
             text-underline-offset: 2px;
