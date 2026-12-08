@@ -27,7 +27,8 @@ enum ValentineMarkdownHTMLConverter {
     static func convert(
         markdown: String,
         documentTitle: String,
-        sourceFileURL: URL?
+        sourceFileURL: URL?,
+        backgroundPreset: ValentineBackgroundPreset = ValentineTypographySettings.shared.backgroundPreset
     ) -> String {
         let cleanedMarkdown = stripCommentsOutsideCode(in: markdown)
             .replacingOccurrences(of: "<<", with: "«")
@@ -41,19 +42,28 @@ enum ValentineMarkdownHTMLConverter {
         var footnoteDefinitions: [String: String] = [:]
         var bodyLines: [String] = []
 
-        var inCodeFence = false
+        var fenceChar: Character?
+        var fenceLen = 0
         var lineIndex = 0
         while lineIndex < lines.count {
             let line = lines[lineIndex]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") {
-                inCodeFence.toggle()
+            if let fence = parseFenceOpener(trimmed) {
+                if let active = fenceChar {
+                    if fence.char == active && fence.length >= fenceLen && fence.info.isEmpty {
+                        fenceChar = nil
+                        fenceLen = 0
+                    }
+                } else {
+                    fenceChar = fence.char
+                    fenceLen = fence.length
+                }
                 bodyLines.append(line)
                 lineIndex += 1
                 continue
             }
 
-            if !inCodeFence,
+            if fenceChar == nil,
                let fnMatch = footnoteDefRegex.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) {
                 let ns = line as NSString
                 let id = ns.substring(with: fnMatch.range(at: 1))
@@ -127,7 +137,23 @@ enum ValentineMarkdownHTMLConverter {
             }
         }
 
-        return wrapInDocumentTemplate(title: documentTitle, bodyHTML: bodyHTML)
+        return wrapInDocumentTemplate(
+            title: documentTitle,
+            bodyHTML: bodyHTML,
+            backgroundPreset: backgroundPreset
+        )
+    }
+
+    private static func parseFenceOpener(_ trimmedLine: String) -> (char: Character, length: Int, info: String)? {
+        guard let first = trimmedLine.first, first == "`" || first == "~" else { return nil }
+        var count = 0
+        for ch in trimmedLine {
+            if ch == first { count += 1 } else { break }
+        }
+        guard count >= 3 else { return nil }
+        let info = String(trimmedLine.dropFirst(count)).trimmingCharacters(in: .whitespaces)
+        if first == "`" && info.contains("`") { return nil }
+        return (first, count, info)
     }
 
     private static func convertFragment(
@@ -164,14 +190,18 @@ enum ValentineMarkdownHTMLConverter {
                 continue
             }
 
-            // Blocs de code clôturés
-            if trimmed.hasPrefix("```") {
-                let language = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+            // Blocs de code clôturés (``` ou ~~~)
+            if let opener = parseFenceOpener(trimmed) {
+                let language = opener.info
                 var codeLines: [String] = []
                 index += 1
                 while index < bodyLines.count {
                     let current = bodyLines[index]
-                    if current.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+                    let curTrimmed = current.trimmingCharacters(in: .whitespaces)
+                    if let closer = parseFenceOpener(curTrimmed),
+                       closer.char == opener.char,
+                       closer.length >= opener.length,
+                       closer.info.isEmpty {
                         index += 1
                         break
                     }
@@ -190,7 +220,6 @@ enum ValentineMarkdownHTMLConverter {
                 let lowerTrimmed = trimmed.lowercased()
 
                 if lowerTrimmed.hasPrefix("<details") {
-                    // Cas où <details> et </details> sont sur la même ligne
                     if lowerTrimmed.contains("</details>") {
                         htmlBlocks.append(sanitizeBlockHTML(line, footnoteNumbers: footnoteNumbers))
                         index += 1
@@ -234,7 +263,6 @@ enum ValentineMarkdownHTMLConverter {
                         index += 1
                     }
 
-                    // Si la balise fermante </details> était absente du document, on ferme proprement
                     if depth > 0 {
                         if !innerLines.isEmpty {
                             let innerBody = convertFragment(
@@ -451,7 +479,8 @@ enum ValentineMarkdownHTMLConverter {
               !termTrimmed.hasPrefix(":"),
               !termTrimmed.hasPrefix("#"),
               !termTrimmed.hasPrefix(">"),
-              !termTrimmed.hasPrefix("```") else {
+              !termTrimmed.hasPrefix("```"),
+              !termTrimmed.hasPrefix("~~~") else {
             return false
         }
         let nextLine = lines[index + 1]
@@ -489,7 +518,7 @@ enum ValentineMarkdownHTMLConverter {
 
     private static func startsSpecialBlock(_ line: String, nextLine: String?) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        if trimmed.hasPrefix("```") || trimmed.hasPrefix("<!--") { return true }
+        if parseFenceOpener(trimmed) != nil || trimmed.hasPrefix("<!--") { return true }
         let ns = line as NSString
         let range = NSRange(location: 0, length: ns.length)
         if headingRegex.firstMatch(in: line, range: range) != nil { return true }
@@ -528,7 +557,6 @@ enum ValentineMarkdownHTMLConverter {
         }
         return s
     }
-
 
     // MARK: - Listes
 
@@ -1046,30 +1074,205 @@ enum ValentineMarkdownHTMLConverter {
         return escapeHTML(rawPath)
     }
 
-    private static func wrapInDocumentTemplate(title: String, bodyHTML: String) -> String {
+    private static func themeCSSBlock(for preset: ValentineBackgroundPreset) -> (colorSchemeMeta: String, cssVariables: String) {
+        switch preset {
+        case .valentine:
+            let vars = """
+              :root {
+                --bg: #F7F3E8;
+                --text: #1B1A18;
+                --secondary: #69655F;
+                --accent: #D92E29;
+                --border: rgba(217, 46, 41, 0.28);
+                --surface: rgba(217, 46, 41, 0.065);
+                --code-bg: rgba(217, 46, 41, 0.065);
+                --table-header: rgba(217, 46, 41, 0.08);
+                --table-even: rgba(27, 26, 24, 0.025);
+                --mark-bg: rgba(217, 46, 41, 0.14);
+                --mark-text: #D92E29;
+              }
+              @media (prefers-color-scheme: dark) {
+                :root {
+                  --bg: #1C1917;
+                  --text: #EDE8DF;
+                  --secondary: #A29C93;
+                  --accent: #F2443D;
+                  --border: rgba(242, 68, 61, 0.36);
+                  --surface: rgba(242, 68, 61, 0.12);
+                  --code-bg: rgba(242, 68, 61, 0.12);
+                  --table-header: rgba(242, 68, 61, 0.15);
+                  --table-even: rgba(237, 232, 223, 0.035);
+                  --mark-bg: rgba(242, 68, 61, 0.24);
+                  --mark-text: #F2443D;
+                }
+              }
+            """
+            return ("light dark", vars)
+
+        case .macintosh1984:
+            let vars = """
+              :root {
+                --bg: #FFFFFF;
+                --text: #000000;
+                --secondary: #595959;
+                --accent: #000000;
+                --border: rgba(0, 0, 0, 0.32);
+                --surface: rgba(0, 0, 0, 0.06);
+                --code-bg: rgba(0, 0, 0, 0.06);
+                --table-header: rgba(0, 0, 0, 0.08);
+                --table-even: rgba(0, 0, 0, 0.03);
+                --mark-bg: rgba(0, 0, 0, 0.92);
+                --mark-text: #FFFFFF;
+              }
+              @media (prefers-color-scheme: dark) {
+                :root {
+                  --bg: #0E0E0E;
+                  --text: #F5F5F5;
+                  --secondary: #A3A3A3;
+                  --accent: #FFFFFF;
+                  --border: rgba(255, 255, 255, 0.32);
+                  --surface: rgba(255, 255, 255, 0.09);
+                  --code-bg: rgba(255, 255, 255, 0.09);
+                  --table-header: rgba(255, 255, 255, 0.12);
+                  --table-even: rgba(255, 255, 255, 0.04);
+                  --mark-bg: rgba(255, 255, 255, 0.92);
+                  --mark-text: #0E0E0E;
+                }
+              }
+            """
+            return ("light dark", vars)
+
+        case .dosBlue:
+            let vars = """
+              :root {
+                --bg: #0000AA;
+                --text: #FFFFFF;
+                --secondary: #AAAAAA;
+                --accent: #55FFFF;
+                --border: rgba(170, 170, 170, 0.45);
+                --surface: rgba(0, 0, 0, 0.24);
+                --code-bg: rgba(0, 0, 0, 0.24);
+                --table-header: rgba(85, 255, 255, 0.16);
+                --table-even: rgba(0, 0, 0, 0.18);
+                --mark-bg: rgba(255, 255, 85, 0.90);
+                --mark-text: #1F1F1F;
+              }
+            """
+            return ("dark", vars)
+
+        case .wordStar:
+            let vars = """
+              :root {
+                --bg: #000000;
+                --text: #AAAAAA;
+                --secondary: #787878;
+                --accent: #FFFFFF;
+                --border: rgba(170, 170, 170, 0.40);
+                --surface: rgba(255, 255, 255, 0.08);
+                --code-bg: rgba(255, 255, 255, 0.08);
+                --table-header: rgba(255, 255, 255, 0.12);
+                --table-even: rgba(255, 255, 255, 0.04);
+                --mark-bg: rgba(219, 219, 219, 0.92);
+                --mark-text: #000000;
+              }
+            """
+            return ("dark", vars)
+
+        case .greenPhosphor:
+            let vars = """
+              :root {
+                --bg: #050C06;
+                --text: #33FF66;
+                --secondary: #25B84A;
+                --accent: #80FF9E;
+                --border: rgba(51, 255, 102, 0.38);
+                --surface: rgba(51, 255, 102, 0.09);
+                --code-bg: rgba(51, 255, 102, 0.09);
+                --table-header: rgba(51, 255, 102, 0.14);
+                --table-even: rgba(51, 255, 102, 0.05);
+                --mark-bg: rgba(51, 255, 102, 0.88);
+                --mark-text: #050C06;
+              }
+            """
+            return ("dark", vars)
+
+        case .amberTerminal:
+            let vars = """
+              :root {
+                --bg: #0F0902;
+                --text: #FFB000;
+                --secondary: #BD8000;
+                --accent: #FFD24D;
+                --border: rgba(255, 176, 0, 0.38);
+                --surface: rgba(255, 176, 0, 0.09);
+                --code-bg: rgba(255, 176, 0, 0.09);
+                --table-header: rgba(255, 176, 0, 0.14);
+                --table-even: rgba(255, 176, 0, 0.05);
+                --mark-bg: rgba(255, 176, 0, 0.88);
+                --mark-text: #0F0902;
+              }
+            """
+            return ("dark", vars)
+
+        case .system:
+            let vars = """
+              :root {
+                --bg: #FFFFFF;
+                --text: #1A1A1C;
+                --secondary: #5C5C62;
+                --accent: #575757;
+                --border: rgba(0, 0, 0, 0.14);
+                --surface: #F7F6F3;
+                --code-bg: rgba(0, 0, 0, 0.055);
+                --table-header: rgba(0, 0, 0, 0.05);
+                --table-even: rgba(0, 0, 0, 0.02);
+                --mark-bg: rgba(255, 240, 77, 0.85);
+                --mark-text: #1A1A1C;
+              }
+              @media (prefers-color-scheme: dark) {
+                :root {
+                  --bg: #1E1E20;
+                  --text: #E8E8E6;
+                  --secondary: #999999;
+                  --accent: #B8B8B8;
+                  --border: rgba(255, 255, 255, 0.16);
+                  --surface: rgba(255, 255, 255, 0.08);
+                  --code-bg: rgba(255, 255, 255, 0.08);
+                  --table-header: rgba(255, 255, 255, 0.06);
+                  --table-even: rgba(255, 255, 255, 0.03);
+                  --mark-bg: rgba(250, 217, 46, 0.28);
+                  --mark-text: #E8E8E6;
+                }
+              }
+            """
+            return ("light dark", vars)
+        }
+    }
+
+    private static func wrapInDocumentTemplate(
+        title: String,
+        bodyHTML: String,
+        backgroundPreset: ValentineBackgroundPreset
+    ) -> String {
         let escapedTitle = escapeHTML(title)
+        let theme = themeCSSBlock(for: backgroundPreset)
         return """
         <!DOCTYPE html>
         <html lang="fr">
         <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="color-scheme" content="\(theme.colorSchemeMeta)">
         <title>\(escapedTitle)</title>
         <style>
-          :root {
-            --accent: #575757;
-            --text: #1A1A1C;
-            --secondary: #5C5C62;
-            --border: rgba(0, 0, 0, 0.14);
-            --surface: #F7F6F3;
-          }
+        \(theme.cssVariables)
           * {
             box-sizing: border-box;
           }
           body {
             margin: 0;
             padding: 48px 28px 64px;
-            background: #FFFFFF;
+            background: var(--bg);
             color: var(--text);
             font-family: Arial, "Helvetica Neue", Helvetica, -apple-system, sans-serif;
             font-size: 16px;
@@ -1101,8 +1304,8 @@ enum ValentineMarkdownHTMLConverter {
             text-underline-offset: 2px;
           }
           mark {
-            background: rgba(255, 240, 77, 0.85);
-            color: var(--text);
+            background: var(--mark-bg);
+            color: var(--mark-text);
             padding: 1px 4px;
             border-radius: 3px;
           }
@@ -1131,7 +1334,7 @@ enum ValentineMarkdownHTMLConverter {
             font-family: "Source Code Pro", "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
             font-size: 0.90em;
             color: var(--accent);
-            background: rgba(0, 0, 0, 0.055);
+            background: var(--code-bg);
             padding: 2px 5px;
             border-radius: 4px;
           }
@@ -1236,12 +1439,12 @@ enum ValentineMarkdownHTMLConverter {
             padding: 8px 12px;
           }
           th {
-            background: rgba(0, 0, 0, 0.05);
+            background: var(--table-header);
             font-weight: 700;
             border-bottom: 1.5px solid var(--accent);
           }
           tbody tr:nth-child(even) {
-            background: rgba(0, 0, 0, 0.02);
+            background: var(--table-even);
           }
           figure {
             margin: 1.5em 0;

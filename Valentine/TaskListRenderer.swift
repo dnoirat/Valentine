@@ -9,7 +9,7 @@ struct ValentineTaskItem {
 
 enum TaskListRenderer {
     private static let taskLineRegex = try! NSRegularExpression(
-        pattern: #"^([ \t]*[-*+][ \t]+)(\[([ xX])\])([ \t]*.*)$"#,
+        pattern: #"^([ \t]*(?:>[ \t]*)*[ \t]*[-*+][ \t]+)(\[([ xX])\])([ \t]*.*)$"#,
         options: [.anchorsMatchLines]
     )
 
@@ -43,6 +43,30 @@ enum TaskListRenderer {
             )
         }
         return items
+    }
+
+    private static func checkboxFrame(
+        for item: ValentineTaskItem,
+        in layoutManager: NSLayoutManager,
+        origin: NSPoint,
+        baseFont: NSFont,
+        boxSize: CGFloat,
+        tokenWidth: CGFloat
+    ) -> NSRect? {
+        let glyphIndex = layoutManager.glyphIndexForCharacter(at: item.checkboxRange.location)
+        guard glyphIndex < layoutManager.numberOfGlyphs else { return nil }
+
+        let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil, withoutAdditionalLayout: true)
+        let charLocation = layoutManager.location(forGlyphAt: glyphIndex)
+        let baselineOffset = layoutManager.defaultBaselineOffset(for: baseFont)
+
+        // Coordonnées AppKit inversées (Y vers le bas) :
+        // la ligne de base est à lineRect.minY + baselineOffset, et le centre optique des minuscules est à -xHeight / 2.
+        let opticalCenterY = origin.y + lineRect.minY + baselineOffset - (baseFont.xHeight * 0.5)
+        let boxX = origin.x + lineRect.minX + charLocation.x + max(0, (tokenWidth - boxSize) / 2)
+        let boxY = opticalCenterY - (boxSize / 2)
+
+        return NSRect(x: round(boxX), y: round(boxY), width: boxSize, height: boxSize)
     }
 
     static func drawCheckboxes(in textView: NSTextView, dirtyRect: NSRect) {
@@ -90,16 +114,14 @@ enum TaskListRenderer {
                 continue
             }
 
-            let glyphIndex = layoutManager.glyphIndexForCharacter(at: item.checkboxRange.location)
-            guard glyphIndex < layoutManager.numberOfGlyphs else { continue }
-
-            let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil, withoutAdditionalLayout: true)
-            let charLocation = layoutManager.location(forGlyphAt: glyphIndex)
-
-            let boxX = origin.x + lineRect.minX + charLocation.x + max(0, (tokenWidth - boxSize) / 2)
-            let boxY = origin.y + lineRect.midY - (boxSize / 2)
-            let boxRect = NSRect(x: round(boxX), y: round(boxY), width: boxSize, height: boxSize)
-            guard boxRect.intersects(dirtyRect) else { continue }
+            guard let boxRect = checkboxFrame(
+                for: item,
+                in: layoutManager,
+                origin: origin,
+                baseFont: baseFont,
+                boxSize: boxSize,
+                tokenWidth: tokenWidth
+            ), boxRect.intersects(dirtyRect) else { continue }
 
             let path = NSBezierPath(roundedRect: boxRect, xRadius: 3.5, yRadius: 3.5)
             if item.isChecked {
@@ -142,19 +164,16 @@ enum TaskListRenderer {
                 continue
             }
 
-            let glyphIndex = layoutManager.glyphIndexForCharacter(at: item.checkboxRange.location)
-            guard glyphIndex < layoutManager.numberOfGlyphs else { continue }
+            guard let boxRect = checkboxFrame(
+                for: item,
+                in: layoutManager,
+                origin: origin,
+                baseFont: baseFont,
+                boxSize: boxSize,
+                tokenWidth: tokenWidth
+            ) else { continue }
 
-            let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil, withoutAdditionalLayout: true)
-            let charLocation = layoutManager.location(forGlyphAt: glyphIndex)
-
-            let boxX = origin.x + lineRect.minX + charLocation.x + max(0, (tokenWidth - boxSize) / 2)
-            let hitRect = NSRect(
-                x: boxX - 4,
-                y: origin.y + lineRect.midY - (boxSize / 2) - 4,
-                width: boxSize + 8,
-                height: boxSize + 8
-            )
+            let hitRect = boxRect.insetBy(dx: -4, dy: -4)
             if hitRect.contains(point) {
                 return item
             }

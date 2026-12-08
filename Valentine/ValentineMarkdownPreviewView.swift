@@ -23,6 +23,8 @@ struct ValentineMarkdownPreviewView: View {
     var body: some View {
         ValentineWebViewRepresentable(
             html: renderedHTML,
+            backgroundColor: typography.snapshot.backgroundColor,
+            appearance: typography.snapshot.appearance,
             initialScrollProgress: scrollProgress,
             onScrollProgressChanged: onScrollProgressChanged
         )
@@ -49,153 +51,34 @@ struct ValentineMarkdownPreviewView: View {
         let baseHTML = ValentineMarkdownHTMLConverter.convert(
             markdown: source,
             documentTitle: documentTitle,
-            sourceFileURL: sourceFileURL
+            sourceFileURL: sourceFileURL,
+            backgroundPreset: typography.backgroundPreset
         )
         
-        let themeOverrideCSS: String
+        let squareCornersCSS: String
         switch typography.backgroundPreset {
-        case .valentine:
-            themeOverrideCSS = """
-                <style>
-                  :root {
-                    --accent: #D92E29;
-                    --text: #1B1A18;
-                    --secondary: #69655F;
-                    --border: rgba(217, 46, 41, 0.28);
-                    --surface: rgba(217, 46, 41, 0.065);
-                  }
-                  body { background: #F7F3E8; padding-top: 72px; }
-                  mark { background: rgba(217, 46, 41, 0.14); color: #D92E29; }
-                  code { background: rgba(217, 46, 41, 0.08); }
-                  th { background: rgba(217, 46, 41, 0.08); }
-                  tbody tr:nth-child(even) { background: rgba(27, 26, 24, 0.025); }
-                </style>
-                """
-            
-        case .macintosh1984:
-            themeOverrideCSS = """
-                <style>
-                  :root {
-                    --accent: #000000;
-                    --text: #000000;
-                    --secondary: #595959;
-                    --border: rgba(0, 0, 0, 0.35);
-                    --surface: rgba(0, 0, 0, 0.05);
-                  }
-                  body { background: #FFFFFF; padding-top: 72px; }
-                  mark { background: #000000; color: #FFFFFF; border-radius: 0; }
-                  code { background: rgba(0, 0, 0, 0.07); border-radius: 0; }
-                  pre { border-radius: 0; }
-                  th { background: rgba(0, 0, 0, 0.08); }
-                  tbody tr:nth-child(even) { background: rgba(0, 0, 0, 0.03); }
-                </style>
-                """
-            
-        case .dosBlue:
-            themeOverrideCSS = """
-                <style>
-                  :root {
-                    --accent: #55FFFF;
-                    --text: #FFFFFF;
-                    --secondary: #AAAAAA;
-                    --border: rgba(85, 255, 255, 0.35);
-                    --surface: rgba(0, 0, 0, 0.24);
-                  }
-                  body { background: #0000AA; padding-top: 72px; }
-                  mark { background: #FFFF55; color: #1E1E1E; border-radius: 0; }
-                  code { background: rgba(0, 0, 0, 0.28); border-radius: 0; }
-                  pre { border-radius: 0; }
-                  th { background: rgba(85, 255, 255, 0.16); }
-                  tbody tr:nth-child(even) { background: rgba(0, 0, 0, 0.18); }
-                </style>
-                """
-            
-        case .wordStar:
-            themeOverrideCSS = """
-                <style>
-                  :root {
-                    --accent: #FFFFFF;
-                    --text: #AAAAAA;
-                    --secondary: #787878;
-                    --border: rgba(170, 170, 170, 0.35);
-                    --surface: rgba(255, 255, 255, 0.08);
-                  }
-                  body { background: #000000; padding-top: 72px; }
-                  mark { background: #DCDCDC; color: #000000; border-radius: 0; }
-                  code { background: rgba(255, 255, 255, 0.10); border-radius: 0; }
-                  pre { border-radius: 0; }
-                  th { background: rgba(255, 255, 255, 0.12); }
-                  tbody tr:nth-child(even) { background: rgba(255, 255, 255, 0.04); }
-                </style>
-                """
-            
-        case .greenPhosphor:
-            themeOverrideCSS = """
-                <style>
-                  :root {
-                    --accent: #80FF9E;
-                    --text: #33FF66;
-                    --secondary: #25B84A;
-                    --border: rgba(51, 255, 102, 0.34);
-                    --surface: rgba(51, 255, 102, 0.09);
-                  }
-                  body { background: #050C06; padding-top: 72px; }
-                  mark { background: #33FF66; color: #050C06; border-radius: 0; }
-                  code { background: rgba(51, 255, 102, 0.12); border-radius: 0; }
-                  pre { border-radius: 0; }
-                  th { background: rgba(51, 255, 102, 0.14); }
-                  tbody tr:nth-child(even) { background: rgba(51, 255, 102, 0.05); }
-                </style>
-                """
-            
-        case .amberTerminal:
-            themeOverrideCSS = """
-                <style>
-                  :root {
-                    --accent: #FFD24D;
-                    --text: #FFB000;
-                    --secondary: #BD8000;
-                    --border: rgba(255, 176, 0, 0.34);
-                    --surface: rgba(255, 176, 0, 0.09);
-                  }
-                  body { background: #0F0902; padding-top: 72px; }
-                  mark { background: #FFB000; color: #0F0902; border-radius: 0; }
-                  code { background: rgba(255, 176, 0, 0.12); border-radius: 0; }
-                  pre { border-radius: 0; }
-                  th { background: rgba(255, 176, 0, 0.14); }
-                  tbody tr:nth-child(even) { background: rgba(255, 176, 0, 0.05); }
-                </style>
-                """
-            
-        case .system:
-            themeOverrideCSS = """
-                <style>
-                  body { padding-top: 72px; }
-                  @media (prefers-color-scheme: dark) {
-                    :root {
-                      --accent: #8E8E93;
-                      --text: #E8E8E6;
-                      --secondary: #999999;
-                      --border: rgba(255, 255, 255, 0.16);
-                      --surface: rgba(255, 255, 255, 0.07);
-                    }
-                    body { background: #1E1E20; }
-                    mark { background: rgba(250, 217, 46, 0.28); color: var(--text); }
-                    code { background: rgba(255, 255, 255, 0.09); }
-                    th { background: rgba(255, 255, 255, 0.06); }
-                    tbody tr:nth-child(even) { background: rgba(255, 255, 255, 0.025); }
-                  }
-                </style>
-                """
+        case .macintosh1984, .dosBlue, .wordStar, .greenPhosphor, .amberTerminal:
+            squareCornersCSS = "mark, code, pre, kbd, details, figure img { border-radius: 0; }"
+        case .system, .valentine:
+            squareCornersCSS = ""
         }
         
-        return baseHTML.replacingOccurrences(of: "</head>", with: "\(themeOverrideCSS)\n</head>")
+        let previewOverrideCSS = """
+            <style>
+              body { padding-top: 72px; }
+              \(squareCornersCSS)
+            </style>
+            """
+        
+        return baseHTML.replacingOccurrences(of: "</head>", with: "\(previewOverrideCSS)\n</head>")
     }
     
     // MARK: - Wrapper AppKit WKWebView
     
     private struct ValentineWebViewRepresentable: NSViewRepresentable {
         let html: String
+        let backgroundColor: NSColor
+        let appearance: NSAppearance?
         let initialScrollProgress: Double
         let onScrollProgressChanged: ((Double) -> Void)?
         
@@ -235,12 +118,18 @@ struct ValentineMarkdownPreviewView: View {
             let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 640, height: 480), configuration: config)
             webView.autoresizingMask = [.width, .height]
             webView.navigationDelegate = context.coordinator
+            webView.appearance = appearance
+            webView.underPageBackgroundColor = backgroundColor
             context.coordinator.loadInitial(html: html, into: webView)
             return webView
         }
         
         func updateNSView(_ webView: WKWebView, context: Context) {
             context.coordinator.onScrollProgressChanged = onScrollProgressChanged
+            if webView.appearance?.name != appearance?.name {
+                webView.appearance = appearance
+            }
+            webView.underPageBackgroundColor = backgroundColor
             context.coordinator.update(html: html, into: webView)
         }
         
