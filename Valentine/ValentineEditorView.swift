@@ -31,6 +31,7 @@ struct ValentineEditorView: View {
     }
 
     @StateObject private var selectionOverlay = ValentineSelectionOverlayState()
+    @StateObject private var findController = ValentineFindController()
     @ObservedObject private var typography = ValentineTypographySettings.shared
 
     var body: some View {
@@ -41,7 +42,8 @@ struct ValentineEditorView: View {
                 fileURL: fileURL,
                 isPreviewModeEnabled: isPreviewModeEnabled,
                 scrollProgress: $scrollProgress,
-                selectionOverlay: selectionOverlay
+                selectionOverlay: selectionOverlay,
+                findController: findController
             )
 
             if !isFocusModeEnabled && !isPreviewModeEnabled && selectionOverlay.titlebarHeight > 0 && selectionOverlay.titlebarGlassOpacity > 0.001 {
@@ -53,8 +55,28 @@ struct ValentineEditorView: View {
                 .zIndex(10)
             }
 
+            if findController.isPresented && !isPreviewModeEnabled {
+                HStack {
+                    Spacer()
+                    ValentineFindReplaceBar(controller: findController)
+                }
+                .padding(.top, isFocusModeEnabled ? 20 : max(52, selectionOverlay.titlebarHeight + 8))
+                .padding(.trailing, 18)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+                .zIndex(30)
+            }
+
             bottomPaletteOverlay
         }
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: findController.isPresented)
+        .modifier(
+            ValentineFindEventsModifier(
+                findController: findController,
+                text: text,
+                fileURL: fileURL,
+                isPreviewModeEnabled: isPreviewModeEnabled
+            )
+        )
         .overlay(alignment: .bottomTrailing) {
             if !isPreviewModeEnabled {
                 ValentineEditorStatusHUD(text: text)
@@ -90,6 +112,47 @@ struct ValentineEditorView: View {
     }
 }
 
+private struct ValentineFindEventsModifier: ViewModifier {
+    @ObservedObject var findController: ValentineFindController
+    let text: String
+    let fileURL: URL?
+    let isPreviewModeEnabled: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .valentineShowFind)) { _ in
+                guard !isPreviewModeEnabled else { return }
+                findController.open(showReplace: false)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .valentineShowFindAndReplace)) { _ in
+                guard !isPreviewModeEnabled else { return }
+                findController.open(showReplace: true)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .valentineFindNext)) { _ in
+                guard !isPreviewModeEnabled else { return }
+                findController.findNext()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .valentineFindPrevious)) { _ in
+                guard !isPreviewModeEnabled else { return }
+                findController.findPrevious()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .valentineUseSelectionForFind)) { _ in
+                guard !isPreviewModeEnabled else { return }
+                findController.useSelectionForFind()
+            }
+            .onChange(of: text) { _, _ in
+                if findController.isPresented {
+                    findController.refreshMatches(selectNearestToCaret: false)
+                }
+            }
+            .onChange(of: fileURL) { _, _ in
+                if findController.isPresented {
+                    findController.refreshMatches(selectNearestToCaret: true)
+                }
+            }
+    }
+}
+
 private struct ValentineEditorRepresentable: NSViewRepresentable {
     @Binding var text: String
     @Binding var isModified: Bool
@@ -97,6 +160,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
     var isPreviewModeEnabled: Bool
     @Binding var scrollProgress: Double
     @ObservedObject var selectionOverlay: ValentineSelectionOverlayState
+    @ObservedObject var findController: ValentineFindController
     @ObservedObject var typography = ValentineTypographySettings.shared
     @FocusedValue(\.textView) private var focusedTextView
 
@@ -207,6 +271,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textContainer: existingContainer
         )
         textView.activeDocumentURL = fileURL
+        findController.textView = textView
         textView.onToggleHeadingFold = { [weak textView, weak coordinator = context.coordinator] viewPoint in
             guard let textView, let coordinator else { return false }
             return coordinator.toggleHeadingFold(at: viewPoint, in: textView)
@@ -314,6 +379,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.updateFileURL(fileURL)
         guard let textView = nsView.documentView as? ValentineTextView else { return }
         textView.activeDocumentURL = fileURL
+        findController.textView = textView
 
         // Ne jamais interrompre une touche morte ou une composition clavier en cours (^, ¨, `, etc.)
         if textView.hasMarkedText() {

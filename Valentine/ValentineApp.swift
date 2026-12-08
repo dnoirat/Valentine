@@ -30,6 +30,11 @@ extension Notification.Name {
     static let valentineExportPDF = Notification.Name("valentineExportPDF")
     static let valentineFormatTaskList = Notification.Name("valentineFormatTaskList")
     static let valentinePrintDocument = Notification.Name("valentinePrintDocument")
+    static let valentineShowFind = Notification.Name("valentineShowFind")
+    static let valentineShowFindAndReplace = Notification.Name("valentineShowFindAndReplace")
+    static let valentineFindNext = Notification.Name("valentineFindNext")
+    static let valentineFindPrevious = Notification.Name("valentineFindPrevious")
+    static let valentineUseSelectionForFind = Notification.Name("valentineUseSelectionForFind")
 }
 
 final class ValentineWorkspaceDocumentState: ObservableObject {
@@ -560,9 +565,10 @@ struct ValentineApp: App {
             ValentineSidebarCommands()
             ValentineFileCommands()
             ValentinePrintCommands()
+            ValentineFindCommands()
             ValentineViewCommands()
             ValentineMarkupCommands()
-        }
+                }
 
         Settings {
             ValentineSettingsView()
@@ -638,6 +644,43 @@ private struct ValentinePrintCommands: Commands {
                 NotificationCenter.default.post(name: .valentinePrintDocument, object: nil)
             }
             .keyboardShortcut("p", modifiers: [.command])
+        }
+    }
+}
+
+private struct ValentineFindCommands: Commands {
+    var body: some Commands {
+        CommandGroup(after: .textEditing) {
+            Menu("Rechercher") {
+                Button("Rechercher…") {
+                    NotificationCenter.default.post(name: .valentineShowFind, object: nil)
+                }
+                .keyboardShortcut("f", modifiers: [.command])
+
+                Button("Rechercher et remplacer…") {
+                    NotificationCenter.default.post(name: .valentineShowFindAndReplace, object: nil)
+                }
+                .keyboardShortcut("f", modifiers: [.command, .option])
+
+                Divider()
+
+                Button("Rechercher le suivant") {
+                    NotificationCenter.default.post(name: .valentineFindNext, object: nil)
+                }
+                .keyboardShortcut("g", modifiers: [.command])
+
+                Button("Rechercher le précédent") {
+                    NotificationCenter.default.post(name: .valentineFindPrevious, object: nil)
+                }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+
+                Divider()
+
+                Button("Rechercher la sélection") {
+                    NotificationCenter.default.post(name: .valentineUseSelectionForFind, object: nil)
+                }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+            }
         }
     }
 }
