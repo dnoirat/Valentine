@@ -155,42 +155,42 @@ enum HeadingRenderer {
     }
 
     /// Retourne le rectangle cliquable du triangle d'un titre donné.
-        static func badgeRect(for heading: ValentineRenderedHeading, in textView: NSTextView) -> NSRect? {
-            guard let layoutManager = textView.layoutManager else { return nil }
+    static func badgeRect(for heading: ValentineRenderedHeading, in textView: NSTextView) -> NSRect? {
+        guard let layoutManager = textView.layoutManager else { return nil }
 
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: heading.lineRange, actualCharacterRange: nil)
-            guard glyphRange.length > 0 else { return nil }
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: heading.lineRange, actualCharacterRange: nil)
+        guard glyphRange.length > 0 else { return nil }
 
-            var firstLineRect: NSRect?
-            var firstGlyphIndex: Int?
-            layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, _, _, lineGlyphRange, stop in
-                firstLineRect = lineRect
-                firstGlyphIndex = lineGlyphRange.location
-                stop.pointee = true
-            }
-            guard let lineRect = firstLineRect, let glyphIdx = firstGlyphIndex else { return nil }
-
-            let origin = textView.textContainerOrigin
-            let linePadding = textView.textContainer?.lineFragmentPadding ?? 5
-            let textLeftX = origin.x + linePadding
-            let snapshot = ValentineTypographySettings.shared.snapshot
-            let titleFont = headingFont(for: heading.level, snapshot: snapshot)
-
-            let badgeHeight: CGFloat = 28
-            let badgeWidth: CGFloat = 32
-            let marginGap: CGFloat = 10
-
-            let glyphBaselineOffset = layoutManager.location(forGlyphAt: glyphIdx).y
-            let baselineY = lineRect.minY + origin.y + glyphBaselineOffset
-            let capCenterY = baselineY - (titleFont.capHeight / 2)
-
-            return NSRect(
-                x: floor(textLeftX - badgeWidth - marginGap),
-                y: round(capCenterY - (badgeHeight / 2)),
-                width: badgeWidth,
-                height: badgeHeight
-            )
+        var firstLineRect: NSRect?
+        var firstGlyphIndex: Int?
+        layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, _, _, lineGlyphRange, stop in
+            firstLineRect = lineRect
+            firstGlyphIndex = lineGlyphRange.location
+            stop.pointee = true
         }
+        guard let lineRect = firstLineRect, let glyphIdx = firstGlyphIndex else { return nil }
+
+        let origin = textView.textContainerOrigin
+        let linePadding = textView.textContainer?.lineFragmentPadding ?? 5
+        let textLeftX = origin.x + linePadding
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let titleFont = headingFont(for: heading.level, snapshot: snapshot)
+
+        let badgeHeight: CGFloat = 28
+        let badgeWidth: CGFloat = 32
+        let marginGap: CGFloat = 10
+
+        let glyphBaselineOffset = layoutManager.location(forGlyphAt: glyphIdx).y
+        let baselineY = lineRect.minY + origin.y + glyphBaselineOffset
+        let capCenterY = baselineY - (titleFont.capHeight / 2)
+
+        return NSRect(
+            x: floor(textLeftX - badgeWidth - marginGap),
+            y: round(capCenterY - (badgeHeight / 2)),
+            width: badgeWidth,
+            height: badgeHeight
+        )
+    }
 
     /// Vérifie si un point de la vue survole un triangle de titre.
     static func headingBadge(at viewPoint: NSPoint, in textView: NSTextView) -> ValentineRenderedHeading? {
@@ -480,7 +480,7 @@ enum HeadingRenderer {
         ]
         let size = sizes[level] ?? snapshot.fontSize
         let weight: NSFont.Weight = level >= 5 ? .regular : .bold
-        return snapshot.fontFamily.makeFont(size: size, weight: weight)
+        return snapshot.headingFont(size: size, weight: weight)
     }
 
     static func drawBadges(in textView: NSTextView, dirtyRect: NSRect) {
@@ -650,9 +650,9 @@ enum HeadingRenderer {
         guard let lineRect = lastLineRect, let usedRect = lastUsedRect, let glyphIdx = lastGlyphIndex else { return }
 
         let origin = textView.textContainerOrigin
-                let titleFont = headingFont(for: heading.level, snapshot: snapshot)
-                let baselineOffset = layoutManager.typesetter.baselineOffset(in: layoutManager, glyphIndex: glyphIdx)
-                let baselineY = lineRect.minY + origin.y + baselineOffset
+        let titleFont = headingFont(for: heading.level, snapshot: snapshot)
+        let baselineOffset = layoutManager.typesetter.baselineOffset(in: layoutManager, glyphIndex: glyphIdx)
+        let baselineY = lineRect.minY + origin.y + baselineOffset
         let pillFont = snapshot.fontFamily.makeFont(size: max(12, round(titleFont.pointSize * 0.45)), weight: .bold)
         let pillLabel = " … " as NSString
         let pillAttrs: [NSAttributedString.Key: Any] = [

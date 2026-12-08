@@ -254,8 +254,8 @@ final class MarkdownHighlighter {
                 expanded = NSUnionRange(expanded, image.lineRange)
             }
             if nsText.substring(with: expanded).contains("#") {
-                            expanded = NSUnionRange(expanded, NSRange(location: expanded.location, length: fullLength - expanded.location))
-                        }
+                expanded = NSUnionRange(expanded, NSRange(location: expanded.location, length: fullLength - expanded.location))
+            }
             if let textView, !scannedHeadings.isEmpty {
                 for (idx, item) in scannedHeadings.enumerated() where HeadingRenderer.isHeadingCollapsed(at: item.lineRange.location, in: textView) {
                     let foldRange = HeadingRenderer.foldableContentRange(forHeadingAt: idx, in: scannedHeadings, textLength: nsText.length)
@@ -576,7 +576,14 @@ final class MarkdownHighlighter {
             }
 
             if isCaretOnLine {
-                textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: markerRange)
+                let markerFont = self.typography.fontFamily.makeFont(
+                    size: headingFont.pointSize,
+                    weight: level >= 5 ? .regular : .bold
+                )
+                textStorage.addAttributes([
+                    .font: markerFont,
+                    .foregroundColor: self.syntaxColor
+                ], range: markerRange)
             } else {
                 self.hideRange(markerRange, in: textStorage)
             }
@@ -791,7 +798,13 @@ final class MarkdownHighlighter {
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
 
-            textStorage.addAttribute(.font, value: self.boldItalicFont, range: contentRange)
+            if let heading = textStorage.attribute(.valentineHeading, at: contentRange.location, effectiveRange: nil) as? ValentineRenderedHeading {
+                let hSize = self.headingFonts[heading.level]?.pointSize ?? self.typography.fontSize
+                let hFont = self.typography.headingFont(size: hSize, weight: .bold, italic: true)
+                textStorage.addAttribute(.font, value: hFont, range: contentRange)
+            } else {
+                textStorage.addAttribute(.font, value: self.boldItalicFont, range: contentRange)
+            }
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
         }
@@ -808,7 +821,13 @@ final class MarkdownHighlighter {
 
             let existingFont = textStorage.attribute(.font, at: contentRange.location, effectiveRange: nil) as? NSFont
             let isAlreadyItalic = existingFont?.fontDescriptor.symbolicTraits.contains(.italic) ?? false
-            textStorage.addAttribute(.font, value: isAlreadyItalic ? self.boldItalicFont : self.boldFont, range: contentRange)
+            if let heading = textStorage.attribute(.valentineHeading, at: contentRange.location, effectiveRange: nil) as? ValentineRenderedHeading {
+                let hSize = self.headingFonts[heading.level]?.pointSize ?? self.typography.fontSize
+                let hFont = self.typography.headingFont(size: hSize, weight: .bold, italic: isAlreadyItalic)
+                textStorage.addAttribute(.font, value: hFont, range: contentRange)
+            } else {
+                textStorage.addAttribute(.font, value: isAlreadyItalic ? self.boldItalicFont : self.boldFont, range: contentRange)
+            }
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
         }
@@ -821,7 +840,14 @@ final class MarkdownHighlighter {
 
             let existingFont = textStorage.attribute(.font, at: contentRange.location, effectiveRange: nil) as? NSFont
             let isAlreadyBold = existingFont?.fontDescriptor.symbolicTraits.contains(.bold) ?? false
-            textStorage.addAttribute(.font, value: isAlreadyBold ? self.boldItalicFont : self.italicFont, range: contentRange)
+            if let heading = textStorage.attribute(.valentineHeading, at: contentRange.location, effectiveRange: nil) as? ValentineRenderedHeading {
+                let hSize = self.headingFonts[heading.level]?.pointSize ?? self.typography.fontSize
+                let baseWeight: NSFont.Weight = (heading.level < 5 || isAlreadyBold) ? .bold : .regular
+                let hFont = self.typography.headingFont(size: hSize, weight: baseWeight, italic: true)
+                textStorage.addAttribute(.font, value: hFont, range: contentRange)
+            } else {
+                textStorage.addAttribute(.font, value: isAlreadyBold ? self.boldItalicFont : self.italicFont, range: contentRange)
+            }
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: openMarker)
             textStorage.addAttribute(.foregroundColor, value: self.syntaxColor, range: closeMarker)
         }
@@ -1218,7 +1244,7 @@ final class MarkdownHighlighter {
         for level in 1...6 {
             let size = sizes[level] ?? typography.fontSize
             let weight: NSFont.Weight = level >= 5 ? .regular : .bold
-            result[level] = typography.fontFamily.makeFont(size: size, weight: weight)
+            result[level] = typography.headingFont(size: size, weight: weight)
         }
         return result
     }

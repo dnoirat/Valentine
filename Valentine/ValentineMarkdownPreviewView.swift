@@ -48,12 +48,13 @@ struct ValentineMarkdownPreviewView: View {
     }
     
     private func buildThemedHTML(from source: String) -> String {
-        let baseHTML = ValentineMarkdownHTMLConverter.convert(
-            markdown: source,
-            documentTitle: documentTitle,
-            sourceFileURL: sourceFileURL,
-            backgroundPreset: typography.backgroundPreset
-        )
+            let baseHTML = ValentineMarkdownHTMLConverter.convert(
+                markdown: source,
+                documentTitle: documentTitle,
+                sourceFileURL: sourceFileURL,
+                backgroundPreset: typography.backgroundPreset,
+                headingFontFamily: typography.headingFontFamily
+            )
         
         let squareCornersCSS: String
         switch typography.backgroundPreset {

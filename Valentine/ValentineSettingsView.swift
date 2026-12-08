@@ -125,39 +125,39 @@ private struct ValentineAppearanceSettingsTab: View {
     private let columnWidthPresets = ValentineColumnWidthPreset.allCases
     private let indentPresets = ValentineFirstLineIndentPreset.allCases
     private let backgroundPresets = ValentineBackgroundPreset.allCases
-
     private let paragraphSpacingPresets = ValentineParagraphSpacingPreset.allCases
 
-        private var isDefaultAppearance: Bool {
-            typography.fontFamily == .courierPrime
-                && typography.sizePreset == .m
-                && typography.lineSpacingPreset == .oneHalf
-                && typography.paragraphSpacingPreset == .half
-                && typography.columnWidthPreset == .sixtyFour
-                && typography.firstLineIndentPreset == .none
-                && typography.backgroundPreset == .system
-        }
+    private var isDefaultAppearance: Bool {
+        typography.fontFamily == .courierPrime
+            && typography.headingFontFamily == .sameAsBody
+            && typography.sizePreset == .m
+            && typography.lineSpacingPreset == .oneHalf
+            && typography.paragraphSpacingPreset == .half
+            && typography.columnWidthPreset == .sixtyFour
+            && typography.firstLineIndentPreset == .none
+            && typography.backgroundPreset == .system
+    }
 
-        private var paragraphSpacingIndex: Int {
-            paragraphSpacingPresets.firstIndex(of: typography.paragraphSpacingPreset) ?? 1
-        }
+    private var paragraphSpacingIndex: Int {
+        paragraphSpacingPresets.firstIndex(of: typography.paragraphSpacingPreset) ?? 1
+    }
 
-        private var paragraphSpacingIndexBinding: Binding<Double> {
-            Binding(
-                get: { Double(paragraphSpacingIndex) },
-                set: { newValue in
-                    let index = min(max(Int(newValue.rounded()), 0), paragraphSpacingPresets.count - 1)
-                    let targetPreset = paragraphSpacingPresets[index]
-                    guard targetPreset != typography.paragraphSpacingPreset else { return }
-                    DispatchQueue.main.async {
-                        withAnimation(tactileSpring) {
-                            typography.paragraphSpacingPreset = targetPreset
-                        }
+    private var paragraphSpacingIndexBinding: Binding<Double> {
+        Binding(
+            get: { Double(paragraphSpacingIndex) },
+            set: { newValue in
+                let index = min(max(Int(newValue.rounded()), 0), paragraphSpacingPresets.count - 1)
+                let targetPreset = paragraphSpacingPresets[index]
+                guard targetPreset != typography.paragraphSpacingPreset else { return }
+                DispatchQueue.main.async {
+                    withAnimation(tactileSpring) {
+                        typography.paragraphSpacingPreset = targetPreset
                     }
                 }
-            )
-        }
-    
+            }
+        )
+    }
+
     private var sizeIndex: Int {
         sizePresets.firstIndex(of: typography.sizePreset) ?? 2
     }
@@ -280,32 +280,60 @@ private struct ValentineAppearanceSettingsTab: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 14) {
-                            sectionHeader("TYPOGRAPHIE")
+                sectionHeader("TYPOGRAPHIE")
 
-                            HStack {
-                                Text("Police")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(.primary)
+                HStack {
+                    Text("Police")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
 
-                                Spacer()
+                    Spacer()
 
-                                Picker("", selection: $typography.fontFamily) {
-                                    ForEach(ValentineFontFamily.allCases) { family in
-                                        Text(family.title)
-                                            .font(Font(family.makeFont(size: 12)))
-                                            .tag(family)
-                                    }
-                                }
-                                .labelsHidden()
-                                .pickerStyle(.menu)
-                                .frame(width: 190, alignment: .trailing)
-                            }
+                    Picker("", selection: $typography.fontFamily) {
+                        ForEach(ValentineFontFamily.allCases) { family in
+                            Text(family.title)
+                                .font(Font(family.makeFont(size: 12)))
+                                .tag(family)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 190, alignment: .trailing)
+                }
 
-                            settingBlock(
-                                title: "Taille de police",
-                                value: "\(typography.sizePreset.rawValue) · \(Int(typography.fontSize)) pt"
-                            ) {
-                                
+                HStack {
+                    Text("Police des titres")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
+
+                    Spacer()
+
+                    Picker("", selection: $typography.headingFontFamily) {
+                        Text(ValentineHeadingFontFamily.sameAsBody.title)
+                            .font(Font(typography.fontFamily.makeFont(size: 12)))
+                            .tag(ValentineHeadingFontFamily.sameAsBody)
+
+                        Divider()
+
+                        ForEach(ValentineHeadingFontFamily.allCases.filter { $0 != .sameAsBody }) { family in
+                            Text(family.title)
+                                .font(Font(family.makeFont(
+                                    size: 12,
+                                    weight: .regular,
+                                    bodyFontFamily: typography.fontFamily
+                                )))
+                                .tag(family)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 190, alignment: .trailing)
+                }
+
+                settingBlock(
+                    title: "Taille de police",
+                    value: "\(typography.sizePreset.rawValue) · \(Int(typography.fontSize)) pt"
+                ) {
                     tickSlider(
                         value: sizeIndexBinding,
                         labels: sizePresets.map(\.rawValue),
@@ -333,24 +361,25 @@ private struct ValentineAppearanceSettingsTab: View {
                         }
                     )
                 }
-                
+
                 settingBlock(
-                                    title: "Espacement des paragraphes",
-                                    value: typography.paragraphSpacingPreset == .none
-                                        ? "0 em"
-                                        : "\(typography.paragraphSpacingPreset.rawValue) em"
-                                ) {
-                                    tickSlider(
-                                        value: paragraphSpacingIndexBinding,
-                                        labels: paragraphSpacingPresets.map(\.rawValue),
-                                        selectedIndex: paragraphSpacingIndex,
-                                        onSelect: { index in
-                                            withAnimation(tactileSpring) {
-                                                typography.paragraphSpacingPreset = paragraphSpacingPresets[index]
-                                            }
-                                        }
-                                    )
-                                }
+                    title: "Espacement des paragraphes",
+                    value: typography.paragraphSpacingPreset == .none
+                        ? "0 em"
+                        : "\(typography.paragraphSpacingPreset.rawValue) em"
+                ) {
+                    tickSlider(
+                        value: paragraphSpacingIndexBinding,
+                        labels: paragraphSpacingPresets.map(\.rawValue),
+                        selectedIndex: paragraphSpacingIndex,
+                        onSelect: { index in
+                            withAnimation(tactileSpring) {
+                                typography.paragraphSpacingPreset = paragraphSpacingPresets[index]
+                            }
+                        }
+                    )
+                }
+
                 settingBlock(
                     title: "Largeur de ligne",
                     value: "\(typography.columnWidthCharacters) car."

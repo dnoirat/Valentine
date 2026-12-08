@@ -756,8 +756,96 @@ enum ValentineFontFamily: String, CaseIterable, Identifiable {
     }
 }
 
+enum ValentineHeadingFontFamily: String, CaseIterable, Identifiable {
+    case sameAsBody = "sameAsBody"
+    case libreBaskerville = "libreBaskerville"
+    case newYork = "newYork"
+    case sfPro = "sfPro"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .sameAsBody:       return "Identique au texte"
+        case .libreBaskerville: return "Libre Baskerville"
+        case .newYork:          return "New York"
+        case .sfPro:            return "SF Pro"
+        }
+    }
+
+    func cssFontFamily(bodyFont: ValentineFontFamily) -> String {
+        switch self {
+        case .sameAsBody:
+            return "'\(bodyFont.title)', monospace"
+        case .libreBaskerville:
+            return "'Libre Baskerville', Baskerville, Georgia, serif"
+        case .newYork:
+            return "ui-serif, 'New York', Baskerville, Georgia, serif"
+        case .sfPro:
+            return "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', sans-serif"
+        }
+    }
+
+    func makeFont(
+        size: CGFloat,
+        weight: NSFont.Weight = .bold,
+        italic: Bool = false,
+        bodyFontFamily: ValentineFontFamily
+    ) -> NSFont {
+        switch self {
+        case .sameAsBody:
+            return bodyFontFamily.makeFont(size: size, weight: weight, italic: italic)
+
+        case .libreBaskerville:
+            let isBold = weight.rawValue >= NSFont.Weight.semibold.rawValue
+            let postScriptName: String
+            switch (isBold, italic) {
+            case (false, false): postScriptName = "LibreBaskerville-Regular"
+            case (true, false):  postScriptName = "LibreBaskerville-Bold"
+            case (false, true):  postScriptName = "LibreBaskerville-Italic"
+            case (true, true):   postScriptName = "LibreBaskerville-Bold"
+            }
+
+            if let customFont = NSFont(name: postScriptName, size: size)
+                ?? NSFont(name: "LibreBaskerville-Regular", size: size) {
+                if isBold && italic {
+                    return NSFontManager.shared.convert(customFont, toHaveTrait: .italicFontMask)
+                }
+                return customFont
+            }
+
+            var fallback = NSFont(name: "Baskerville", size: size)
+                ?? NSFont(name: "Georgia", size: size)
+                ?? NSFont.systemFont(ofSize: size, weight: weight)
+            if isBold {
+                fallback = NSFontManager.shared.convert(fallback, toHaveTrait: .boldFontMask)
+            }
+            if italic {
+                fallback = NSFontManager.shared.convert(fallback, toHaveTrait: .italicFontMask)
+            }
+            return fallback
+
+        case .newYork:
+            let base = NSFont.systemFont(ofSize: size, weight: weight)
+            guard let serifDescriptor = base.fontDescriptor.withDesign(.serif) else {
+                return base
+            }
+            let finalDescriptor = italic
+                ? serifDescriptor.withSymbolicTraits(.italic)
+                : serifDescriptor
+            return NSFont(descriptor: finalDescriptor, size: size) ?? base
+
+        case .sfPro:
+            let base = NSFont.systemFont(ofSize: size, weight: weight)
+            guard italic else { return base }
+            let italicDescriptor = base.fontDescriptor.withSymbolicTraits(.italic)
+            return NSFont(descriptor: italicDescriptor, size: size) ?? base
+        }
+    }
+}
 struct ValentineTypographySnapshot: Equatable {
     let fontFamily: ValentineFontFamily
+    let headingFontFamily: ValentineHeadingFontFamily
     let fontSize: CGFloat
     let lineSpacing: CGFloat
     let paragraphSpacing: CGFloat
@@ -794,6 +882,15 @@ struct ValentineTypographySnapshot: Equatable {
         backgroundPreset.usesThemedAccents
     }
 
+    func headingFont(size: CGFloat, weight: NSFont.Weight = .bold, italic: Bool = false) -> NSFont {
+        headingFontFamily.makeFont(
+            size: size,
+            weight: weight,
+            italic: italic,
+            bodyFontFamily: fontFamily
+        )
+    }
+
     static let `default`: ValentineTypographySnapshot = {
         let size = ValentineFontSizePreset.m.points
         let font = ValentineFontFamily.courierPrime.makeFont(size: size)
@@ -804,6 +901,7 @@ struct ValentineTypographySnapshot: Equatable {
         let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
         return ValentineTypographySnapshot(
             fontFamily: .courierPrime,
+            headingFontFamily: .sameAsBody,
             fontSize: size,
             lineSpacing: spacing,
             paragraphSpacing: pSpacing,
@@ -837,6 +935,7 @@ final class ValentineTypographySettings: ObservableObject {
         static let smartEllipsis = "valentine.typography.smartEllipsis"
         static let smartEmDash = "valentine.typography.smartEmDash"
         static let fontFamily = "valentine.typography.fontFamily"
+        static let headingFontFamily = "valentine.typography.headingFontFamily"
     }
 
     @Published var paragraphSpacingPreset: ValentineParagraphSpacingPreset {
@@ -917,6 +1016,12 @@ final class ValentineTypographySettings: ObservableObject {
         }
     }
 
+    @Published var headingFontFamily: ValentineHeadingFontFamily {
+        didSet {
+            UserDefaults.standard.set(headingFontFamily.rawValue, forKey: Keys.headingFontFamily)
+        }
+    }
+
     private init() {
         let defaults = UserDefaults.standard
 
@@ -932,6 +1037,13 @@ final class ValentineTypographySettings: ObservableObject {
             self.fontFamily = savedFont
         } else {
             self.fontFamily = .courierPrime
+        }
+
+        if let rawHeadingFont = defaults.string(forKey: Keys.headingFontFamily),
+           let savedHeadingFont = ValentineHeadingFontFamily(rawValue: rawHeadingFont) {
+            self.headingFontFamily = savedHeadingFont
+        } else {
+            self.headingFontFamily = .sameAsBody
         }
 
         if let rawSpacing = defaults.string(forKey: Keys.lineSpacingPreset),
@@ -1005,6 +1117,7 @@ final class ValentineTypographySettings: ObservableObject {
 
         return ValentineTypographySnapshot(
             fontFamily: fontFamily,
+            headingFontFamily: headingFontFamily,
             fontSize: fontSize,
             lineSpacing: spacing,
             paragraphSpacing: pSpacing,
@@ -1040,6 +1153,7 @@ final class ValentineTypographySettings: ObservableObject {
 
     func resetAppearanceToDefaults() {
         fontFamily = .courierPrime
+        headingFontFamily = .sameAsBody
         sizePreset = .m
         lineSpacingPreset = .oneHalf
         paragraphSpacingPreset = .half

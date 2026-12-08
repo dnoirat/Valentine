@@ -61,6 +61,18 @@ enum ValentineCoreGraphicsPDFRenderer {
         }
         return font
     }
+    
+    private static func makePDFHeadingFont(
+            size: CGFloat,
+            weight: NSFont.Weight = .bold,
+            italic: Bool = false,
+            snapshot: ValentineTypographySnapshot
+        ) -> NSFont {
+            guard snapshot.headingFontFamily != .sameAsBody else {
+                return makePDFFont(size: size, weight: weight, italic: italic)
+            }
+            return snapshot.headingFont(size: size, weight: weight, italic: italic)
+        }
 
     private static func quoteMetrics(for depth: Int) -> (clampedDepth: Int, leftX: CGFloat, availableWidth: CGFloat) {
         let clamped = max(0, min(depth, 6))
@@ -92,6 +104,7 @@ enum ValentineCoreGraphicsPDFRenderer {
         let parsed = ValentinePDFMarkdownParser.parseElements(from: markdown, sourceFileURL: sourceFileURL)
         let elements = parsed.elements
         let footnoteNumbers = parsed.footnoteNumbers
+        let typographySnapshot = ValentineTypographySettings.shared.snapshot
 
         let pdfData = NSMutableData()
         var mediaBox = CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight)
@@ -135,8 +148,9 @@ enum ValentineCoreGraphicsPDFRenderer {
                     6: 12.5
                 ]
                 let hSize = sizes[level] ?? 11.0
-                let hFont = makePDFFont(size: hSize, weight: level <= 4 ? .bold : .regular)
-                let hItalic = makePDFFont(size: hSize, weight: level <= 4 ? .bold : .regular, italic: true)
+                let hWeight: NSFont.Weight = level <= 4 ? .bold : .regular
+                let hFont = makePDFHeadingFont(size: hSize, weight: hWeight, italic: false, snapshot: typographySnapshot)
+                let hItalic = makePDFHeadingFont(size: hSize, weight: hWeight, italic: true, snapshot: typographySnapshot)
                 let hColor = level >= 5 ? secondaryColor : inkColor
 
                 let spaceBefore: CGFloat = isFirstOnPage ? 0 : (quoteDepth > 0 ? 8 : (level <= 2 ? 16 : 12))

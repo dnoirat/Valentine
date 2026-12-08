@@ -25,11 +25,12 @@ enum ValentineMarkdownHTMLConverter {
     )
 
     static func convert(
-        markdown: String,
-        documentTitle: String,
-        sourceFileURL: URL?,
-        backgroundPreset: ValentineBackgroundPreset = ValentineTypographySettings.shared.backgroundPreset
-    ) -> String {
+            markdown: String,
+            documentTitle: String,
+            sourceFileURL: URL?,
+            backgroundPreset: ValentineBackgroundPreset = ValentineTypographySettings.shared.backgroundPreset,
+            headingFontFamily: ValentineHeadingFontFamily = ValentineTypographySettings.shared.headingFontFamily
+        ) -> String {
         let cleanedMarkdown = stripCommentsOutsideCode(in: markdown)
             .replacingOccurrences(of: "<<", with: "«")
             .replacingOccurrences(of: ">>", with: "»")
@@ -137,11 +138,12 @@ enum ValentineMarkdownHTMLConverter {
             }
         }
 
-        return wrapInDocumentTemplate(
-            title: documentTitle,
-            bodyHTML: bodyHTML,
-            backgroundPreset: backgroundPreset
-        )
+            return wrapInDocumentTemplate(
+                        title: documentTitle,
+                        bodyHTML: bodyHTML,
+                        backgroundPreset: backgroundPreset,
+                        headingFontFamily: headingFontFamily
+            )
     }
 
     private static func parseFenceOpener(_ trimmedLine: String) -> (char: Character, length: Int, info: String)? {
@@ -1249,46 +1251,91 @@ enum ValentineMarkdownHTMLConverter {
         }
     }
 
+    private static func headingTypographyCSS(for headingFontFamily: ValentineHeadingFontFamily) -> (fontFaceRules: String, headingFontRule: String) {
+            switch headingFontFamily {
+            case .sameAsBody:
+                return ("", "")
+
+            case .newYork:
+                return ("", "font-family: ui-serif, 'New York', Baskerville, Georgia, serif;")
+
+            case .sfPro:
+                return ("", "font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', sans-serif;")
+
+            case .libreBaskerville:
+                let variants: [(resource: String, weight: Int, style: String)] = [
+                    ("LibreBaskerville-Regular", 400, "normal"),
+                    ("LibreBaskerville-Bold", 700, "normal"),
+                    ("LibreBaskerville-Italic", 400, "italic")
+                ]
+                var rules: [String] = []
+                for variant in variants {
+                    let url = Bundle.main.url(forResource: variant.resource, withExtension: "ttf", subdirectory: "fonts")
+                        ?? Bundle.main.url(forResource: variant.resource, withExtension: "ttf")
+                    if let url, let data = try? Data(contentsOf: url) {
+                        let base64 = data.base64EncodedString()
+                        rules.append("""
+                          @font-face {
+                            font-family: 'Libre Baskerville';
+                            src: url('data:font/ttf;base64,\(base64)') format('truetype');
+                            font-weight: \(variant.weight);
+                            font-style: \(variant.style);
+                            font-display: swap;
+                          }
+                        """)
+                    }
+                }
+                return (
+                    rules.joined(separator: "\n"),
+                    "font-family: 'Libre Baskerville', Baskerville, Georgia, serif;"
+                )
+            }
+        }
+    
     private static func wrapInDocumentTemplate(
-        title: String,
-        bodyHTML: String,
-        backgroundPreset: ValentineBackgroundPreset
-    ) -> String {
-        let escapedTitle = escapeHTML(title)
-        let theme = themeCSSBlock(for: backgroundPreset)
-        return """
-        <!DOCTYPE html>
-        <html lang="fr">
-        <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <meta name="color-scheme" content="\(theme.colorSchemeMeta)">
-        <title>\(escapedTitle)</title>
-        <style>
-        \(theme.cssVariables)
-          * {
-            box-sizing: border-box;
-          }
-          body {
-            margin: 0;
-            padding: 48px 28px 64px;
-            background: var(--bg);
-            color: var(--text);
-            font-family: Arial, "Helvetica Neue", Helvetica, -apple-system, sans-serif;
-            font-size: 16px;
-            line-height: 1.68;
-            -webkit-font-smoothing: antialiased;
-          }
-          main {
-            max-width: 68ch;
-            margin: 0 auto;
-          }
-          h1, h2, h3, h4, h5, h6 {
-            line-height: 1.25;
-            margin: 1.5em 0 0.55em;
-            font-weight: 700;
-            color: var(--text);
-          }
+            title: String,
+            bodyHTML: String,
+            backgroundPreset: ValentineBackgroundPreset,
+            headingFontFamily: ValentineHeadingFontFamily
+        ) -> String {
+            let escapedTitle = escapeHTML(title)
+            let theme = themeCSSBlock(for: backgroundPreset)
+            let headingTypo = headingTypographyCSS(for: headingFontFamily)
+            return """
+            <!DOCTYPE html>
+            <html lang="fr">
+            <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <meta name="color-scheme" content="\(theme.colorSchemeMeta)">
+            <title>\(escapedTitle)</title>
+            <style>
+            \(headingTypo.fontFaceRules)
+            \(theme.cssVariables)
+              * {
+                box-sizing: border-box;
+              }
+              body {
+                margin: 0;
+                padding: 48px 28px 64px;
+                background: var(--bg);
+                color: var(--text);
+                font-family: Arial, "Helvetica Neue", Helvetica, -apple-system, sans-serif;
+                font-size: 16px;
+                line-height: 1.68;
+                -webkit-font-smoothing: antialiased;
+              }
+              main {
+                max-width: 68ch;
+                margin: 0 auto;
+              }
+              h1, h2, h3, h4, h5, h6 {
+                \(headingTypo.headingFontRule)
+                line-height: 1.25;
+                margin: 1.5em 0 0.55em;
+                font-weight: 700;
+                color: var(--text);
+              }
           h1 { font-size: 40px; margin-top: 0; }
           h2 { font-size: 32px; }
           h3 { font-size: 28px; }
