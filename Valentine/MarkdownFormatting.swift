@@ -27,12 +27,13 @@ enum MarkdownFormatter {
     private static let bulletPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+"#)
     private static let numberedPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)\d+\.[ \t]+"#)
     private static let taskContinuationRegex = try! NSRegularExpression(
-        pattern: #"^([ \t]*)([-*+])([ \t]+)\[[ xX]\]([ \t]*)(.*)$"#
+        pattern: #"^([ \t]*)([-*+])([ \t]+)[[ xX]]([ \t]*)(.*)$"#
     )
     private static let listContinuationRegex = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+]|(\d+)\.)([ \t]+)(.*)$"#)
     private static let blockquoteContinuationRegex = try! NSRegularExpression(pattern: #"^([ \t]*>)([ \t]*)(.*)$"#)
     private static let hrLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
     private static let footnoteNumberRegex = try! NSRegularExpression(pattern: #"\[\^(\d+)\]"#)
+    private static let inlineLinkRegex = try! NSRegularExpression(pattern: #"(?<!!|\\)\[([^\]]*)\]\(([^)\s]+)\)"#)
 
     static func apply(_ action: MarkdownFormattingAction, to textView: NSTextView) {
         guard let textStorage = textView.textStorage else { return }
@@ -148,87 +149,86 @@ enum MarkdownFormatter {
         let trimmedLine = nsString.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmedLine.hasPrefix("|")
     }
-    
+
     // MARK: - Indentation / désindentation des listes (Tab / Maj+Tab)
 
-        static func handleListIndentation(indent: Bool, in textView: NSTextView) -> Bool {
-            guard let textStorage = textView.textStorage else { return false }
-            let selectedRange = textView.selectedRange()
-            let nsString = textView.string as NSString
-            guard nsString.length > 0 else { return false }
+    static func handleListIndentation(indent: Bool, in textView: NSTextView) -> Bool {
+        guard let textStorage = textView.textStorage else { return false }
+        let selectedRange = textView.selectedRange()
+        let nsString = textView.string as NSString
+        guard nsString.length > 0 else { return false }
 
-            let codeBlocks = CodeBlockRenderer.findCodeBlockRanges(in: textView.string)
-            if codeBlocks.contains(where: { NSIntersectionRange($0, selectedRange).length > 0 || NSLocationInRange(selectedRange.location, $0) }) {
-                return false
-            }
-
-            let lineRange = nsString.lineRange(for: selectedRange)
-            let blockText = nsString.substring(with: lineRange)
-            let hasTrailingNewline = blockText.hasSuffix("\n")
-            let body = hasTrailingNewline ? String(blockText.dropLast()) : blockText
-            let lines = body.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-
-            let anyListLine = lines.contains { line in
-                let ns = line as NSString
-                let r = NSRange(location: 0, length: ns.length)
-                return taskPrefixRegex.firstMatch(in: line, range: r) != nil
-                    || bulletPrefixRegex.firstMatch(in: line, range: r) != nil
-                    || numberedPrefixRegex.firstMatch(in: line, range: r) != nil
-            }
-            guard anyListLine else { return false }
-
-            let indentUnit = "  " // 2 espaces par niveau
-            var updatedLines: [String] = []
-            var firstLineDelta = 0
-            var totalDelta = 0
-
-            for (idx, line) in lines.enumerated() {
-                let ns = line as NSString
-                let r = NSRange(location: 0, length: ns.length)
-                let isList = taskPrefixRegex.firstMatch(in: line, range: r) != nil
-                    || bulletPrefixRegex.firstMatch(in: line, range: r) != nil
-                    || numberedPrefixRegex.firstMatch(in: line, range: r) != nil
-
-                guard isList else {
-                    updatedLines.append(line)
-                    continue
-                }
-
-                if indent {
-                    updatedLines.append(indentUnit + line)
-                    if idx == 0 { firstLineDelta = 2 }
-                    totalDelta += 2
-                } else {
-                    if line.hasPrefix("\t") {
-                        updatedLines.append(String(line.dropFirst()))
-                        if idx == 0 { firstLineDelta = -1 }
-                        totalDelta -= 1
-                    } else {
-                        let spacesToRemove = min(2, line.prefix(while: { $0 == " " }).count)
-                        updatedLines.append(String(line.dropFirst(spacesToRemove)))
-                        if idx == 0 { firstLineDelta = -spacesToRemove }
-                        totalDelta -= spacesToRemove
-                    }
-                }
-            }
-
-            var replacement = updatedLines.joined(separator: "\n")
-            if hasTrailingNewline { replacement += "\n" }
-
-            let newSelection: NSRange
-            if selectedRange.length == 0 {
-                let newLoc = max(lineRange.location, selectedRange.location + firstLineDelta)
-                newSelection = NSRange(location: newLoc, length: 0)
-            } else {
-                let newLoc = max(lineRange.location, selectedRange.location + firstLineDelta)
-                let newLen = max(0, selectedRange.length + (totalDelta - firstLineDelta))
-                newSelection = NSRange(location: newLoc, length: newLen)
-            }
-
-            replace(range: lineRange, with: replacement, in: textView, storage: textStorage, newSelection: newSelection)
-            return true
+        let codeBlocks = CodeBlockRenderer.findCodeBlockRanges(in: textView.string)
+        if codeBlocks.contains(where: { NSIntersectionRange($0, selectedRange).length > 0 || NSLocationInRange(selectedRange.location, $0) }) {
+            return false
         }
-    
+
+        let lineRange = nsString.lineRange(for: selectedRange)
+        let blockText = nsString.substring(with: lineRange)
+        let hasTrailingNewline = blockText.hasSuffix("\n")
+        let body = hasTrailingNewline ? String(blockText.dropLast()) : blockText
+        let lines = body.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+
+        let anyListLine = lines.contains { line in
+            let ns = line as NSString
+            let r = NSRange(location: 0, length: ns.length)
+            return taskPrefixRegex.firstMatch(in: line, range: r) != nil
+                || bulletPrefixRegex.firstMatch(in: line, range: r) != nil
+                || numberedPrefixRegex.firstMatch(in: line, range: r) != nil
+        }
+        guard anyListLine else { return false }
+
+        let indentUnit = "  " // 2 espaces par niveau
+        var updatedLines: [String] = []
+        var firstLineDelta = 0
+        var totalDelta = 0
+
+        for (idx, line) in lines.enumerated() {
+            let ns = line as NSString
+            let r = NSRange(location: 0, length: ns.length)
+            let isList = taskPrefixRegex.firstMatch(in: line, range: r) != nil
+                || bulletPrefixRegex.firstMatch(in: line, range: r) != nil
+                || numberedPrefixRegex.firstMatch(in: line, range: r) != nil
+
+            guard isList else {
+                updatedLines.append(line)
+                continue
+            }
+
+            if indent {
+                updatedLines.append(indentUnit + line)
+                if idx == 0 { firstLineDelta = 2 }
+                totalDelta += 2
+            } else {
+                if line.hasPrefix("\t") {
+                    updatedLines.append(String(line.dropFirst()))
+                    if idx == 0 { firstLineDelta = -1 }
+                    totalDelta -= 1
+                } else {
+                    let spacesToRemove = min(2, line.prefix(while: { $0 == " " }).count)
+                    updatedLines.append(String(line.dropFirst(spacesToRemove)))
+                    if idx == 0 { firstLineDelta = -spacesToRemove }
+                    totalDelta -= spacesToRemove
+                }
+            }
+        }
+
+        var replacement = updatedLines.joined(separator: "\n")
+        if hasTrailingNewline { replacement += "\n" }
+
+        let newSelection: NSRange
+        if selectedRange.length == 0 {
+            let newLoc = max(lineRange.location, selectedRange.location + firstLineDelta)
+            newSelection = NSRange(location: newLoc, length: 0)
+        } else {
+            let newLoc = max(lineRange.location, selectedRange.location + firstLineDelta)
+            let newLen = max(0, selectedRange.length + (totalDelta - firstLineDelta))
+            newSelection = NSRange(location: newLoc, length: newLen)
+        }
+
+        replace(range: lineRange, with: replacement, in: textView, storage: textStorage, newSelection: newSelection)
+        return true
+    }
 
     // MARK: - Continuation et sortie de liste / tâche / citation (Entrée / double Entrée)
 
@@ -264,20 +264,20 @@ enum MarkdownFormatter {
             let body = cleanLineNS.substring(with: taskMatch.range(at: 5))
 
             if body.trimmingCharacters(in: .whitespaces).isEmpty {
-                // Si la puce vide est indentée, désindenter d'un niveau plutôt que quitter la liste
-                            if !indent.isEmpty {
-                                let reducedIndent = indent.hasSuffix("\t")
-                                    ? String(indent.dropLast())
-                                    : String(indent.dropLast(min(2, indent.count)))
-                                let outdented = "\(reducedIndent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)" + (hasTrailingNewline ? "\n" : "")
-                                let newCaret = lineRange.location + (outdented as NSString).length - (hasTrailingNewline ? 1 : 0)
-                                replace(range: lineRange, with: outdented, in: textView, storage: textStorage, newSelection: NSRange(location: newCaret, length: 0))
-                                return true
-                            }
-            let replacement = hasTrailingNewline ? "\n" : ""
-                replace(range: lineRange, with: replacement, in: textView, storage: textStorage, newSelection: NSRange(location: lineRange.location, length: 0))
+                if !indent.isEmpty {
+                    let reducedIndent = indent.hasSuffix("\t")
+                        ? String(indent.dropLast())
+                        : String(indent.dropLast(min(2, indent.count)))
+                    let outdented = "\(reducedIndent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)" + (hasTrailingNewline ? "\n" : "")
+                    let newCaret = lineRange.location + (outdented as NSString).length - (hasTrailingNewline ? 1 : 0)
+                    replace(range: lineRange, with: outdented, in: textView, storage: textStorage, newSelection: NSRange(location: newCaret, length: 0))
                     return true
-                        }
+                }
+                let replacement = hasTrailingNewline ? "\n" : ""
+                replace(range: lineRange, with: replacement, in: textView, storage: textStorage, newSelection: NSRange(location: lineRange.location, length: 0))
+                return true
+            }
+
             let insertion = "\n\(indent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)"
             let newCaret = caret + (insertion as NSString).length
             replace(
@@ -336,35 +336,35 @@ enum MarkdownFormatter {
         let marker = cleanLineNS.substring(with: match.range(at: 2))
         let spacing = cleanLineNS.substring(with: match.range(at: 4))
         let body = cleanLineNS.substring(with: match.range(at: 5))
-        
-        // Second appui sur Entrée sur une ligne de liste vide -> désindenter d'un niveau ou arrêter la liste
-                if body.trimmingCharacters(in: .whitespaces).isEmpty {
-                    if !indent.isEmpty {
-                        let reducedIndent = indent.hasSuffix("\t")
-                            ? String(indent.dropLast())
-                            : String(indent.dropLast(min(2, indent.count)))
-                        let outdented = "\(reducedIndent)\(marker)\(spacing)" + (hasTrailingNewline ? "\n" : "")
-                        let newCaret = lineRange.location + (outdented as NSString).length - (hasTrailingNewline ? 1 : 0)
-                        replace(
-                            range: lineRange,
-                            with: outdented,
-                            in: textView,
-                            storage: textStorage,
-                            newSelection: NSRange(location: newCaret, length: 0)
-                        )
-                        return true
-                    }
 
-                    let replacement = hasTrailingNewline ? "\n" : ""
-                    replace(
-                        range: lineRange,
-                        with: replacement,
-                        in: textView,
-                        storage: textStorage,
-                        newSelection: NSRange(location: lineRange.location, length: 0)
-                    )
-                    return true
-                }
+        // Second appui sur Entrée sur une ligne de liste vide -> désindenter d'un niveau ou arrêter la liste
+        if body.trimmingCharacters(in: .whitespaces).isEmpty {
+            if !indent.isEmpty {
+                let reducedIndent = indent.hasSuffix("\t")
+                    ? String(indent.dropLast())
+                    : String(indent.dropLast(min(2, indent.count)))
+                let outdented = "\(reducedIndent)\(marker)\(spacing)" + (hasTrailingNewline ? "\n" : "")
+                let newCaret = lineRange.location + (outdented as NSString).length - (hasTrailingNewline ? 1 : 0)
+                replace(
+                    range: lineRange,
+                    with: outdented,
+                    in: textView,
+                    storage: textStorage,
+                    newSelection: NSRange(location: newCaret, length: 0)
+                )
+                return true
+            }
+
+            let replacement = hasTrailingNewline ? "\n" : ""
+            replace(
+                range: lineRange,
+                with: replacement,
+                in: textView,
+                storage: textStorage,
+                newSelection: NSRange(location: lineRange.location, length: 0)
+            )
+            return true
+        }
 
         // Premier appui sur Entrée -> continuer la liste avec le marqueur suivant
         let nextMarker: String
@@ -720,7 +720,51 @@ enum MarkdownFormatter {
         nsString as String
     }
 
-    // MARK: - Lien (ON/OFF)
+    // MARK: - Lien (ON/OFF & Édition au clic)
+
+    static func editLink(at charIndex: Int, in textView: NSTextView) {
+        guard let storage = textView.textStorage else { return }
+        let nsString = textView.string as NSString
+        guard nsString.length > 0 else { return }
+
+        let safeIndex = max(0, min(charIndex, nsString.length - 1))
+        let lineRange = nsString.lineRange(for: NSRange(location: safeIndex, length: 0))
+        let matches = inlineLinkRegex.matches(in: textView.string, range: lineRange)
+
+        guard let matchedLink = matches.first(where: { NSLocationInRange(safeIndex, $0.range) }) else {
+            toggleLink(in: textView, storage: storage, nsString: nsString, selectedRange: textView.selectedRange())
+            return
+        }
+
+        let fullLinkRange = matchedLink.range
+        let existingLabel = nsString.substring(with: matchedLink.range(at: 1))
+        let existingURL = nsString.substring(with: matchedLink.range(at: 2))
+
+        promptForLink(
+            in: textView,
+            askForLabel: true,
+            initialLabel: existingLabel,
+            initialURL: existingURL,
+            isEditing: true
+        ) { updatedLabel, rawURL in
+            guard let activeStorage = textView.textStorage,
+                  NSMaxRange(fullLinkRange) <= activeStorage.length else { return }
+
+            let normalizedURL = normalizeLinkURL(rawURL)
+            let trimmedLabel = updatedLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            let finalLabel = trimmedLabel.isEmpty ? rawURL : trimmedLabel
+            let replacement = "[\(finalLabel)](\(normalizedURL))"
+            let endCaret = fullLinkRange.location + (replacement as NSString).length
+
+            replace(
+                range: fullLinkRange,
+                with: replacement,
+                in: textView,
+                storage: activeStorage,
+                newSelection: NSRange(location: endCaret, length: 0)
+            )
+        }
+    }
 
     private static func toggleLink(
         in textView: NSTextView,
@@ -808,15 +852,18 @@ enum MarkdownFormatter {
     private static func promptForLink(
         in textView: NSTextView,
         askForLabel: Bool,
+        initialLabel: String = "",
+        initialURL: String? = nil,
+        isEditing: Bool = false,
         completion: @escaping (_ label: String, _ url: String) -> Void
     ) {
         let alert = NSAlert()
-        alert.messageText = "Insérer un lien"
+        alert.messageText = isEditing ? "Modifier le lien" : "Insérer un lien"
         alert.informativeText = askForLabel
             ? "Renseignez le texte du lien et son adresse web :"
             : "Collez ou saisissez uniquement l’adresse web de destination :"
         alert.alertStyle = .informational
-        alert.addButton(withTitle: "Insérer")
+        alert.addButton(withTitle: isEditing ? "Enregistrer" : "Insérer")
         alert.addButton(withTitle: "Annuler")
 
         let urlField = NSTextField()
@@ -825,16 +872,19 @@ enum MarkdownFormatter {
         urlField.usesSingleLineMode = true
         urlField.lineBreakMode = .byTruncatingTail
 
-        if let pasteboardString = NSPasteboard.general.string(forType: .string)?
+        if let initialURL {
+            urlField.stringValue = initialURL
+        } else if let pasteboardString = NSPasteboard.general.string(forType: .string)?
             .trimmingCharacters(in: .whitespacesAndNewlines),
-           let candidateURL = URL(string: pasteboardString),
-           let scheme = candidateURL.scheme?.lowercased(),
-           ["http", "https", "mailto"].contains(scheme) {
+                  let candidateURL = URL(string: pasteboardString),
+                  let scheme = candidateURL.scheme?.lowercased(),
+                  ["http", "https", "mailto"].contains(scheme) {
             urlField.stringValue = pasteboardString
         }
 
         let labelField = NSTextField()
         labelField.placeholderString = "Mon lien"
+        labelField.stringValue = initialLabel
         labelField.bezelStyle = .roundedBezel
         labelField.usesSingleLineMode = true
         labelField.lineBreakMode = .byTruncatingTail

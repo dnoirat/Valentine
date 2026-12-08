@@ -87,19 +87,19 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     override init(frame frameRect: NSRect, textContainer container: NSTextContainer?) {
-            super.init(frame: frameRect, textContainer: container)
-            configureImageDragAndDrop()
-        }
+        super.init(frame: frameRect, textContainer: container)
+        configureImageDragAndDrop()
+    }
 
-        override init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            configureImageDragAndDrop()
-        }
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        configureImageDragAndDrop()
+    }
 
-        required init?(coder: NSCoder) {
-            super.init(coder: coder)
-            configureImageDragAndDrop()
-        }
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        configureImageDragAndDrop()
+    }
 
     private func configureImageDragAndDrop() {
         registerForDraggedTypes([
@@ -158,8 +158,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             return
         }
 
-        if event.modifierFlags.contains(.command),
-           TableRenderer.linkURL(at: point, in: self) != nil {
+        if TableRenderer.linkURL(at: point, in: self) != nil {
             NSCursor.pointingHand.set()
             return
         }
@@ -623,12 +622,35 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         HeadingRenderer.drawRevealOverlays(in: self, dirtyRect: dirtyRect)
     }
 
+    override func clicked(onLink link: Any, at charIndex: Int) {
+        window?.makeFirstResponder(self)
+
+        if NSApp.currentEvent?.modifierFlags.contains(.command) == true {
+            if let url = link as? URL {
+                NSWorkspace.shared.open(url)
+            } else if let str = link as? String, let url = URL(string: str) {
+                NSWorkspace.shared.open(url)
+            }
+            return
+        }
+
+        MarkdownFormatter.editLink(at: charIndex, in: self)
+    }
+
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
 
-        if event.modifierFlags.contains(.command),
-           let url = TableRenderer.linkURL(at: point, in: self) {
-            NSWorkspace.shared.open(url)
+        if let url = TableRenderer.linkURL(at: point, in: self) {
+            window?.makeFirstResponder(self)
+            if event.modifierFlags.contains(.command) {
+                NSWorkspace.shared.open(url)
+            } else if let targetLocation = TableRenderer.insertionLocation(forClickAt: point, in: self) {
+                setSelectedRange(NSRange(location: targetLocation, length: 0))
+                updateNativeInsertionIndicatorVisibility()
+                updateTableCellHandle()
+                needsDisplay = true
+                MarkdownFormatter.editLink(at: targetLocation, in: self)
+            }
             return
         }
 
