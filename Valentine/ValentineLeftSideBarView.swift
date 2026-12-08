@@ -647,23 +647,31 @@ private struct ValentineFileRowView: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
-            if node.isDirectory {
-                Button(action: onToggleExpand) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .frame(width: 14, height: 18)
-                        .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                if node.isDirectory {
+                    Button(action: onToggleExpand) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                            .frame(width: 10, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Image(systemName: isExpanded ? "folder.fill" : "folder")
+                        .font(.system(size: 11))
+                        .foregroundStyle(isActive ? rowAccentColor : .secondary)
+                        .frame(width: 14)
+                } else {
+                    Spacer()
+                        .frame(width: 10)
+
+                    Image(systemName: fileIconName)
+                        .font(.system(size: 11))
+                        .foregroundStyle(isActive ? rowAccentColor : .secondary)
+                        .frame(width: 14)
                 }
-                .buttonStyle(.plain)
-            } else {
-                Image(systemName: fileIconName)
-                    .font(.system(size: 11))
-                    .foregroundStyle(isActive ? rowAccentColor : .secondary)
-                    .frame(width: 14)
-            }
 
             if isRenaming {
                 TextField("", text: $renameDraft)
