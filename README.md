@@ -54,7 +54,7 @@ Comme tout éditeur moderne, Valentine enregistre automatiquement le travail en 
 ## FAQ
 > Puis-je changer la police de l’éditeur de Valentine ?
 
-Oui. Valentine peut utiliser 4 polices différentes à chasse fixe, accessibles via le menu réglages : Courier Prime (par défaut), IBM Plex Mono, JetBrains Mono et Menlo.
+Oui. Valentine peut utiliser 5 polices différentes à chasse fixe, accessibles via le menu réglages : Courier Prime (par défaut), IBM Plex Mono, JetBrains Mono, Source Code Pro et Menlo.
 
 > Puis-je sélectionner une autre couleur de texte ?
 
