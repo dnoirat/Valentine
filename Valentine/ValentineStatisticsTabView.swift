@@ -2,15 +2,39 @@ import SwiftUI
 
 struct ValentineStatisticsTabView: View {
     let statistics: ValentineDocumentStatistics
+    let tags: [ValentineDocumentTag]
     let themeAccentColor: Color
     let inspectedRepeatedWord: String?
+    let inspectedTagID: String?
     let onSelectRepeatedWord: (String) -> Void
+    let onSelectTag: (ValentineDocumentTag) -> Void
+
+    @ObservedObject private var typography = ValentineTypographySettings.shared
 
     private static let integerFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         return formatter
     }()
+
+    private var selectedTagForegroundColor: Color {
+        switch typography.backgroundPreset {
+        case .system:
+            return Color(nsColor: .windowBackgroundColor)
+        case .macintosh1984:
+            return .white
+        case .dosBlue:
+            return Color(red: 0.0, green: 0.0, blue: 0.667)
+        case .wordStar:
+            return .black
+        case .greenPhosphor:
+            return Color(red: 0.020, green: 0.047, blue: 0.024)
+        case .amberTerminal:
+            return Color(red: 0.059, green: 0.035, blue: 0.008)
+        case .valentine:
+            return .white
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -94,6 +118,67 @@ struct ValentineStatisticsTabView: View {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(Color.primary.opacity(0.045))
                 )
+
+                if !tags.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("ÉTIQUETTES")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .tracking(0.6)
+                                .foregroundStyle(.secondary)
+
+                            Spacer()
+
+                            Text("\(tags.count)")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
+                        }
+
+                        ValentineTagFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
+                                                    ForEach(tags) { tag in
+                                                        let isSelected = inspectedTagID == tag.id
+
+                                                        Button {
+                                                            onSelectTag(tag)
+                                                        } label: {
+                                                            HStack(spacing: 4) {
+                                                                Text(tag.displayName)
+                                                                    .font(.system(size: 11.5, weight: .medium))
+                                                                    .lineLimit(1)
+
+                                                                if tag.count > 1 {
+                                                                    Text("\(tag.count)")
+                                                                        .font(.system(size: 10, weight: .semibold))
+                                                                        .monospacedDigit()
+                                                                        .opacity(0.75)
+                                                                }
+                                                            }
+                                                            .foregroundStyle(themeAccentColor)
+                                                            .padding(.horizontal, 8)
+                                                            .padding(.vertical, 3.5)
+                                                            .background(
+                                                                Capsule()
+                                                                    .fill(themeAccentColor.opacity(isSelected ? 0.16 : 0.10))
+                                                            )
+                                                            .overlay(
+                                                                Capsule()
+                                                                    .strokeBorder(themeAccentColor.opacity(isSelected ? 0.55 : 0.34), lineWidth: 1)
+                                                            )
+                                                        }
+                                                        .buttonStyle(.plain)
+                                                        .help("Cliquer pour parcourir les occurrences de \(tag.displayName)")
+                                                    }
+                                                }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.primary.opacity(0.045))
+                        )
+                    }
+                    .padding(.top, 4)
+                }
 
                 if !statistics.topRepeatedWords.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
@@ -207,5 +292,51 @@ struct ValentineStatisticsTabView: View {
 
     private func formattedNumber(_ number: Int) -> String {
         Self.integerFormatter.string(from: NSNumber(value: number)) ?? "\(number)"
+    }
+}
+
+private struct ValentineTagFlowLayout: Layout {
+    var horizontalSpacing: CGFloat = 6
+    var verticalSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var currentX: CGFloat = 0
+        var currentY: CGFloat = 0
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX > 0 && currentX + size.width > maxWidth {
+                currentX = 0
+                currentY += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+            currentX += size.width + horizontalSpacing
+            rowHeight = max(rowHeight, size.height)
+        }
+
+        return CGSize(width: proposal.width ?? currentX, height: currentY + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var currentX = bounds.minX
+        var currentY = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX > bounds.minX && currentX + size.width > bounds.maxX {
+                currentX = bounds.minX
+                currentY += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+            subview.place(
+                at: CGPoint(x: currentX, y: currentY),
+                proposal: ProposedViewSize(width: size.width, height: size.height)
+            )
+            currentX += size.width + horizontalSpacing
+            rowHeight = max(rowHeight, size.height)
+        }
     }
 }

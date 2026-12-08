@@ -41,6 +41,35 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     private var cachedDefaultSelectedTextAttributes: [NSAttributedString.Key: Any]?
     var quickLookImageURL: URL?
 
+    // Pulsation lumineuse temporaire d'une étiquette ciblée depuis l'inspecteur
+    private var pulsedTagRange: NSRange?
+    private var pulsedTagStartTime: CFTimeInterval = 0
+    private var pulsedTagTimer: Timer?
+    private let pulsedTagDuration: CFTimeInterval = 0.65
+
+    func flashTagPill(at range: NSRange) {
+        pulsedTagTimer?.invalidate()
+        pulsedTagRange = range
+        pulsedTagStartTime = CACurrentMediaTime()
+        needsDisplay = true
+
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] t in
+            guard let self else {
+                t.invalidate()
+                return
+            }
+            let elapsed = CACurrentMediaTime() - self.pulsedTagStartTime
+            if elapsed >= self.pulsedTagDuration {
+                t.invalidate()
+                self.pulsedTagTimer = nil
+                self.pulsedTagRange = nil
+            }
+            self.needsDisplay = true
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pulsedTagTimer = timer
+    }
+
     // Surlignage des occurrences de recherche
     private var searchHighlightRanges: [NSRange] = []
     private var activeSearchHighlightRange: NSRange?
@@ -109,6 +138,10 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         configureImageDragAndDrop()
+    }
+
+    deinit {
+        pulsedTagTimer?.invalidate()
     }
 
     private func configureImageDragAndDrop() {
@@ -926,7 +959,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                 forGlyphRange: glyphRange,
                 withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
                 in: textContainer
-            ) { rect, _ in
+            ) { [self] rect, _ in
                 let sampleGlyph = layoutManager.glyphIndexForCharacter(at: charRange.location)
                 let lineFragment = layoutManager.lineFragmentRect(forGlyphAt: sampleGlyph, effectiveRange: nil)
                 let baselineOffset = layoutManager.typesetter.baselineOffset(
@@ -949,7 +982,8 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                     height: (glyphBottom - glyphTop) + verticalPadding * 2.0
                 )
 
-                guard pillRect.intersects(dirtyRect) else { return }
+                let isPulsing = self.pulsedTagRange.map { NSEqualRanges(charRange, $0) } ?? false
+                guard isPulsing || pillRect.intersects(dirtyRect) else { return }
 
                 let radius = snapshot.isRetroTerminal ? 3.5 : (pillRect.height / 2.0)
                 let path = NSBezierPath(roundedRect: pillRect, xRadius: radius, yRadius: radius)
@@ -960,6 +994,25 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                 strokeColor.setStroke()
                 path.lineWidth = 1.0
                 path.stroke()
+
+                if isPulsing {
+                    let progress = min(max((CACurrentMediaTime() - pulsedTagStartTime) / pulsedTagDuration, 0), 1)
+                    let envelope = sin(progress * .pi) * (1.0 - progress * 0.35)
+
+                    // 1. Renforcement interne de la gélule
+                    accent.withAlphaComponent(0.26 * envelope).setFill()
+                    path.fill()
+
+                    // 2. Halo extérieur qui s'élargit légèrement en s'estompant
+                    let expand = 3.5 * CGFloat(progress)
+                    let haloRect = pillRect.insetBy(dx: -expand, dy: -expand)
+                    let haloRadius = snapshot.isRetroTerminal ? (3.5 + expand) : (haloRect.height / 2.0)
+                    let haloPath = NSBezierPath(roundedRect: haloRect, xRadius: haloRadius, yRadius: haloRadius)
+
+                    accent.withAlphaComponent(0.65 * envelope).setStroke()
+                    haloPath.lineWidth = 1.5
+                    haloPath.stroke()
+                }
             }
         }
     }
