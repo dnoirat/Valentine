@@ -253,6 +253,9 @@ final class MarkdownHighlighter {
             for image in images where rangesOverlapOrTouch(image.lineRange, expanded) {
                 expanded = NSUnionRange(expanded, image.lineRange)
             }
+            if nsText.substring(with: expanded).contains("#") {
+                            expanded = NSUnionRange(expanded, NSRange(location: expanded.location, length: fullLength - expanded.location))
+                        }
             if let textView, !scannedHeadings.isEmpty {
                 for (idx, item) in scannedHeadings.enumerated() where HeadingRenderer.isHeadingCollapsed(at: item.lineRange.location, in: textView) {
                     let foldRange = HeadingRenderer.foldableContentRange(forHeadingAt: idx, in: scannedHeadings, textLength: nsText.length)
