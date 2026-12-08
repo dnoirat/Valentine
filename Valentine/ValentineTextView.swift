@@ -768,15 +768,76 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         super.moveRightAndModifySelection(sender)
     }
 
+    private static let taskListContinuationRegex = try! NSRegularExpression(
+        pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+])[ \t]+\[([ xX])\][ \t]+(.*)$"#
+    )
+
     override func insertNewline(_ sender: Any?) {
-        if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
-            hoveredTableCellContext = nil
-            updateNativeInsertionIndicatorVisibility()
-            updateTableCellHandle()
-            centerCurrentLineIfNeeded(animated: false)
-            return
+            if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
+                hoveredTableCellContext = nil
+                updateNativeInsertionIndicatorVisibility()
+                updateTableCellHandle()
+                centerCurrentLineIfNeeded(animated: false)
+                return
+            }
+            super.insertNewline(sender)
         }
-        super.insertNewline(sender)
+
+    private func handleTaskListNewline() -> Bool {
+        let sel = selectedRange()
+        guard sel.length == 0 else { return false }
+
+        let nsText = string as NSString
+        guard sel.location <= nsText.length else { return false }
+
+        let fullLineRange = nsText.lineRange(for: NSRange(location: sel.location, length: 0))
+        var contentLineLength = fullLineRange.length
+        while contentLineLength > 0 {
+            let ch = nsText.character(at: fullLineRange.location + contentLineLength - 1)
+            if ch == 10 || ch == 13 {
+                contentLineLength -= 1
+            } else {
+                break
+            }
+        }
+        let contentLineRange = NSRange(location: fullLineRange.location, length: contentLineLength)
+        let lineText = nsText.substring(with: contentLineRange)
+
+        guard let match = Self.taskListContinuationRegex.firstMatch(
+            in: lineText,
+            range: NSRange(location: 0, length: (lineText as NSString).length)
+        ) else {
+            return false
+        }
+
+        let nsLine = lineText as NSString
+        let quotePrefix = nsLine.substring(with: match.range(at: 1))
+        let indent = nsLine.substring(with: match.range(at: 2))
+        let bullet = nsLine.substring(with: match.range(at: 3))
+        let taskBody = nsLine.substring(with: match.range(at: 5))
+        let prefixLength = match.range(at: 5).location
+
+        // Si le curseur est placé avant le texte de la tâche (dans la case à cocher), laisser le saut de ligne standard
+        guard sel.location >= contentLineRange.location + prefixLength else {
+            return false
+        }
+
+        // Deuxième appui sur Entrée sur une tâche vide : sortir de la liste
+        if taskBody.trimmingCharacters(in: .whitespaces).isEmpty {
+            if shouldChangeText(in: contentLineRange, replacementString: quotePrefix) {
+                replaceCharacters(in: contentLineRange, with: quotePrefix)
+                didChangeText()
+            }
+            return true
+        }
+
+        // Continuer la liste avec une nouvelle case décochée
+        let continuation = "\n\(quotePrefix)\(indent)\(bullet) [ ] "
+        if shouldChangeText(in: sel, replacementString: continuation) {
+            replaceCharacters(in: sel, with: continuation)
+            didChangeText()
+        }
+        return true
     }
 
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {

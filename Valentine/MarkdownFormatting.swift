@@ -23,12 +23,14 @@ enum MarkdownFormattingAction {
 enum MarkdownFormatter {
     private static let headingPrefixRegex = try! NSRegularExpression(pattern: #"^(#{1,6})([ \t]+)"#)
     private static let blockquotePrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*>[ \t]?)"#)
-    private static let taskPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+[[ xX]][ \t]+"#)
+    private static let taskPrefixRegex = try! NSRegularExpression(
+            pattern: #"^([ \t]*(?:>[ \t]*)*)[-*+][ \t]+\[[ xX]\][ \t]+"#
+        )
+    private static let taskContinuationRegex = try! NSRegularExpression(
+            pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+])([ \t]+)\[[ xX]\]([ \t]*)(.*)$"#
+        )
     private static let bulletPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+"#)
     private static let numberedPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)\d+\.[ \t]+"#)
-    private static let taskContinuationRegex = try! NSRegularExpression(
-        pattern: #"^([ \t]*)([-*+])([ \t]+)[[ xX]]([ \t]*)(.*)$"#
-    )
     private static let listContinuationRegex = try! NSRegularExpression(pattern: #"^([ \t]*)([-*+]|(\d+)\.)([ \t]+)(.*)$"#)
     private static let blockquoteContinuationRegex = try! NSRegularExpression(pattern: #"^([ \t]*>)([ \t]*)(.*)$"#)
     private static let hrLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
@@ -252,43 +254,45 @@ enum MarkdownFormatter {
         let cleanLineNS = cleanLine as NSString
 
         // 1. Continuation et sortie de liste de tâches (- [ ] / - [x])
-        if let taskMatch = taskContinuationRegex.firstMatch(
-            in: cleanLine,
-            range: NSRange(location: 0, length: cleanLineNS.length)
-        ) {
-            let indent = cleanLineNS.substring(with: taskMatch.range(at: 1))
-            let marker = cleanLineNS.substring(with: taskMatch.range(at: 2))
-            let beforeBoxSpacing = cleanLineNS.substring(with: taskMatch.range(at: 3))
-            let rawAfterBoxSpacing = cleanLineNS.substring(with: taskMatch.range(at: 4))
-            let afterBoxSpacing = rawAfterBoxSpacing.isEmpty ? " " : rawAfterBoxSpacing
-            let body = cleanLineNS.substring(with: taskMatch.range(at: 5))
+                if let taskMatch = taskContinuationRegex.firstMatch(
+                    in: cleanLine,
+                    range: NSRange(location: 0, length: cleanLineNS.length)
+                ) {
+                    let quotePrefix = cleanLineNS.substring(with: taskMatch.range(at: 1))
+                    let indent = cleanLineNS.substring(with: taskMatch.range(at: 2))
+                    let marker = cleanLineNS.substring(with: taskMatch.range(at: 3))
+                    let beforeBoxSpacing = cleanLineNS.substring(with: taskMatch.range(at: 4))
+                    let rawAfterBoxSpacing = cleanLineNS.substring(with: taskMatch.range(at: 5))
+                    let afterBoxSpacing = rawAfterBoxSpacing.isEmpty ? " " : rawAfterBoxSpacing
+                    let body = cleanLineNS.substring(with: taskMatch.range(at: 6))
 
-            if body.trimmingCharacters(in: .whitespaces).isEmpty {
-                if !indent.isEmpty {
-                    let reducedIndent = indent.hasSuffix("\t")
-                        ? String(indent.dropLast())
-                        : String(indent.dropLast(min(2, indent.count)))
-                    let outdented = "\(reducedIndent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)" + (hasTrailingNewline ? "\n" : "")
-                    let newCaret = lineRange.location + (outdented as NSString).length - (hasTrailingNewline ? 1 : 0)
-                    replace(range: lineRange, with: outdented, in: textView, storage: textStorage, newSelection: NSRange(location: newCaret, length: 0))
+                    if body.trimmingCharacters(in: .whitespaces).isEmpty {
+                        if !indent.isEmpty {
+                            let reducedIndent = indent.hasSuffix("\t")
+                                ? String(indent.dropLast())
+                                : String(indent.dropLast(min(2, indent.count)))
+                            let outdented = "\(quotePrefix)\(reducedIndent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)" + (hasTrailingNewline ? "\n" : "")
+                            let newCaret = lineRange.location + (outdented as NSString).length - (hasTrailingNewline ? 1 : 0)
+                            replace(range: lineRange, with: outdented, in: textView, storage: textStorage, newSelection: NSRange(location: newCaret, length: 0))
+                            return true
+                        }
+                        let replacement = quotePrefix + (hasTrailingNewline ? "\n" : "")
+                        let newCaret = lineRange.location + (quotePrefix as NSString).length
+                        replace(range: lineRange, with: replacement, in: textView, storage: textStorage, newSelection: NSRange(location: newCaret, length: 0))
+                        return true
+                    }
+
+                    let insertion = "\n\(quotePrefix)\(indent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)"
+                    let newCaret = caret + (insertion as NSString).length
+                    replace(
+                        range: selectedRange,
+                        with: insertion,
+                        in: textView,
+                        storage: textStorage,
+                        newSelection: NSRange(location: newCaret, length: 0)
+                    )
                     return true
                 }
-                let replacement = hasTrailingNewline ? "\n" : ""
-                replace(range: lineRange, with: replacement, in: textView, storage: textStorage, newSelection: NSRange(location: lineRange.location, length: 0))
-                return true
-            }
-
-            let insertion = "\n\(indent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)"
-            let newCaret = caret + (insertion as NSString).length
-            replace(
-                range: selectedRange,
-                with: insertion,
-                in: textView,
-                storage: textStorage,
-                newSelection: NSRange(location: newCaret, length: 0)
-            )
-            return true
-        }
 
         // 2. Continuation et sortie de liste à puces ou numérotée
         guard let match = listContinuationRegex.firstMatch(
