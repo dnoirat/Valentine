@@ -112,6 +112,162 @@ struct ValentineSettingsView: View {
     }
 }
 
+// MARK: - Conteneur de section cohérent avec les inspecteurs
+
+private struct ValentineSettingsCard<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 10.5, weight: .semibold))
+                .tracking(0.6)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+
+            VStack(alignment: .leading, spacing: 12) {
+                content()
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.045))
+            )
+        }
+    }
+}
+
+// MARK: - NSPopUpButton natif avec contrainte Auto Layout stricte
+
+private struct ValentinePopUpOption<Value: Hashable> {
+    enum Entry {
+        case item(value: Value, title: String, font: NSFont?, image: NSImage?)
+        case separator
+    }
+
+    let entry: Entry
+
+    static func item(_ value: Value, title: String, font: NSFont? = nil, image: NSImage? = nil) -> ValentinePopUpOption {
+        ValentinePopUpOption(entry: .item(value: value, title: title, font: font, image: image))
+    }
+
+    static var separator: ValentinePopUpOption {
+        ValentinePopUpOption(entry: .separator)
+    }
+}
+
+private final class FixedWidthPopUpContainer: NSView {
+    let popUpButton = NSPopUpButton(frame: .zero, pullsDown: false)
+
+    init(width: CGFloat) {
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 26))
+        popUpButton.translatesAutoresizingMaskIntoConstraints = false
+        popUpButton.controlSize = .regular
+        popUpButton.font = .systemFont(ofSize: 12)
+        popUpButton.lineBreakMode = .byTruncatingTail
+        if let cell = popUpButton.cell as? NSPopUpButtonCell {
+            cell.arrowPosition = .arrowAtBottom
+        }
+        addSubview(popUpButton)
+
+        NSLayoutConstraint.activate([
+            popUpButton.leadingAnchor.constraint(equalTo: leadingAnchor),
+            popUpButton.trailingAnchor.constraint(equalTo: trailingAnchor),
+            popUpButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            popUpButton.widthAnchor.constraint(equalToConstant: width)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: frame.width, height: 26)
+    }
+}
+
+private struct ValentineFixedWidthPopUpButton<Value: Hashable>: NSViewRepresentable {
+    @Binding var selection: Value
+    let options: [ValentinePopUpOption<Value>]
+    let width: CGFloat
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(selection: $selection)
+    }
+
+    func makeNSView(context: Context) -> FixedWidthPopUpContainer {
+        let container = FixedWidthPopUpContainer(width: width)
+        container.popUpButton.target = context.coordinator
+        container.popUpButton.action = #selector(Coordinator.selectionChanged(_:))
+        rebuildMenu(for: container.popUpButton, coordinator: context.coordinator)
+        return container
+    }
+
+    func updateNSView(_ nsView: FixedWidthPopUpContainer, context: Context) {
+        context.coordinator.selection = $selection
+        rebuildMenu(for: nsView.popUpButton, coordinator: context.coordinator)
+    }
+
+    private func rebuildMenu(for button: NSPopUpButton, coordinator: Coordinator) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        var indexToValue: [Int: Value] = [:]
+        var selectedIndex: Int = -1
+
+        for option in options {
+            switch option.entry {
+            case .separator:
+                menu.addItem(.separator())
+
+            case let .item(value, title, font, image):
+                let itemIndex = menu.items.count
+                let menuItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+                if let font {
+                    menuItem.attributedTitle = NSAttributedString(
+                        string: title,
+                        attributes: [.font: font]
+                    )
+                }
+                if let image {
+                    image.isTemplate = false
+                    menuItem.image = image
+                }
+                menu.addItem(menuItem)
+                indexToValue[itemIndex] = value
+                if value == selection {
+                    selectedIndex = itemIndex
+                }
+            }
+        }
+
+        coordinator.indexToValue = indexToValue
+        button.menu = menu
+        if selectedIndex >= 0 {
+            button.selectItem(at: selectedIndex)
+        }
+    }
+
+    final class Coordinator: NSObject {
+        var selection: Binding<Value>
+        var indexToValue: [Int: Value] = [:]
+
+        init(selection: Binding<Value>) {
+            self.selection = selection
+        }
+
+        @objc func selectionChanged(_ sender: NSPopUpButton) {
+            let idx = sender.indexOfSelectedItem
+            if let value = indexToValue[idx], selection.wrappedValue != value {
+                selection.wrappedValue = value
+            }
+        }
+    }
+}
+
 // MARK: - Onglet Apparence
 
 private struct ValentineAppearanceSettingsTab: View {
@@ -120,6 +276,7 @@ private struct ValentineAppearanceSettingsTab: View {
 
     private let inactiveLabelColor = Color.secondary.opacity(0.6)
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
+    private let pickerWidth: CGFloat = 200
     private let sizePresets = ValentineFontSizePreset.allCases
     private let spacingPresets = ValentineLineSpacingPreset.allCases
     private let columnWidthPresets = ValentineColumnWidthPreset.allCases
@@ -238,13 +395,64 @@ private struct ValentineAppearanceSettingsTab: View {
         )
     }
 
+    @MainActor
+    private var themeOptions: [ValentinePopUpOption<ValentineBackgroundPreset>] {
+        var list: [ValentinePopUpOption<ValentineBackgroundPreset>] = [
+            .item(
+                .system,
+                title: ValentineBackgroundPreset.system.title,
+                image: themeSwatchNSImage(for: .system)
+            ),
+            .separator
+        ]
+        for preset in backgroundPresets where preset != .system {
+            list.append(
+                .item(
+                    preset,
+                    title: preset.title,
+                    image: themeSwatchNSImage(for: preset)
+                )
+            )
+        }
+        return list
+    }
+
+    private var bodyFontOptions: [ValentinePopUpOption<ValentineFontFamily>] {
+        ValentineFontFamily.allCases.map { family in
+            .item(family, title: family.title, font: family.makeFont(size: 12))
+        }
+    }
+
+    private var headingFontOptions: [ValentinePopUpOption<ValentineHeadingFontFamily>] {
+        var list: [ValentinePopUpOption<ValentineHeadingFontFamily>] = [
+            .item(
+                .sameAsBody,
+                title: ValentineHeadingFontFamily.sameAsBody.title,
+                font: typography.fontFamily.makeFont(size: 12)
+            ),
+            .separator
+        ]
+        for family in ValentineHeadingFontFamily.allCases where family != .sameAsBody {
+            list.append(
+                .item(
+                    family,
+                    title: family.title,
+                    font: family.makeFont(
+                        size: 12,
+                        weight: .regular,
+                        bodyFontFamily: typography.fontFamily
+                    )
+                )
+            )
+        }
+        return list
+    }
+
     var body: some View {
         let indentCount = typography.firstLineIndentCharacters
 
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 10) {
-                sectionHeader("COULEURS")
-
+        VStack(alignment: .leading, spacing: 14) {
+            ValentineSettingsCard(title: "COULEURS") {
                 HStack {
                     Text("Thème")
                         .font(.system(size: 12, weight: .medium))
@@ -252,53 +460,29 @@ private struct ValentineAppearanceSettingsTab: View {
 
                     Spacer()
 
-                    Picker("", selection: $typography.backgroundPreset) {
-                        Label {
-                            Text(ValentineBackgroundPreset.system.title)
-                        } icon: {
-                            themeSwatchImage(for: .system)
-                        }
-                        .tag(ValentineBackgroundPreset.system)
-
-                        Divider()
-
-                        ForEach(backgroundPresets.filter { $0 != .system }) { preset in
-                            Label {
-                                Text(preset.title)
-                            } icon: {
-                                themeSwatchImage(for: preset)
-                            }
-                            .tag(preset)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(width: 190, alignment: .trailing)
+                    ValentineFixedWidthPopUpButton(
+                        selection: $typography.backgroundPreset,
+                        options: themeOptions,
+                        width: pickerWidth
+                    )
+                    .frame(width: pickerWidth, height: 26)
                 }
             }
 
-            Divider()
-
-            VStack(alignment: .leading, spacing: 14) {
-                sectionHeader("TYPOGRAPHIE")
-
+            ValentineSettingsCard(title: "TYPOGRAPHIE") {
                 HStack {
-                    Text("Police")
+                    Text("Police du corps")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.primary)
 
                     Spacer()
 
-                    Picker("", selection: $typography.fontFamily) {
-                        ForEach(ValentineFontFamily.allCases) { family in
-                            Text(family.title)
-                                .font(Font(family.makeFont(size: 12)))
-                                .tag(family)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(width: 190, alignment: .trailing)
+                    ValentineFixedWidthPopUpButton(
+                        selection: $typography.fontFamily,
+                        options: bodyFontOptions,
+                        width: pickerWidth
+                    )
+                    .frame(width: pickerWidth, height: 26)
                 }
 
                 HStack {
@@ -308,27 +492,16 @@ private struct ValentineAppearanceSettingsTab: View {
 
                     Spacer()
 
-                    Picker("", selection: $typography.headingFontFamily) {
-                        Text(ValentineHeadingFontFamily.sameAsBody.title)
-                            .font(Font(typography.fontFamily.makeFont(size: 12)))
-                            .tag(ValentineHeadingFontFamily.sameAsBody)
-
-                        Divider()
-
-                        ForEach(ValentineHeadingFontFamily.allCases.filter { $0 != .sameAsBody }) { family in
-                            Text(family.title)
-                                .font(Font(family.makeFont(
-                                    size: 12,
-                                    weight: .regular,
-                                    bodyFontFamily: typography.fontFamily
-                                )))
-                                .tag(family)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(width: 190, alignment: .trailing)
+                    ValentineFixedWidthPopUpButton(
+                        selection: $typography.headingFontFamily,
+                        options: headingFontOptions,
+                        width: pickerWidth
+                    )
+                    .frame(width: pickerWidth, height: 26)
                 }
+
+                Divider()
+                    .opacity(0.45)
 
                 settingBlock(
                     title: "Taille de police",
@@ -345,10 +518,12 @@ private struct ValentineAppearanceSettingsTab: View {
                         }
                     )
                 }
+            }
 
+            ValentineSettingsCard(title: "MISE EN PAGE") {
                 settingBlock(
-                    title: "Hauteur de ligne",
-                    value: typography.lineSpacingPreset.rawValue
+                    title: "Interligne",
+                    value: "\(typography.lineSpacingPreset.rawValue) em"
                 ) {
                     tickSlider(
                         value: spacingIndexBinding,
@@ -357,6 +532,22 @@ private struct ValentineAppearanceSettingsTab: View {
                         onSelect: { index in
                             withAnimation(tactileSpring) {
                                 typography.lineSpacingPreset = spacingPresets[index]
+                            }
+                        }
+                    )
+                }
+
+                settingBlock(
+                    title: "Largeur de ligne",
+                    value: "\(typography.columnWidthCharacters) car."
+                ) {
+                    tickSlider(
+                        value: columnWidthIndexBinding,
+                        labels: columnWidthPresets.map(\.label),
+                        selectedIndex: columnWidthIndex,
+                        onSelect: { index in
+                            withAnimation(tactileSpring) {
+                                typography.columnWidthPreset = columnWidthPresets[index]
                             }
                         }
                     )
@@ -381,22 +572,6 @@ private struct ValentineAppearanceSettingsTab: View {
                 }
 
                 settingBlock(
-                    title: "Largeur de ligne",
-                    value: "\(typography.columnWidthCharacters) car."
-                ) {
-                    tickSlider(
-                        value: columnWidthIndexBinding,
-                        labels: columnWidthPresets.map(\.label),
-                        selectedIndex: columnWidthIndex,
-                        onSelect: { index in
-                            withAnimation(tactileSpring) {
-                                typography.columnWidthPreset = columnWidthPresets[index]
-                            }
-                        }
-                    )
-                }
-
-                settingBlock(
                     title: "Retrait (alinéa)",
                     value: indentCount == 0 ? "Aucun" : "\(indentCount) car."
                 ) {
@@ -412,8 +587,6 @@ private struct ValentineAppearanceSettingsTab: View {
                     )
                 }
             }
-
-            Divider()
 
             HStack {
                 Spacer()
@@ -432,20 +605,13 @@ private struct ValentineAppearanceSettingsTab: View {
                 .disabled(isDefaultAppearance)
                 .help("Rétablir les réglages d'apparence par défaut")
             }
+            .padding(.top, 2)
         }
-        .padding(24)
-    }
-
-    @ViewBuilder
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 10.5, weight: .semibold))
-            .tracking(0.6)
-            .foregroundStyle(.secondary)
+        .padding(20)
     }
 
     @MainActor
-    private func themeSwatchImage(for preset: ValentineBackgroundPreset) -> Image {
+    private func themeSwatchNSImage(for preset: ValentineBackgroundPreset) -> NSImage? {
         let swatchView = ZStack {
             if preset == .system {
                 HStack(spacing: 0) {
@@ -510,9 +676,9 @@ private struct ValentineAppearanceSettingsTab: View {
         renderer.scale = NSScreen.main?.backingScaleFactor ?? 2.0
         if let nsImage = renderer.nsImage {
             nsImage.isTemplate = false
-            return Image(nsImage: nsImage)
+            return Image(nsImage: nsImage).asNSImage()
         }
-        return Image(systemName: "circle.fill")
+        return nil
     }
 
     @ViewBuilder
@@ -525,7 +691,7 @@ private struct ValentineAppearanceSettingsTab: View {
         let maxIndex = max(1, labels.count - 1)
         let thumbInset: CGFloat = 8.5
 
-        VStack(spacing: 4) {
+        VStack(spacing: 3) {
             Slider(
                 value: value,
                 in: 0...Double(maxIndex),
@@ -565,7 +731,7 @@ private struct ValentineAppearanceSettingsTab: View {
         value: String,
         @ViewBuilder control: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
@@ -581,6 +747,12 @@ private struct ValentineAppearanceSettingsTab: View {
 
             control()
         }
+    }
+}
+
+private extension Image {
+    func asNSImage() -> NSImage? {
+        nil
     }
 }
 
@@ -602,21 +774,16 @@ private struct ValentineWritingSettingsTab: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 10) {
-                sectionHeader("NAVIGATION")
-
+        VStack(alignment: .leading, spacing: 14) {
+            ValentineSettingsCard(title: "ÉDITEUR") {
                 toggleRow(
                     title: "Défilement machine à écrire",
                     subtitle: "Maintenir la ligne active centrée à l’écran (⌘⇧T)",
                     isOn: $typography.isTypewriterScrollingEnabled
                 )
-            }
 
-            Divider()
-
-            VStack(alignment: .leading, spacing: 12) {
-                sectionHeader("BALISAGE MARKDOWN")
+                Divider()
+                    .opacity(0.45)
 
                 toggleRow(
                     title: "Barre de balisage flottante",
@@ -625,16 +792,15 @@ private struct ValentineWritingSettingsTab: View {
                 )
             }
 
-            Divider()
-
-            VStack(alignment: .leading, spacing: 12) {
-                sectionHeader("SUBSTITUTIONS TYPOGRAPHIQUES")
-
+            ValentineSettingsCard(title: "SUBSTITUTIONS TYPOGRAPHIQUES") {
                 toggleRow(
                     title: "Guillemets français",
                     subtitle: "Convertir \" en «\u{00A0}…\u{00A0}»",
                     isOn: $typography.isFrenchQuotesEnabled
                 )
+
+                Divider()
+                    .opacity(0.45)
 
                 toggleRow(
                     title: "Apostrophe typographique",
@@ -642,11 +808,17 @@ private struct ValentineWritingSettingsTab: View {
                     isOn: $typography.isTypographicApostropheEnabled
                 )
 
+                Divider()
+                    .opacity(0.45)
+
                 toggleRow(
                     title: "Points de suspension",
                     subtitle: "Convertir ... en …",
                     isOn: $typography.isSmartEllipsisEnabled
                 )
+
+                Divider()
+                    .opacity(0.45)
 
                 toggleRow(
                     title: "Cadratin et demi-cadratin",
@@ -654,8 +826,6 @@ private struct ValentineWritingSettingsTab: View {
                     isOn: $typography.isSmartEmDashEnabled
                 )
             }
-
-            Divider()
 
             HStack {
                 Spacer()
@@ -674,16 +844,9 @@ private struct ValentineWritingSettingsTab: View {
                 .disabled(isDefaultWriting)
                 .help("Rétablir les réglages d'écriture par défaut")
             }
+            .padding(.top, 2)
         }
-        .padding(24)
-    }
-
-    @ViewBuilder
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 10.5, weight: .semibold))
-            .tracking(0.6)
-            .foregroundStyle(.secondary)
+        .padding(20)
     }
 
     @ViewBuilder
