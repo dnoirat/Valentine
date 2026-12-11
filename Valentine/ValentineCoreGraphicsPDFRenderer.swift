@@ -132,6 +132,8 @@ enum ValentineCoreGraphicsPDFRenderer {
             bottomY: contentBottomY
         )
         cursor.beginNewPage()
+        
+        let pdfCharWidth = ("0" as NSString).size(withAttributes: [.font: regularFont]).width
 
         for (index, element) in elements.enumerated() {
             let isFirstOnPage = (cursor.y == contentTopY)
@@ -208,26 +210,31 @@ enum ValentineCoreGraphicsPDFRenderer {
                 }
 
             case .paragraph(let rawText, let quoteDepth):
-                let q = quoteMetrics(for: quoteDepth)
-                let attr = makeStyledText(
-                    rawText,
-                    baseFont: quoteDepth > 0 ? italicFont : regularFont,
-                    boldFont: quoteDepth > 0 ? boldItalicFont : boldFont,
-                    italicFont: italicFont,
-                    boldItalicFont: boldItalicFont,
-                    codeFont: codeFont,
-                    baseColor: quoteDepth > 0 ? secondaryColor : inkColor,
-                    lineSpacing: 4.5,
-                    footnoteNumbers: footnoteNumbers
-                )
-                drawPaginatedText(
-                    attr,
-                    x: q.leftX,
-                    width: q.availableWidth,
-                    spaceAfter: 10,
-                    quoteDepth: quoteDepth,
-                    cursor: cursor
-                )
+                            let q = quoteMetrics(for: quoteDepth)
+                            let indentCharacters = ValentineTypographySettings.shared.firstLineIndentCharacters
+                            let firstLineIndent: CGFloat = quoteDepth == 0
+                                ? round(pdfCharWidth * CGFloat(indentCharacters))
+                                : 0
+                         let attr = makeStyledText(
+                             rawText,
+                             baseFont: quoteDepth > 0 ? italicFont : regularFont,
+                             boldFont: quoteDepth > 0 ? boldItalicFont : boldFont,
+                             italicFont: italicFont,
+                             boldItalicFont: boldItalicFont,
+                             codeFont: codeFont,
+                             baseColor: quoteDepth > 0 ? secondaryColor : inkColor,
+                             lineSpacing: 4.5,
+                             firstLineIndent: firstLineIndent,
+                             footnoteNumbers: footnoteNumbers
+                         )
+                         drawPaginatedText(
+                             attr,
+                             x: q.leftX,
+                             width: q.availableWidth,
+                             spaceAfter: 10,
+                             quoteDepth: quoteDepth,
+                             cursor: cursor
+                         )
 
             case .definitionItem(let term, let definitions, let quoteDepth):
                 let q = quoteMetrics(for: quoteDepth)
@@ -906,21 +913,23 @@ enum ValentineCoreGraphicsPDFRenderer {
     // MARK: - Formatage inline
 
     private static func makeStyledText(
-        _ raw: String,
-        baseFont: NSFont,
-        boldFont: NSFont,
-        italicFont: NSFont,
-        boldItalicFont: NSFont,
-        codeFont: NSFont,
-        baseColor: NSColor,
-        lineSpacing: CGFloat,
-        alignment: NSTextAlignment = .left,
-        footnoteNumbers: [String: Int]
-    ) -> NSAttributedString {
-        let pStyle = NSMutableParagraphStyle()
-        pStyle.lineSpacing = lineSpacing
-        pStyle.alignment = alignment
-        pStyle.lineBreakMode = .byWordWrapping
+            _ raw: String,
+            baseFont: NSFont,
+            boldFont: NSFont,
+            italicFont: NSFont,
+            boldItalicFont: NSFont,
+            codeFont: NSFont,
+            baseColor: NSColor,
+            lineSpacing: CGFloat,
+            firstLineIndent: CGFloat = 0,
+            alignment: NSTextAlignment = .left,
+            footnoteNumbers: [String: Int]
+        ) -> NSAttributedString {
+            let pStyle = NSMutableParagraphStyle()
+            pStyle.lineSpacing = lineSpacing
+            pStyle.firstLineHeadIndent = firstLineIndent
+            pStyle.alignment = alignment
+            pStyle.lineBreakMode = .byWordWrapping
 
         let baseAttrs: [NSAttributedString.Key: Any] = [
             .font: baseFont,

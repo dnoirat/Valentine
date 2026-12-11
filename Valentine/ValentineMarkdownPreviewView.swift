@@ -53,7 +53,8 @@ struct ValentineMarkdownPreviewView: View {
                 documentTitle: documentTitle,
                 sourceFileURL: sourceFileURL,
                 backgroundPreset: typography.backgroundPreset,
-                headingFontFamily: typography.headingFontFamily
+                headingFontFamily: typography.headingFontFamily,
+                firstLineIndentCharacters: typography.firstLineIndentCharacters
             )
         
         let squareCornersCSS: String

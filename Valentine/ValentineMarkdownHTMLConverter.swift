@@ -32,9 +32,10 @@ enum ValentineMarkdownHTMLConverter {
             documentTitle: String,
             sourceFileURL: URL?,
             backgroundPreset: ValentineBackgroundPreset = ValentineTypographySettings.shared.backgroundPreset,
-            headingFontFamily: ValentineHeadingFontFamily = ValentineTypographySettings.shared.headingFontFamily
+            headingFontFamily: ValentineHeadingFontFamily = ValentineTypographySettings.shared.headingFontFamily,
+            firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters
         ) -> String {
-        let cleanedMarkdown = stripCommentsOutsideCode(in: markdown)
+            let cleanedMarkdown = stripCommentsOutsideCode(in: markdown)
             .replacingOccurrences(of: "<<", with: "«")
             .replacingOccurrences(of: ">>", with: "»")
         let lines = cleanedMarkdown
@@ -145,9 +146,10 @@ enum ValentineMarkdownHTMLConverter {
                         title: documentTitle,
                         bodyHTML: bodyHTML,
                         backgroundPreset: backgroundPreset,
-                        headingFontFamily: headingFontFamily
-            )
-    }
+                        headingFontFamily: headingFontFamily,
+                        firstLineIndentCharacters: firstLineIndentCharacters
+                    )
+        }
 
     private static func parseFenceOpener(_ trimmedLine: String) -> (char: Character, length: Int, info: String)? {
         guard let first = trimmedLine.first, first == "`" || first == "~" else { return nil }
@@ -1320,11 +1322,13 @@ enum ValentineMarkdownHTMLConverter {
             title: String,
             bodyHTML: String,
             backgroundPreset: ValentineBackgroundPreset,
-            headingFontFamily: ValentineHeadingFontFamily
+            headingFontFamily: ValentineHeadingFontFamily,
+            firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters
         ) -> String {
             let escapedTitle = escapeHTML(title)
             let theme = themeCSSBlock(for: backgroundPreset)
             let headingTypo = headingTypographyCSS(for: headingFontFamily)
+            let indentValue = firstLineIndentCharacters > 0 ? "\(firstLineIndentCharacters)ch" : "0"
             return """
             <!DOCTYPE html>
             <html lang="fr">
@@ -1336,6 +1340,9 @@ enum ValentineMarkdownHTMLConverter {
             <style>
             \(headingTypo.fontFaceRules)
             \(theme.cssVariables)
+              :root {
+                --first-line-indent: \(indentValue);
+              }
               * {
                 box-sizing: border-box;
               }
@@ -1368,7 +1375,13 @@ enum ValentineMarkdownHTMLConverter {
           h6 { font-size: 18px; font-weight: 400; color: var(--secondary); }
           p {
             margin: 0 0 1.1em;
-          }
+            text-indent: var(--first-line-indent, 0);
+                    }
+        blockquote p,
+        li p,
+        .footnotes p {
+            text-indent: 0;
+                    }
           a {
             color: var(--accent);
             text-decoration: underline;

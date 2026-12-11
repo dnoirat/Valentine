@@ -973,27 +973,30 @@ final class MarkdownHighlighter {
             }
         }
 
-        // 16 bis. Esprit machine à écrire : alinéa uniquement en début de paragraphe (après ligne vide)
-        if typography.firstLineIndentPoints > 0 {
-            var pos = targetRange.location
-            let endPos = NSMaxRange(targetRange)
-            while pos < endPos {
-                let lineRange = nsText.lineRange(for: NSRange(location: pos, length: 0))
-                pos = NSMaxRange(lineRange)
+        // 16 bis. Esprit machine à écrire : alinéa en début de paragraphe (après ligne vide ou juste sous un titre)
+                if typography.firstLineIndentPoints > 0 {
+                    var pos = targetRange.location
+                    let endPos = NSMaxRange(targetRange)
+                    while pos < endPos {
+                        let lineRange = nsText.lineRange(for: NSRange(location: pos, length: 0))
+                        pos = NSMaxRange(lineRange)
 
-                guard lineRange.location > 0 else { continue }
-                let currentStyle = textStorage.attribute(.paragraphStyle, at: lineRange.location, effectiveRange: nil) as? NSParagraphStyle
-                guard currentStyle === defaultParagraphStyle else { continue }
+                        guard lineRange.location > 0 else { continue }
+                        let currentStyle = textStorage.attribute(.paragraphStyle, at: lineRange.location, effectiveRange: nil) as? NSParagraphStyle
+                        guard currentStyle === defaultParagraphStyle else { continue }
 
-                let prevLineRange = nsText.lineRange(for: NSRange(location: lineRange.location - 1, length: 0))
-                let prevLineTrimmed = nsText.substring(with: prevLineRange).trimmingCharacters(in: .whitespacesAndNewlines)
-                let currentLineTrimmed = nsText.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
+                        let prevLineRange = nsText.lineRange(for: NSRange(location: lineRange.location - 1, length: 0))
+                        let prevLineIsHeading = textStorage.attribute(.valentineHeading, at: prevLineRange.location, effectiveRange: nil) != nil
+                        guard !prevLineIsHeading else { continue }
 
-                if !prevLineTrimmed.isEmpty && !currentLineTrimmed.isEmpty {
-                    textStorage.addAttribute(.paragraphStyle, value: flatParagraphStyle, range: lineRange)
+                        let prevLineTrimmed = nsText.substring(with: prevLineRange).trimmingCharacters(in: .whitespacesAndNewlines)
+                        let currentLineTrimmed = nsText.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines)
+
+                        if !prevLineTrimmed.isEmpty && !currentLineTrimmed.isEmpty {
+                            textStorage.addAttribute(.paragraphStyle, value: flatParagraphStyle, range: lineRange)
+                        }
+                    }
                 }
-            }
-        }
 
         // 17. Masquage visuel des sections de titres repliées
         if let textView, !scannedHeadings.isEmpty {
