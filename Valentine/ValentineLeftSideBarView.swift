@@ -56,14 +56,15 @@ struct ValentineLeftSidebarView: View {
 
         return rootURL
     }
-    
+
     private var exportableActiveFileURL: URL? {
-            guard let url = activeFileURL,
-                  !ValentineImageStore.isSupportedImageURL(url) else {
-                return nil
-            }
-            return url
+        guard let url = activeFileURL,
+              !ValentineImageStore.isSupportedImageURL(url),
+              !ValentineWorkspaceManager.isExportedDocumentURL(url) else {
+            return nil
         }
+        return url
+    }
 
     var body: some View {
         Group {
@@ -201,28 +202,28 @@ struct ValentineLeftSidebarView: View {
                         }
 
                         Divider()
-                        
-                        Menu {
-                                Button {
-                                    if let fileURL = exportableActiveFileURL {
-                                        ValentineDocumentExporter.shared.exportFile(at: fileURL, format: .html)
-                                    }
-                                } label: {
-                                    Label("HTML…", systemImage: "doc.richtext")
-                                }
 
-                                Button {
-                                    if let fileURL = exportableActiveFileURL {
-                                        ValentineDocumentExporter.shared.exportFile(at: fileURL, format: .pdf)
-                                                        }
-                                } label: {
-                                                        Label("PDF…", systemImage: "doc.fill")
-                                                    }
+                        Menu {
+                            Button {
+                                if let fileURL = exportableActiveFileURL {
+                                    ValentineDocumentExporter.shared.exportFile(at: fileURL, format: .html)
+                                }
                             } label: {
-                                Label("Exporter", systemImage: "square.and.arrow.up")
-                                                }
-                                                .disabled(exportableActiveFileURL == nil)
-                        
+                                Label("HTML…", systemImage: "doc.richtext")
+                            }
+
+                            Button {
+                                if let fileURL = exportableActiveFileURL {
+                                    ValentineDocumentExporter.shared.exportFile(at: fileURL, format: .pdf)
+                                }
+                            } label: {
+                                Label("PDF…", systemImage: "doc.fill")
+                            }
+                        } label: {
+                            Label("Exporter", systemImage: "square.and.arrow.up")
+                        }
+                        .disabled(exportableActiveFileURL == nil)
+
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 12, weight: .semibold))
@@ -246,7 +247,7 @@ struct ValentineLeftSidebarView: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
 
-                        Text("Formats pris en charge : .md, .markdown, .txt, .jpg et .png")
+                        Text("Formats pris en charge : .md, .markdown, .txt, .html, .pdf, .jpg et .png")
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
                             .multilineTextAlignment(.center)
@@ -553,19 +554,19 @@ private struct ValentineFileBranchView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             ValentineFileRowView(
-                node: node,
-                depth: depth,
-                isExpanded: isExpanded,
-                isActive: isActive,
-                isRenaming: isRenaming,
-                renameDraft: $renameDraft,
-                onToggleExpand: toggleFolderExpand,
-                onTapLabel: { onTapItem(node) },
-                onRequestRename: { onRequestRename(node) },
-                onCommitRename: { onCommitRename(node) },
-                onCancelRename: onCancelRename,
-                onRequestDelete: { onRequestDelete(node) }
-            )
+                            node: node,
+                            depth: depth,
+                            isExpanded: isExpanded,
+                            isActive: isActive,
+                            isRenaming: isRenaming,
+                            renameDraft: $renameDraft,
+                            onToggleExpand: toggleFolderExpand,
+                            onTapLabel: { onTapItem(node) },
+                            onRequestRename: { onRequestRename(node) },
+                            onCommitRename: { onCommitRename(node) },
+                            onCancelRename: onCancelRename,
+                            onRequestDelete: { onRequestDelete(node) }
+                        )
 
             if node.isDirectory && isExpanded {
                 if isCreatingInsideThisFolder {
@@ -636,8 +637,21 @@ private struct ValentineFileRowView: View {
     @State private var isHovering = false
     @FocusState private var isRenameFieldFocused: Bool
 
+    private var isExportedDocument: Bool {
+        ValentineWorkspaceManager.isExportedDocumentURL(node.url)
+    }
+
     private var fileIconName: String {
-        ValentineImageStore.isSupportedImageURL(node.url) ? "photo" : "doc.text"
+        if ValentineImageStore.isSupportedImageURL(node.url) {
+            return "photo"
+        }
+        if ValentineWorkspaceManager.isPDFFileURL(node.url) {
+            return "doc.fill"
+        }
+        if ValentineWorkspaceManager.isHTMLFileURL(node.url) {
+            return "doc.richtext"
+        }
+        return "doc.text"
     }
 
     private var rowAccentColor: Color {
@@ -646,32 +660,42 @@ private struct ValentineFileRowView: View {
             : Color(nsColor: typography.snapshot.accentColor)
     }
 
+    private var rowLabelColor: Color {
+        if isActive && !node.isDirectory {
+            return rowAccentColor
+        }
+        if !node.isDirectory && isExportedDocument {
+            return .secondary
+        }
+        return .primary
+    }
+
     var body: some View {
-            HStack(spacing: 6) {
-                if node.isDirectory {
-                    Button(action: onToggleExpand) {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                            .frame(width: 10, height: 18)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    Image(systemName: isExpanded ? "folder.fill" : "folder")
-                        .font(.system(size: 11))
-                        .foregroundStyle(isActive ? rowAccentColor : .secondary)
-                        .frame(width: 14)
-                } else {
-                    Spacer()
-                        .frame(width: 10)
-
-                    Image(systemName: fileIconName)
-                        .font(.system(size: 11))
-                        .foregroundStyle(isActive ? rowAccentColor : .secondary)
-                        .frame(width: 14)
+        HStack(spacing: 6) {
+            if node.isDirectory {
+                Button(action: onToggleExpand) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .frame(width: 10, height: 18)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+
+                Image(systemName: isExpanded ? "folder.fill" : "folder")
+                    .font(.system(size: 11))
+                    .foregroundStyle(isActive ? rowAccentColor : .secondary)
+                    .frame(width: 14)
+            } else {
+                Spacer()
+                    .frame(width: 10)
+
+                Image(systemName: fileIconName)
+                    .font(.system(size: 11))
+                    .foregroundStyle(isActive ? rowAccentColor : .secondary)
+                    .frame(width: 14)
+            }
 
             if isRenaming {
                 TextField("", text: $renameDraft)
@@ -709,7 +733,7 @@ private struct ValentineFileRowView: View {
                     HStack(spacing: 0) {
                         Text(workspace.showFileExtensions ? node.name : node.displayName)
                             .font(.system(size: 12, weight: isActive && !node.isDirectory ? .semibold : .regular))
-                            .foregroundStyle(isActive && !node.isDirectory ? rowAccentColor : .primary)
+                            .foregroundStyle(rowLabelColor)
                             .lineLimit(1)
                             .truncationMode(.tail)
 
@@ -732,7 +756,9 @@ private struct ValentineFileRowView: View {
             isHovering = hovering
         }
         .contextMenu {
-            if !node.isDirectory && !ValentineImageStore.isSupportedImageURL(node.url) {
+            if !node.isDirectory
+                && !ValentineImageStore.isSupportedImageURL(node.url)
+                && !ValentineWorkspaceManager.isExportedDocumentURL(node.url) {
                 Menu {
                     Button {
                         ValentineDocumentExporter.shared.exportFile(at: node.url, format: .html)

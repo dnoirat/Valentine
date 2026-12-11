@@ -1,6 +1,8 @@
 import SwiftUI
 import AppKit
 import Combine
+import PDFKit
+import WebKit
 
 extension Notification.Name {
     static let valentineFormatBold = Notification.Name("valentineFormatBold")
@@ -52,8 +54,22 @@ final class ValentineWorkspaceDocumentState: ObservableObject {
         return ValentineImageStore.isSupportedImageURL(url)
     }
 
+    var isActiveFileHTML: Bool {
+        guard let url = activeFileURL else { return false }
+        return ValentineWorkspaceManager.isHTMLFileURL(url)
+    }
+
+    var isActiveFilePDF: Bool {
+        guard let url = activeFileURL else { return false }
+        return ValentineWorkspaceManager.isPDFFileURL(url)
+    }
+
+    var isActiveFileReadOnlyMedia: Bool {
+        isActiveFileImage || isActiveFileHTML || isActiveFilePDF
+    }
+
     func updateTextFromEditor(_ newValue: String) {
-        guard !isActiveFileImage else { return }
+        guard !isActiveFileReadOnlyMedia else { return }
         editorText = newValue
         scheduleInspectorUpdate(with: newValue)
         if let url = activeFileURL {
@@ -72,7 +88,8 @@ final class ValentineWorkspaceDocumentState: ObservableObject {
         activeFileURL = url
         isModified = false
 
-        if ValentineImageStore.isSupportedImageURL(url) {
+        if ValentineImageStore.isSupportedImageURL(url)
+            || ValentineWorkspaceManager.isExportedDocumentURL(url) {
             inspectorWorkItem?.cancel()
             inspectorWorkItem = nil
             editorText = ""
@@ -108,7 +125,7 @@ final class ValentineWorkspaceDocumentState: ObservableObject {
     }
 
     func scheduleFileSave() {
-        guard activeFileURL != nil, !isActiveFileImage else { return }
+        guard activeFileURL != nil, !isActiveFileReadOnlyMedia else { return }
         saveWorkItem?.cancel()
         let workItem = DispatchWorkItem { [weak self] in
             self?.flushFileSave(synchronous: false)
@@ -122,7 +139,7 @@ final class ValentineWorkspaceDocumentState: ObservableObject {
         saveWorkItem?.cancel()
         saveWorkItem = nil
 
-        guard hadPendingSave, let url = activeFileURL, !isActiveFileImage else { return }
+        guard hadPendingSave, let url = activeFileURL, !isActiveFileReadOnlyMedia else { return }
         var contentToSave = editorText
         ValentineImageStore.shared.migrateDraftImagesIfNeeded(in: &contentToSave, savedDocumentURL: url)
         if contentToSave != editorText {
@@ -197,8 +214,68 @@ final class ValentineWorkspaceDocumentState: ObservableObject {
     }
 }
 
+private struct ValentineHTMLFileViewer: NSViewRepresentable {
+    let fileURL: URL
+    let backgroundColor: NSColor
+    let appearance: NSAppearance?
+
+    func makeNSView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.preferences.isElementFullscreenEnabled = false
+
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.appearance = appearance
+        webView.underPageBackgroundColor = backgroundColor
+        loadFile(into: webView)
+        return webView
+    }
+
+    func updateNSView(_ webView: WKWebView, context: Context) {
+        if webView.appearance?.name != appearance?.name {
+            webView.appearance = appearance
+        }
+        webView.underPageBackgroundColor = backgroundColor
+        if webView.url?.standardizedFileURL != fileURL.standardizedFileURL {
+            loadFile(into: webView)
+        }
+    }
+
+    private func loadFile(into webView: WKWebView) {
+        let readAccessRoot = fileURL.deletingLastPathComponent()
+        webView.loadFileURL(fileURL, allowingReadAccessTo: readAccessRoot)
+    }
+}
+
+private struct ValentinePDFFileViewer: NSViewRepresentable {
+    let fileURL: URL
+    let backgroundColor: NSColor
+    let appearance: NSAppearance?
+
+    func makeNSView(context: Context) -> PDFView {
+        let pdfView = PDFView()
+        pdfView.autoScales = true
+        pdfView.displayMode = .singlePageContinuous
+        pdfView.displaysPageBreaks = true
+        pdfView.backgroundColor = backgroundColor
+        pdfView.appearance = appearance
+        pdfView.document = PDFDocument(url: fileURL)
+        return pdfView
+    }
+
+    func updateNSView(_ pdfView: PDFView, context: Context) {
+        if pdfView.appearance?.name != appearance?.name {
+            pdfView.appearance = appearance
+        }
+        pdfView.backgroundColor = backgroundColor
+        if pdfView.document?.documentURL?.standardizedFileURL != fileURL.standardizedFileURL {
+            pdfView.document = PDFDocument(url: fileURL)
+        }
+    }
+}
+
 private struct ValentineEditorPaneContainer: View {
     @ObservedObject var documentState: ValentineWorkspaceDocumentState
+    @ObservedObject private var typography = ValentineTypographySettings.shared
     let isFocusModeEnabled: Bool
     let isPreviewModeEnabled: Bool
     let isRightSidebarPresented: Bool
@@ -216,7 +293,7 @@ private struct ValentineEditorPaneContainer: View {
     }
 
     private var isTextDocumentActive: Bool {
-        documentState.activeFileURL != nil && !documentState.isActiveFileImage
+        documentState.activeFileURL != nil && !documentState.isActiveFileReadOnlyMedia
     }
 
     var body: some View {
@@ -247,9 +324,25 @@ private struct ValentineEditorPaneContainer: View {
                 .zIndex(15)
             }
 
-            if let imageURL = documentState.activeFileURL, documentState.isActiveFileImage {
-                ValentineImagePreviewView(imageURL: imageURL)
-            } else if documentState.activeFileURL == nil {
+            if let activeURL = documentState.activeFileURL {
+                if documentState.isActiveFileImage {
+                    ValentineImagePreviewView(imageURL: activeURL)
+                } else if documentState.isActiveFileHTML {
+                    ValentineHTMLFileViewer(
+                        fileURL: activeURL,
+                        backgroundColor: typography.snapshot.backgroundColor,
+                        appearance: typography.snapshot.appearance
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if documentState.isActiveFilePDF {
+                    ValentinePDFFileViewer(
+                        fileURL: activeURL,
+                        backgroundColor: typography.snapshot.backgroundColor,
+                        appearance: typography.snapshot.appearance
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
                 ValentineEmptyEditorView()
             }
 
@@ -317,7 +410,7 @@ struct ValentineMainView: View {
     @ObservedObject private var typography = ValentineTypographySettings.shared
 
     private var canPreviewActiveFile: Bool {
-        documentState.activeFileURL != nil && !documentState.isActiveFileImage
+        documentState.activeFileURL != nil && !documentState.isActiveFileReadOnlyMedia
     }
 
     private var isLeftSidebarVisible: Bool {
@@ -501,8 +594,8 @@ private struct ValentineWorkspaceEventsModifier: ViewModifier {
                     }
                 }
             )
-            .onChange(of: documentState.activeFileURL) { _, newURL in
-                if newURL == nil || documentState.isActiveFileImage {
+            .onChange(of: documentState.activeFileURL) { _, _ in
+                if documentState.activeFileURL == nil || documentState.isActiveFileReadOnlyMedia {
                     isPreviewModeEnabled = false
                 }
             }

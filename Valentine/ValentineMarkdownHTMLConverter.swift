@@ -24,18 +24,19 @@ enum ValentineMarkdownHTMLConverter {
         options: [.caseInsensitive]
     )
     private static let inlineTagRegex = try! NSRegularExpression(
-            pattern: #"(?:^|(?<=[\s(\[«]))#(?=[\p{L}\p{N}_/-]*\p{L})[\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_-]+)*"#
-        )
-    
+        pattern: #"(?:^|(?<=[\s(\[«]))#(?=[\p{L}\p{N}_/-]*\p{L})[\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_-]+)*"#
+    )
+
     static func convert(
-            markdown: String,
-            documentTitle: String,
-            sourceFileURL: URL?,
-            backgroundPreset: ValentineBackgroundPreset = ValentineTypographySettings.shared.backgroundPreset,
-            headingFontFamily: ValentineHeadingFontFamily = ValentineTypographySettings.shared.headingFontFamily,
-            firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters
-        ) -> String {
-            let cleanedMarkdown = stripCommentsOutsideCode(in: markdown)
+        markdown: String,
+        documentTitle: String,
+        sourceFileURL: URL?,
+        backgroundPreset: ValentineBackgroundPreset = ValentineTypographySettings.shared.backgroundPreset,
+        headingFontFamily: ValentineHeadingFontFamily = ValentineTypographySettings.shared.headingFontFamily,
+        firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters,
+        forceLightTheme: Bool = false
+    ) -> String {
+        let cleanedMarkdown = stripCommentsOutsideCode(in: markdown)
             .replacingOccurrences(of: "<<", with: "«")
             .replacingOccurrences(of: ">>", with: "»")
         let lines = cleanedMarkdown
@@ -142,14 +143,15 @@ enum ValentineMarkdownHTMLConverter {
             }
         }
 
-            return wrapInDocumentTemplate(
-                        title: documentTitle,
-                        bodyHTML: bodyHTML,
-                        backgroundPreset: backgroundPreset,
-                        headingFontFamily: headingFontFamily,
-                        firstLineIndentCharacters: firstLineIndentCharacters
-                    )
-        }
+        return wrapInDocumentTemplate(
+            title: documentTitle,
+            bodyHTML: bodyHTML,
+            backgroundPreset: backgroundPreset,
+            headingFontFamily: headingFontFamily,
+            firstLineIndentCharacters: firstLineIndentCharacters,
+            forceLightTheme: forceLightTheme
+        )
+    }
 
     private static func parseFenceOpener(_ trimmedLine: String) -> (char: Character, length: Int, info: String)? {
         guard let first = trimmedLine.first, first == "`" || first == "~" else { return nil }
@@ -861,8 +863,6 @@ enum ValentineMarkdownHTMLConverter {
         }
 
         var working = tokenizedBuffer as String
-        
-        
 
         // 2. Protéger les balises HTML inline sûres (<kbd>, <mark>, <sub>, <sup>, <br>, etc.) et supprimer <!-- ... -->
         if working.contains("<") {
@@ -922,11 +922,11 @@ enum ValentineMarkdownHTMLConverter {
         working = autolinkPlainURLs(in: working)
 
         // 6. Appliquer les styles typographiques
-                working = formatInlineStyles(working)
+        working = formatInlineStyles(working)
 
         // 6 bis. Convertir les étiquettes inline (#tag, #projet/v1.4)
-                working = formatInlineTags(working)
-        
+        working = formatInlineTags(working)
+
         // 7. Convertir les appels de notes de bas de page [^id]
         working = replacingRegex(#"\[\^([^\]]+)\]"#, in: working) { match, ns in
             let id = ns.substring(with: match.range(at: 1))
@@ -972,22 +972,22 @@ enum ValentineMarkdownHTMLConverter {
         }
         return result
     }
-    
-    private static func formatInlineTags(_ text: String) -> String {
-            let ns = text as NSString
-            let matches = inlineTagRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
-            guard !matches.isEmpty else { return text }
 
-            let mutable = NSMutableString(string: text)
-            for match in matches.reversed() {
-                let tagText = ns.substring(with: match.range)
-                mutable.replaceCharacters(
-                    in: match.range,
-                    with: #"<span class="valentine-tag">\#(tagText)</span>"#
-                )
-            }
-            return mutable as String
+    private static func formatInlineTags(_ text: String) -> String {
+        let ns = text as NSString
+        let matches = inlineTagRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return text }
+
+        let mutable = NSMutableString(string: text)
+        for match in matches.reversed() {
+            let tagText = ns.substring(with: match.range)
+            mutable.replaceCharacters(
+                in: match.range,
+                with: #"<span class="valentine-tag">\#(tagText)</span>"#
+            )
         }
+        return mutable as String
+    }
 
     private static func sanitizeURL(_ rawURL: String) -> String {
         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1100,6 +1100,25 @@ enum ValentineMarkdownHTMLConverter {
         }
 
         return escapeHTML(rawPath)
+    }
+
+    private static func lightExportCSSBlock() -> (colorSchemeMeta: String, cssVariables: String) {
+        let vars = """
+          :root {
+            --bg: #FFFFFF;
+            --text: #1A1A1C;
+            --secondary: #5C5C62;
+            --accent: #2563EB;
+            --border: rgba(0, 0, 0, 0.14);
+            --surface: #F7F6F3;
+            --code-bg: rgba(0, 0, 0, 0.055);
+            --table-header: rgba(0, 0, 0, 0.05);
+            --table-even: rgba(0, 0, 0, 0.02);
+            --mark-bg: rgba(255, 240, 77, 0.85);
+            --mark-text: #1A1A1C;
+          }
+        """
+        return ("light", vars)
     }
 
     private static func themeCSSBlock(for preset: ValentineBackgroundPreset) -> (colorSchemeMeta: String, cssVariables: String) {
@@ -1278,95 +1297,96 @@ enum ValentineMarkdownHTMLConverter {
     }
 
     private static func headingTypographyCSS(for headingFontFamily: ValentineHeadingFontFamily) -> (fontFaceRules: String, headingFontRule: String) {
-            switch headingFontFamily {
-            case .sameAsBody:
-                return ("", "")
+        switch headingFontFamily {
+        case .sameAsBody:
+            return ("", "")
 
-            case .newYork:
-                return ("", "font-family: ui-serif, 'New York', Baskerville, Georgia, serif;")
+        case .newYork:
+            return ("", "font-family: ui-serif, 'New York', Baskerville, Georgia, serif;")
 
-            case .sfPro:
-                return ("", "font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', sans-serif;")
+        case .sfPro:
+            return ("", "font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', sans-serif;")
 
-            case .libreBaskerville:
-                let variants: [(resource: String, weight: Int, style: String)] = [
-                    ("LibreBaskerville-Regular", 400, "normal"),
-                    ("LibreBaskerville-Bold", 700, "normal"),
-                    ("LibreBaskerville-Italic", 400, "italic")
-                ]
-                var rules: [String] = []
-                for variant in variants {
-                    let url = Bundle.main.url(forResource: variant.resource, withExtension: "ttf", subdirectory: "fonts")
-                        ?? Bundle.main.url(forResource: variant.resource, withExtension: "ttf")
-                    if let url, let data = try? Data(contentsOf: url) {
-                        let base64 = data.base64EncodedString()
-                        rules.append("""
-                          @font-face {
-                            font-family: 'Libre Baskerville';
-                            src: url('data:font/ttf;base64,\(base64)') format('truetype');
-                            font-weight: \(variant.weight);
-                            font-style: \(variant.style);
-                            font-display: swap;
-                          }
-                        """)
-                    }
+        case .libreBaskerville:
+            let variants: [(resource: String, weight: Int, style: String)] = [
+                ("LibreBaskerville-Regular", 400, "normal"),
+                ("LibreBaskerville-Bold", 700, "normal"),
+                ("LibreBaskerville-Italic", 400, "italic")
+            ]
+            var rules: [String] = []
+            for variant in variants {
+                let url = Bundle.main.url(forResource: variant.resource, withExtension: "ttf", subdirectory: "fonts")
+                    ?? Bundle.main.url(forResource: variant.resource, withExtension: "ttf")
+                if let url, let data = try? Data(contentsOf: url) {
+                    let base64 = data.base64EncodedString()
+                    rules.append("""
+                      @font-face {
+                        font-family: 'Libre Baskerville';
+                        src: url('data:font/ttf;base64,\(base64)') format('truetype');
+                        font-weight: \(variant.weight);
+                        font-style: \(variant.style);
+                        font-display: swap;
+                      }
+                    """)
                 }
-                return (
-                    rules.joined(separator: "\n"),
-                    "font-family: 'Libre Baskerville', Baskerville, Georgia, serif;"
-                )
             }
+            return (
+                rules.joined(separator: "\n"),
+                "font-family: 'Libre Baskerville', Baskerville, Georgia, serif;"
+            )
         }
-    
+    }
+
     private static func wrapInDocumentTemplate(
-            title: String,
-            bodyHTML: String,
-            backgroundPreset: ValentineBackgroundPreset,
-            headingFontFamily: ValentineHeadingFontFamily,
-            firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters
-        ) -> String {
-            let escapedTitle = escapeHTML(title)
-            let theme = themeCSSBlock(for: backgroundPreset)
-            let headingTypo = headingTypographyCSS(for: headingFontFamily)
-            let indentValue = firstLineIndentCharacters > 0 ? "\(firstLineIndentCharacters)ch" : "0"
-            return """
-            <!DOCTYPE html>
-            <html lang="fr">
-            <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <meta name="color-scheme" content="\(theme.colorSchemeMeta)">
-            <title>\(escapedTitle)</title>
-            <style>
-            \(headingTypo.fontFaceRules)
-            \(theme.cssVariables)
-              :root {
-                --first-line-indent: \(indentValue);
-              }
-              * {
-                box-sizing: border-box;
-              }
-              body {
-                margin: 0;
-                padding: 48px 28px 64px;
-                background: var(--bg);
-                color: var(--text);
-                font-family: Arial, "Helvetica Neue", Helvetica, -apple-system, sans-serif;
-                font-size: 16px;
-                line-height: 1.68;
-                -webkit-font-smoothing: antialiased;
-              }
-              main {
-                max-width: 68ch;
-                margin: 0 auto;
-              }
-              h1, h2, h3, h4, h5, h6 {
-                \(headingTypo.headingFontRule)
-                line-height: 1.25;
-                margin: 1.5em 0 0.55em;
-                font-weight: 700;
-                color: var(--text);
-              }
+        title: String,
+        bodyHTML: String,
+        backgroundPreset: ValentineBackgroundPreset,
+        headingFontFamily: ValentineHeadingFontFamily,
+        firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters,
+        forceLightTheme: Bool = false
+    ) -> String {
+        let escapedTitle = escapeHTML(title)
+        let theme = forceLightTheme ? lightExportCSSBlock() : themeCSSBlock(for: backgroundPreset)
+        let headingTypo = headingTypographyCSS(for: headingFontFamily)
+        let indentValue = firstLineIndentCharacters > 0 ? "\(firstLineIndentCharacters)ch" : "0"
+        return """
+        <!DOCTYPE html>
+        <html lang="fr">
+        <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="color-scheme" content="\(theme.colorSchemeMeta)">
+        <title>\(escapedTitle)</title>
+        <style>
+        \(headingTypo.fontFaceRules)
+        \(theme.cssVariables)
+          :root {
+            --first-line-indent: \(indentValue);
+          }
+          * {
+            box-sizing: border-box;
+          }
+          body {
+            margin: 0;
+            padding: 48px 28px 64px;
+            background: var(--bg);
+            color: var(--text);
+            font-family: Arial, "Helvetica Neue", Helvetica, -apple-system, sans-serif;
+            font-size: 16px;
+            line-height: 1.68;
+            -webkit-font-smoothing: antialiased;
+          }
+          main {
+            max-width: 68ch;
+            margin: 0 auto;
+          }
+          h1, h2, h3, h4, h5, h6 {
+            \(headingTypo.headingFontRule)
+            line-height: 1.25;
+            margin: 1.5em 0 0.55em;
+            font-weight: 700;
+            color: var(--text);
+          }
           h1 { font-size: 40px; margin-top: 0; }
           h2 { font-size: 32px; }
           h3 { font-size: 28px; }
@@ -1376,12 +1396,12 @@ enum ValentineMarkdownHTMLConverter {
           p {
             margin: 0 0 1.1em;
             text-indent: var(--first-line-indent, 0);
-                    }
-        blockquote p,
-        li p,
-        .footnotes p {
+          }
+          blockquote p,
+          li p,
+          .footnotes p {
             text-indent: 0;
-                    }
+          }
           a {
             color: var(--accent);
             text-decoration: underline;
@@ -1393,20 +1413,20 @@ enum ValentineMarkdownHTMLConverter {
             padding: 1px 4px;
             border-radius: 3px;
           }
-        .valentine-tag {
-                    display: inline-flex;
-                    align-items: center;
-                    justify-content: center;
-                    padding: 0.05em 0.55em;
-                    border-radius: 999px;
-                    font-size: 0.90em;
-                    font-weight: 500;
-                    line-height: 1.2;
-                    color: var(--accent);
-                    background: color-mix(in srgb, var(--accent) 10%, transparent);
-                    border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
-                    vertical-align: 0.04em;
-                  }
+          .valentine-tag {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.05em 0.55em;
+            border-radius: 999px;
+            font-size: 0.90em;
+            font-weight: 500;
+            line-height: 1.2;
+            color: var(--accent);
+            background: color-mix(in srgb, var(--accent) 10%, transparent);
+            border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+            vertical-align: 0.04em;
+          }
           u, ins {
             text-decoration: underline;
             text-underline-offset: 2px;
