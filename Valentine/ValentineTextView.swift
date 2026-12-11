@@ -932,9 +932,9 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
 
         let snapshot = ValentineTypographySettings.shared.snapshot
-        let accent = snapshot.usesThemedAccents ? snapshot.accentColor : snapshot.syntaxColor
-        let fillColor = accent.withAlphaComponent(snapshot.isRetroTerminal ? 0.16 : 0.10)
-        let strokeColor = accent.withAlphaComponent(snapshot.isRetroTerminal ? 0.55 : 0.34)
+        let accent = snapshot.accentColor
+        let fillColor = accent.withAlphaComponent(0.10)
+        let strokeColor = accent.withAlphaComponent(0.34)
         let origin = textContainerOrigin
 
         let visibleGlyphRange = layoutManager.glyphRange(
@@ -985,7 +985,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                 let isPulsing = self.pulsedTagRange.map { NSEqualRanges(charRange, $0) } ?? false
                 guard isPulsing || pillRect.intersects(dirtyRect) else { return }
 
-                let radius = snapshot.isRetroTerminal ? 3.5 : (pillRect.height / 2.0)
+                let radius = pillRect.height / 2.0
                 let path = NSBezierPath(roundedRect: pillRect, xRadius: radius, yRadius: radius)
 
                 fillColor.setFill()
@@ -1006,7 +1006,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                     // 2. Halo extérieur qui s'élargit légèrement en s'estompant
                     let expand = 3.5 * CGFloat(progress)
                     let haloRect = pillRect.insetBy(dx: -expand, dy: -expand)
-                    let haloRadius = snapshot.isRetroTerminal ? (3.5 + expand) : (haloRect.height / 2.0)
+                    let haloRadius = haloRect.height / 2.0
                     let haloPath = NSBezierPath(roundedRect: haloRect, xRadius: haloRadius, yRadius: haloRadius)
 
                     accent.withAlphaComponent(0.65 * envelope).setStroke()

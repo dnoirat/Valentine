@@ -31,7 +31,6 @@ enum ValentineMarkdownHTMLConverter {
         markdown: String,
         documentTitle: String,
         sourceFileURL: URL?,
-        backgroundPreset: ValentineBackgroundPreset = ValentineTypographySettings.shared.backgroundPreset,
         headingFontFamily: ValentineHeadingFontFamily = ValentineTypographySettings.shared.headingFontFamily,
         firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters,
         forceLightTheme: Bool = false
@@ -146,7 +145,6 @@ enum ValentineMarkdownHTMLConverter {
         return wrapInDocumentTemplate(
             title: documentTitle,
             bodyHTML: bodyHTML,
-            backgroundPreset: backgroundPreset,
             headingFontFamily: headingFontFamily,
             firstLineIndentCharacters: firstLineIndentCharacters,
             forceLightTheme: forceLightTheme
@@ -1121,195 +1119,53 @@ enum ValentineMarkdownHTMLConverter {
         return ("light", vars)
     }
 
-    private static func themeCSSBlock(for preset: ValentineBackgroundPreset) -> (colorSchemeMeta: String, cssVariables: String) {
-        switch preset {
-        case .valentine:
-            let vars = """
-              :root {
-                --bg: #F7F3E8;
-                --text: #1B1A18;
-                --secondary: #69655F;
-                --accent: #D92E29;
-                --border: rgba(217, 46, 41, 0.28);
-                --surface: rgba(217, 46, 41, 0.065);
-                --code-bg: rgba(217, 46, 41, 0.065);
-                --table-header: rgba(217, 46, 41, 0.08);
-                --table-even: rgba(27, 26, 24, 0.025);
-                --mark-bg: rgba(217, 46, 41, 0.14);
-                --mark-text: #D92E29;
-              }
-              @media (prefers-color-scheme: dark) {
-                :root {
-                  --bg: #1C1917;
-                  --text: #EDE8DF;
-                  --secondary: #A29C93;
-                  --accent: #F2443D;
-                  --border: rgba(242, 68, 61, 0.36);
-                  --surface: rgba(242, 68, 61, 0.12);
-                  --code-bg: rgba(242, 68, 61, 0.12);
-                  --table-header: rgba(242, 68, 61, 0.15);
-                  --table-even: rgba(237, 232, 223, 0.035);
-                  --mark-bg: rgba(242, 68, 61, 0.24);
-                  --mark-text: #F2443D;
-                }
-              }
-            """
-            return ("light dark", vars)
-
-        case .macintosh1984:
-            let vars = """
-              :root {
-                --bg: #FFFFFF;
-                --text: #000000;
-                --secondary: #595959;
-                --accent: #000000;
-                --border: rgba(0, 0, 0, 0.32);
-                --surface: rgba(0, 0, 0, 0.06);
-                --code-bg: rgba(0, 0, 0, 0.06);
-                --table-header: rgba(0, 0, 0, 0.08);
-                --table-even: rgba(0, 0, 0, 0.03);
-                --mark-bg: rgba(0, 0, 0, 0.92);
-                --mark-text: #FFFFFF;
-              }
-              @media (prefers-color-scheme: dark) {
-                :root {
-                  --bg: #0E0E0E;
-                  --text: #F5F5F5;
-                  --secondary: #A3A3A3;
-                  --accent: #FFFFFF;
-                  --border: rgba(255, 255, 255, 0.32);
-                  --surface: rgba(255, 255, 255, 0.09);
-                  --code-bg: rgba(255, 255, 255, 0.09);
-                  --table-header: rgba(255, 255, 255, 0.12);
-                  --table-even: rgba(255, 255, 255, 0.04);
-                  --mark-bg: rgba(255, 255, 255, 0.92);
-                  --mark-text: #0E0E0E;
-                }
-              }
-            """
-            return ("light dark", vars)
-
-        case .dosBlue:
-            let vars = """
-              :root {
-                --bg: #0000AA;
-                --text: #FFFFFF;
-                --secondary: #AAAAAA;
-                --accent: #55FFFF;
-                --border: rgba(170, 170, 170, 0.45);
-                --surface: rgba(0, 0, 0, 0.24);
-                --code-bg: rgba(0, 0, 0, 0.24);
-                --table-header: rgba(85, 255, 255, 0.16);
-                --table-even: rgba(0, 0, 0, 0.18);
-                --mark-bg: rgba(255, 255, 85, 0.90);
-                --mark-text: #1F1F1F;
-              }
-            """
-            return ("dark", vars)
-
-        case .wordStar:
-            let vars = """
-              :root {
-                --bg: #000000;
-                --text: #AAAAAA;
-                --secondary: #787878;
-                --accent: #FFFFFF;
-                --border: rgba(170, 170, 170, 0.40);
-                --surface: rgba(255, 255, 255, 0.08);
-                --code-bg: rgba(255, 255, 255, 0.08);
-                --table-header: rgba(255, 255, 255, 0.12);
-                --table-even: rgba(255, 255, 255, 0.04);
-                --mark-bg: rgba(219, 219, 219, 0.92);
-                --mark-text: #000000;
-              }
-            """
-            return ("dark", vars)
-
-        case .greenPhosphor:
-            let vars = """
-              :root {
-                --bg: #050C06;
-                --text: #33FF66;
-                --secondary: #25B84A;
-                --accent: #80FF9E;
-                --border: rgba(51, 255, 102, 0.38);
-                --surface: rgba(51, 255, 102, 0.09);
-                --code-bg: rgba(51, 255, 102, 0.09);
-                --table-header: rgba(51, 255, 102, 0.14);
-                --table-even: rgba(51, 255, 102, 0.05);
-                --mark-bg: rgba(51, 255, 102, 0.88);
-                --mark-text: #050C06;
-              }
-            """
-            return ("dark", vars)
-
-        case .amberTerminal:
-            let vars = """
-              :root {
-                --bg: #0F0902;
-                --text: #FFB000;
-                --secondary: #BD8000;
-                --accent: #FFD24D;
-                --border: rgba(255, 176, 0, 0.38);
-                --surface: rgba(255, 176, 0, 0.09);
-                --code-bg: rgba(255, 176, 0, 0.09);
-                --table-header: rgba(255, 176, 0, 0.14);
-                --table-even: rgba(255, 176, 0, 0.05);
-                --mark-bg: rgba(255, 176, 0, 0.88);
-                --mark-text: #0F0902;
-              }
-            """
-            return ("dark", vars)
-
-        case .system:
-            let vars = """
-              :root {
-                --bg: #FFFFFF;
-                --text: #1A1A1C;
-                --secondary: #5C5C62;
-                --accent: #575757;
-                --border: rgba(0, 0, 0, 0.14);
-                --surface: #F7F6F3;
-                --code-bg: rgba(0, 0, 0, 0.055);
-                --table-header: rgba(0, 0, 0, 0.05);
-                --table-even: rgba(0, 0, 0, 0.02);
-                --mark-bg: rgba(255, 240, 77, 0.85);
-                --mark-text: #1A1A1C;
-              }
-              @media (prefers-color-scheme: dark) {
-                :root {
-                  --bg: #1E1E20;
-                  --text: #E8E8E6;
-                  --secondary: #999999;
-                  --accent: #B8B8B8;
-                  --border: rgba(255, 255, 255, 0.16);
-                  --surface: rgba(255, 255, 255, 0.08);
-                  --code-bg: rgba(255, 255, 255, 0.08);
-                  --table-header: rgba(255, 255, 255, 0.06);
-                  --table-even: rgba(255, 255, 255, 0.03);
-                  --mark-bg: rgba(250, 217, 46, 0.28);
-                  --mark-text: #E8E8E6;
-                }
-              }
-            """
-            return ("light dark", vars)
-        }
+    private static func valentineCSSBlock() -> (colorSchemeMeta: String, cssVariables: String) {
+        let vars = """
+          :root {
+            --bg: #F7F3E8;
+            --text: #1B1A18;
+            --secondary: #69655F;
+            --accent: #D92E29;
+            --border: rgba(217, 46, 41, 0.28);
+            --surface: rgba(217, 46, 41, 0.065);
+            --code-bg: rgba(217, 46, 41, 0.065);
+            --table-header: rgba(217, 46, 41, 0.08);
+            --table-even: rgba(27, 26, 24, 0.025);
+            --mark-bg: rgba(217, 46, 41, 0.14);
+            --mark-text: #D92E29;
+          }
+          @media (prefers-color-scheme: dark) {
+            :root {
+              --bg: #1C1917;
+              --text: #EDE8DF;
+              --secondary: #A29C93;
+              --accent: #F2443D;
+              --border: rgba(242, 68, 61, 0.36);
+              --surface: rgba(242, 68, 61, 0.12);
+              --code-bg: rgba(242, 68, 61, 0.12);
+              --table-header: rgba(242, 68, 61, 0.15);
+              --table-even: rgba(237, 232, 223, 0.035);
+              --mark-bg: rgba(242, 68, 61, 0.24);
+              --mark-text: #F2443D;
+            }
+          }
+        """
+        return ("light dark", vars)
     }
 
     private static func headingTypographyCSS(for headingFontFamily: ValentineHeadingFontFamily) -> (fontFaceRules: String, headingFontRule: String) {
-            return ("", "font-family: ui-serif, 'New York', Baskerville, Georgia, serif;")
-        }
+        return ("", "font-family: ui-serif, 'New York', Baskerville, Georgia, serif;")
+    }
 
     private static func wrapInDocumentTemplate(
         title: String,
         bodyHTML: String,
-        backgroundPreset: ValentineBackgroundPreset,
         headingFontFamily: ValentineHeadingFontFamily,
         firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters,
         forceLightTheme: Bool = false
     ) -> String {
         let escapedTitle = escapeHTML(title)
-        let theme = forceLightTheme ? lightExportCSSBlock() : themeCSSBlock(for: backgroundPreset)
+        let theme = forceLightTheme ? lightExportCSSBlock() : valentineCSSBlock()
         let headingTypo = headingTypographyCSS(for: headingFontFamily)
         let indentValue = firstLineIndentCharacters > 0 ? "\(firstLineIndentCharacters)ch" : "0"
         return """

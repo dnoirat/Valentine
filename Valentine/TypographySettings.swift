@@ -90,572 +90,6 @@ enum ValentineColumnWidthPreset: Int, CaseIterable, Identifiable {
     }
 }
 
-enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
-    case system = "system"
-    case valentine = "valentine"
-    case macintosh1984 = "macintosh1984"
-    case dosBlue = "dosBlue"
-    case wordStar = "wordStar"
-    case greenPhosphor = "greenPhosphor"
-    case amberTerminal = "amberTerminal"
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .system:        return "Système"
-        case .valentine:     return "Valentine"
-        case .macintosh1984: return "Macintosh 1984"
-        case .dosBlue:       return "Word 5.5"
-        case .wordStar:      return "WordStar 4.0"
-        case .greenPhosphor: return "Monochrome vert"
-        case .amberTerminal: return "Monochrome ambre"
-        }
-    }
-
-    var isRetroTerminal: Bool {
-        switch self {
-        case .dosBlue, .wordStar, .greenPhosphor, .amberTerminal:
-            return true
-        case .system, .valentine, .macintosh1984:
-            return false
-        }
-    }
-
-    var usesThemedAccents: Bool {
-        self != .system
-    }
-
-    private static var isSystemDark: Bool {
-        let match = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
-        return match == .darkAqua
-    }
-
-    var isDark: Bool {
-        switch self {
-        case .system, .valentine, .macintosh1984:
-            return Self.isSystemDark
-        case .dosBlue, .wordStar, .greenPhosphor, .amberTerminal:
-            return true
-        }
-    }
-
-    var colorScheme: ColorScheme? {
-        switch self {
-        case .system, .valentine, .macintosh1984:
-            return nil
-        case .dosBlue, .wordStar, .greenPhosphor, .amberTerminal:
-            return .dark
-        }
-    }
-
-    var appearance: NSAppearance? {
-        switch self {
-        case .system, .valentine, .macintosh1984:
-            return nil
-        case .dosBlue, .wordStar, .greenPhosphor, .amberTerminal:
-            return NSAppearance(named: .darkAqua)
-        }
-    }
-
-    func effectiveColorScheme(alwaysUseLight: Bool) -> ColorScheme? {
-        if alwaysUseLight && !isRetroTerminal {
-            return .light
-        }
-        return colorScheme
-    }
-
-    func effectiveAppearance(alwaysUseLight: Bool) -> NSAppearance? {
-        if alwaysUseLight && !isRetroTerminal {
-            return NSAppearance(named: .aqua)
-        }
-        return appearance
-    }
-
-    var backgroundColor: NSColor {
-        switch self {
-        case .system:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.118, green: 0.118, blue: 0.125, alpha: 1.0)
-                    : NSColor(calibratedWhite: 1.0, alpha: 1.0)
-            }
-        case .valentine:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.110, green: 0.098, blue: 0.090, alpha: 1.0)
-                    : NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 1.0)
-            }
-        case .macintosh1984:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 0.055, alpha: 1.0)
-                    : NSColor(calibratedWhite: 1.0, alpha: 1.0)
-            }
-        case .dosBlue:
-            return NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
-        case .wordStar:
-            return NSColor(calibratedWhite: 0.0, alpha: 1.0)
-        case .greenPhosphor:
-            return NSColor(calibratedRed: 0.020, green: 0.047, blue: 0.024, alpha: 1.0)
-        case .amberTerminal:
-            return NSColor(calibratedRed: 0.059, green: 0.035, blue: 0.008, alpha: 1.0)
-        }
-    }
-
-    var textColor: NSColor {
-        switch self {
-        case .system:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.910, green: 0.910, blue: 0.902, alpha: 1.0)
-                    : NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.110, alpha: 1.0)
-            }
-        case .valentine:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.929, green: 0.910, blue: 0.875, alpha: 1.0)
-                    : NSColor(calibratedRed: 0.106, green: 0.102, blue: 0.094, alpha: 1.0)
-            }
-        case .macintosh1984:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 0.96, alpha: 1.0)
-                    : NSColor(calibratedWhite: 0.0, alpha: 1.0)
-            }
-        case .dosBlue:
-            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
-        case .wordStar:
-            return NSColor(calibratedWhite: 0.667, alpha: 1.0)
-        case .greenPhosphor:
-            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 1.0)
-        case .amberTerminal:
-            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 1.0)
-        }
-    }
-
-    var secondaryTextColor: NSColor {
-        switch self {
-        case .system:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 0.60, alpha: 1.0)
-                    : NSColor(calibratedWhite: 0.40, alpha: 1.0)
-            }
-        case .valentine:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.635, green: 0.612, blue: 0.576, alpha: 1.0)
-                    : NSColor(calibratedRed: 0.412, green: 0.396, blue: 0.373, alpha: 1.0)
-            }
-        case .macintosh1984:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 0.64, alpha: 1.0)
-                    : NSColor(calibratedWhite: 0.35, alpha: 1.0)
-            }
-        case .dosBlue:
-            return NSColor(calibratedWhite: 0.667, alpha: 1.0)
-        case .wordStar:
-            return NSColor(calibratedWhite: 0.47, alpha: 1.0)
-        case .greenPhosphor:
-            return NSColor(calibratedRed: 0.145, green: 0.720, blue: 0.290, alpha: 1.0)
-        case .amberTerminal:
-            return NSColor(calibratedRed: 0.740, green: 0.500, blue: 0.0, alpha: 1.0)
-        }
-    }
-
-    var tableHeaderFillColor: NSColor {
-        switch self {
-        case .system:
-            return NSColor.labelColor.withAlphaComponent(0.055)
-        case .valentine:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.15)
-                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.08)
-            }
-        case .macintosh1984:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 1.0, alpha: 0.12)
-                    : NSColor(calibratedWhite: 0.0, alpha: 0.08)
-            }
-        case .dosBlue:
-            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.16)
-        case .wordStar:
-            return NSColor(calibratedWhite: 1.0, alpha: 0.12)
-        case .greenPhosphor:
-            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 0.14)
-        case .amberTerminal:
-            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 0.14)
-        }
-    }
-
-    var tableAlternatingRowColor: NSColor {
-        switch self {
-        case .system:
-            return NSColor.labelColor.withAlphaComponent(0.025)
-        case .valentine:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.929, green: 0.910, blue: 0.875, alpha: 0.035)
-                    : NSColor(calibratedRed: 0.106, green: 0.102, blue: 0.094, alpha: 0.025)
-            }
-        case .macintosh1984:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 1.0, alpha: 0.04)
-                    : NSColor(calibratedWhite: 0.0, alpha: 0.03)
-            }
-        case .dosBlue:
-            return NSColor(calibratedWhite: 0.0, alpha: 0.18)
-        case .wordStar:
-            return NSColor(calibratedWhite: 1.0, alpha: 0.04)
-        case .greenPhosphor:
-            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 0.05)
-        case .amberTerminal:
-            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 0.05)
-        }
-    }
-
-    var tableInnerGridColor: NSColor {
-        switch self {
-        case .system:
-            return NSColor.labelColor.withAlphaComponent(0.11)
-        case .valentine:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.28)
-                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.22)
-            }
-        case .macintosh1984:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 1.0, alpha: 0.28)
-                    : NSColor(calibratedWhite: 0.0, alpha: 0.28)
-            }
-        case .dosBlue:
-            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.32)
-        case .wordStar:
-            return NSColor(calibratedWhite: 0.667, alpha: 0.34)
-        case .greenPhosphor:
-            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 0.32)
-        case .amberTerminal:
-            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 0.32)
-        }
-    }
-
-    var floatingBarBackgroundColor: Color {
-        switch self {
-        case .system:
-            return Color(nsColor: .windowBackgroundColor)
-        case .valentine:
-            return Color(nsColor: NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.145, green: 0.129, blue: 0.118, alpha: 1.0)
-                    : NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 1.0)
-            })
-        case .macintosh1984:
-            return Color(nsColor: NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 0.10, alpha: 1.0)
-                    : NSColor.white
-            })
-        case .dosBlue:
-            return Color(red: 0.0, green: 0.0, blue: 0.45)
-        case .wordStar:
-            return Color(white: 0.12)
-        case .greenPhosphor:
-            return Color(red: 0.035, green: 0.085, blue: 0.045)
-        case .amberTerminal:
-            return Color(red: 0.105, green: 0.065, blue: 0.015)
-        }
-    }
-
-    var floatingBarBorderColor: Color {
-        switch self {
-        case .system:
-            return Color.primary.opacity(0.14)
-        case .valentine:
-            return Color(nsColor: NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.42)
-                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.35)
-            })
-        case .macintosh1984:
-            return Color(nsColor: NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor.white.withAlphaComponent(0.38)
-                    : NSColor.black.withAlphaComponent(0.45)
-            })
-        case .dosBlue:
-            return Color(red: 0.333, green: 1.0, blue: 1.0).opacity(0.65)
-        case .wordStar:
-            return Color(white: 0.667).opacity(0.60)
-        case .greenPhosphor:
-            return Color(red: 0.200, green: 1.0, blue: 0.400).opacity(0.45)
-        case .amberTerminal:
-            return Color(red: 1.0, green: 0.690, blue: 0.0).opacity(0.45)
-        }
-    }
-
-    var syntaxColor: NSColor {
-        switch self {
-        case .system:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 0.72, alpha: 1.0)
-                    : NSColor(calibratedWhite: 0.34, alpha: 1.0)
-            }
-        case .valentine:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.680, green: 0.655, blue: 0.616, alpha: 1.0)
-                    : NSColor(calibratedRed: 0.361, green: 0.345, blue: 0.322, alpha: 1.0)
-            }
-        case .macintosh1984:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 0.62, alpha: 1.0)
-                    : NSColor(calibratedWhite: 0.43, alpha: 1.0)
-            }
-        case .dosBlue:
-            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.72)
-        case .wordStar:
-            return NSColor(calibratedWhite: 0.667, alpha: 0.55)
-        case .greenPhosphor:
-            return NSColor(calibratedRed: 0.118, green: 0.620, blue: 0.259, alpha: 1.0)
-        case .amberTerminal:
-            return NSColor(calibratedRed: 0.659, green: 0.431, blue: 0.0, alpha: 1.0)
-        }
-    }
-
-    var codeFillColor: NSColor {
-        switch self {
-        case .system:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 1.0, alpha: 0.08)
-                    : NSColor(calibratedWhite: 0.0, alpha: 0.055)
-            }
-        case .valentine:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.12)
-                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.065)
-            }
-        case .macintosh1984:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 1.0, alpha: 0.09)
-                    : NSColor(calibratedWhite: 0.0, alpha: 0.06)
-            }
-        case .dosBlue:
-            return NSColor(calibratedWhite: 0.0, alpha: 0.24)
-        case .wordStar:
-            return NSColor(calibratedWhite: 1.0, alpha: 0.08)
-        case .greenPhosphor:
-            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 0.09)
-        case .amberTerminal:
-            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 0.09)
-        }
-    }
-
-    var accentColor: NSColor {
-        switch self {
-        case .system:
-            return .controlAccentColor
-        case .valentine:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 1.0)
-                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0)
-            }
-        case .macintosh1984:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 1.0, alpha: 1.0)
-                    : NSColor(calibratedWhite: 0.0, alpha: 1.0)
-            }
-        case .dosBlue:
-            return NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 1.0)
-        case .wordStar:
-            return NSColor(calibratedWhite: 1.0, alpha: 1.0)
-        case .greenPhosphor:
-            return NSColor(calibratedRed: 0.502, green: 1.0, blue: 0.620, alpha: 1.0)
-        case .amberTerminal:
-            return NSColor(calibratedRed: 1.0, green: 0.824, blue: 0.302, alpha: 1.0)
-        }
-    }
-
-    var accentHexString: String {
-        switch self {
-        case .system:
-            let resolved = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? NSColor.controlAccentColor
-            let r = Int(round(resolved.redComponent * 255))
-            let g = Int(round(resolved.greenComponent * 255))
-            let b = Int(round(resolved.blueComponent * 255))
-            return String(format: "#%02X%02X%02X", r, g, b)
-        case .valentine:
-            return Self.isSystemDark ? "#F2443D" : "#D92E29"
-        case .macintosh1984:
-            return Self.isSystemDark ? "#FFFFFF" : "#000000"
-        case .dosBlue:       return "#55FFFF"
-        case .wordStar:      return "#FFFFFF"
-        case .greenPhosphor: return "#80FF9E"
-        case .amberTerminal: return "#FFD24D"
-        }
-    }
-
-    var insertionPointColor: NSColor {
-        switch self {
-        case .dosBlue:
-            return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0)
-        default:
-            return accentColor
-        }
-    }
-
-    var highlightFillColor: NSColor {
-        switch self {
-        case .system:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.98, green: 0.85, blue: 0.18, alpha: 0.28)
-                    : NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
-            }
-        case .valentine:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.24)
-                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.14)
-            }
-        case .macintosh1984:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 1.0, alpha: 0.92)
-                    : NSColor(calibratedWhite: 0.0, alpha: 0.92)
-            }
-        case .dosBlue:
-            return NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 0.90)
-        case .wordStar:
-            return NSColor(calibratedWhite: 0.86, alpha: 0.92)
-        case .greenPhosphor:
-            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 0.88)
-        case .amberTerminal:
-            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 0.88)
-        }
-    }
-
-    var highlightTextColor: NSColor {
-        switch self {
-        case .system:
-            return textColor
-        case .valentine:
-            return accentColor
-        case .macintosh1984:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 0.055, alpha: 1.0)
-                    : NSColor(calibratedWhite: 1.0, alpha: 1.0)
-            }
-        case .dosBlue:
-            return NSColor(calibratedWhite: 0.12, alpha: 1.0)
-        case .wordStar:
-            return NSColor(calibratedWhite: 0.0, alpha: 1.0)
-        case .greenPhosphor:
-            return NSColor(calibratedRed: 0.020, green: 0.047, blue: 0.024, alpha: 1.0)
-        case .amberTerminal:
-            return NSColor(calibratedRed: 0.059, green: 0.035, blue: 0.008, alpha: 1.0)
-        }
-    }
-
-    var borderColor: NSColor {
-        switch self {
-        case .system:
-            return NSColor.labelColor.withAlphaComponent(0.16)
-        case .valentine:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.36)
-                    : NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.28)
-            }
-        case .macintosh1984:
-            return NSColor(name: nil) { appearance in
-                let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                return isDark
-                    ? NSColor(calibratedWhite: 1.0, alpha: 0.32)
-                    : NSColor(calibratedWhite: 0.0, alpha: 0.32)
-            }
-        case .dosBlue:
-            return NSColor(calibratedWhite: 0.667, alpha: 0.45)
-        case .wordStar:
-            return NSColor(calibratedWhite: 0.667, alpha: 0.40)
-        case .greenPhosphor:
-            return NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 0.38)
-        case .amberTerminal:
-            return NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 0.38)
-        }
-    }
-
-    var ruleColor: NSColor {
-        switch self {
-        case .system:
-            return syntaxColor
-        default:
-            return accentColor.withAlphaComponent(0.85)
-        }
-    }
-
-    var swatchColor: Color {
-        switch self {
-        case .system:
-            return .white
-        case .valentine:
-            return Color(nsColor: backgroundColor)
-        case .macintosh1984:
-            return Color(nsColor: backgroundColor)
-        case .dosBlue:       return Color(red: 0.0, green: 0.0, blue: 0.667)
-        case .wordStar:      return .black
-        case .greenPhosphor: return Color(red: 0.020, green: 0.047, blue: 0.024)
-        case .amberTerminal: return Color(red: 0.059, green: 0.035, blue: 0.008)
-        }
-    }
-}
-
 enum ValentineFontFamily: String, CaseIterable, Identifiable {
     case courierPrime = "courierPrime"
 
@@ -728,7 +162,6 @@ struct ValentineTypographySnapshot: Equatable {
     let paragraphSpacing: CGFloat
     let firstLineIndentPoints: CGFloat
     let maxColumnWidth: CGFloat
-    let backgroundPreset: ValentineBackgroundPreset
     let alwaysUseLightTheme: Bool
     let isFormattingBarVisible: Bool
     let isTypewriterScrollingEnabled: Bool
@@ -737,28 +170,131 @@ struct ValentineTypographySnapshot: Equatable {
     let isSmartEllipsisEnabled: Bool
     let isSmartEmDashEnabled: Bool
 
-    var backgroundColor: NSColor { backgroundPreset.backgroundColor }
-    var textColor: NSColor { backgroundPreset.textColor }
-    var secondaryTextColor: NSColor { backgroundPreset.secondaryTextColor }
-    var syntaxColor: NSColor { backgroundPreset.syntaxColor }
-    var codeFillColor: NSColor { backgroundPreset.codeFillColor }
-    var accentColor: NSColor { backgroundPreset.accentColor }
-    var insertionPointColor: NSColor { backgroundPreset.insertionPointColor }
-    var highlightFillColor: NSColor { backgroundPreset.highlightFillColor }
-    var highlightTextColor: NSColor { backgroundPreset.highlightTextColor }
-    var borderColor: NSColor { backgroundPreset.borderColor }
-    var ruleColor: NSColor { backgroundPreset.ruleColor }
-    var appearance: NSAppearance? { backgroundPreset.effectiveAppearance(alwaysUseLight: alwaysUseLightTheme) }
-    var colorScheme: ColorScheme? { backgroundPreset.effectiveColorScheme(alwaysUseLight: alwaysUseLightTheme) }
-    var tableHeaderFillColor: NSColor { backgroundPreset.tableHeaderFillColor }
-    var tableAlternatingRowColor: NSColor { backgroundPreset.tableAlternatingRowColor }
-    var tableInnerGridColor: NSColor { backgroundPreset.tableInnerGridColor }
-    var floatingBarBackgroundColor: Color { backgroundPreset.floatingBarBackgroundColor }
-    var floatingBarBorderColor: Color { backgroundPreset.floatingBarBorderColor }
-    var isRetroTerminal: Bool { backgroundPreset.isRetroTerminal }
-    var accentHexString: String { backgroundPreset.accentHexString }
-    var usesThemedAccents: Bool {
-        backgroundPreset.usesThemedAccents
+    private static var isSystemDark: Bool {
+        let match = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
+        return match == .darkAqua
+    }
+
+    private static func dynamicColor(light: NSColor, dark: NSColor) -> NSColor {
+        NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return isDark ? dark : light
+        }
+    }
+
+    var appearance: NSAppearance? {
+        alwaysUseLightTheme ? NSAppearance(named: .aqua) : nil
+    }
+
+    var colorScheme: ColorScheme? {
+        alwaysUseLightTheme ? .light : nil
+    }
+
+    var backgroundColor: NSColor {
+        Self.dynamicColor(
+            light: NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 1.0),
+            dark: NSColor(calibratedRed: 0.110, green: 0.098, blue: 0.090, alpha: 1.0)
+        )
+    }
+
+    var textColor: NSColor {
+        Self.dynamicColor(
+            light: NSColor(calibratedRed: 0.106, green: 0.102, blue: 0.094, alpha: 1.0),
+            dark: NSColor(calibratedRed: 0.929, green: 0.910, blue: 0.875, alpha: 1.0)
+        )
+    }
+
+    var secondaryTextColor: NSColor {
+        Self.dynamicColor(
+            light: NSColor(calibratedRed: 0.412, green: 0.396, blue: 0.373, alpha: 1.0),
+            dark: NSColor(calibratedRed: 0.635, green: 0.612, blue: 0.576, alpha: 1.0)
+        )
+    }
+
+    var syntaxColor: NSColor {
+        Self.dynamicColor(
+            light: NSColor(calibratedRed: 0.361, green: 0.345, blue: 0.322, alpha: 1.0),
+            dark: NSColor(calibratedRed: 0.680, green: 0.655, blue: 0.616, alpha: 1.0)
+        )
+    }
+
+    var codeFillColor: NSColor {
+        Self.dynamicColor(
+            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.065),
+            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.12)
+        )
+    }
+
+    var accentColor: NSColor {
+        Self.dynamicColor(
+            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0),
+            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 1.0)
+        )
+    }
+
+    var insertionPointColor: NSColor {
+        accentColor
+    }
+
+    var highlightFillColor: NSColor {
+        Self.dynamicColor(
+            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.14),
+            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.24)
+        )
+    }
+
+    var highlightTextColor: NSColor {
+        accentColor
+    }
+
+    var borderColor: NSColor {
+        Self.dynamicColor(
+            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.28),
+            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.36)
+        )
+    }
+
+    var ruleColor: NSColor {
+        accentColor.withAlphaComponent(0.85)
+    }
+
+    var tableHeaderFillColor: NSColor {
+        Self.dynamicColor(
+            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.08),
+            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.15)
+        )
+    }
+
+    var tableAlternatingRowColor: NSColor {
+        Self.dynamicColor(
+            light: NSColor(calibratedRed: 0.106, green: 0.102, blue: 0.094, alpha: 0.025),
+            dark: NSColor(calibratedRed: 0.929, green: 0.910, blue: 0.875, alpha: 0.035)
+        )
+    }
+
+    var tableInnerGridColor: NSColor {
+        Self.dynamicColor(
+            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.22),
+            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.28)
+        )
+    }
+
+    var floatingBarBackgroundColor: Color {
+        Color(nsColor: Self.dynamicColor(
+            light: NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 1.0),
+            dark: NSColor(calibratedRed: 0.145, green: 0.129, blue: 0.118, alpha: 1.0)
+        ))
+    }
+
+    var floatingBarBorderColor: Color {
+        Color(nsColor: Self.dynamicColor(
+            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.35),
+            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.42)
+        ))
+    }
+
+    var accentHexString: String {
+        (!alwaysUseLightTheme && Self.isSystemDark) ? "#F2443D" : "#D92E29"
     }
 
     func headingFont(size: CGFloat, weight: NSFont.Weight = .bold, italic: Bool = false) -> NSFont {
@@ -779,22 +315,21 @@ struct ValentineTypographySnapshot: Equatable {
         let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
         let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
         return ValentineTypographySnapshot(
-                    fontFamily: .courierPrime,
-                    headingFontFamily: .newYork,
-                    fontSize: size,
-                    lineSpacing: spacing,
-                    paragraphSpacing: pSpacing,
-                    firstLineIndentPoints: 0,
-                    maxColumnWidth: columnWidth,
-                    backgroundPreset: .valentine,
-                    alwaysUseLightTheme: false,
-                    isFormattingBarVisible: false,
-                    isTypewriterScrollingEnabled: false,
-                    isFrenchQuotesEnabled: false,
-                    isTypographicApostropheEnabled: false,
-                    isSmartEllipsisEnabled: true,
-                    isSmartEmDashEnabled: true
-                )
+            fontFamily: .courierPrime,
+            headingFontFamily: .newYork,
+            fontSize: size,
+            lineSpacing: spacing,
+            paragraphSpacing: pSpacing,
+            firstLineIndentPoints: 0,
+            maxColumnWidth: columnWidth,
+            alwaysUseLightTheme: false,
+            isFormattingBarVisible: false,
+            isTypewriterScrollingEnabled: false,
+            isFrenchQuotesEnabled: false,
+            isTypographicApostropheEnabled: false,
+            isSmartEllipsisEnabled: true,
+            isSmartEmDashEnabled: true
+        )
     }()
 }
 
@@ -810,7 +345,6 @@ final class ValentineTypographySettings: ObservableObject {
         static let paragraphSpacingPreset = "valentine.typography.paragraphSpacingPreset"
         static let firstLineIndentPreset = "valentine.typography.firstLineIndentPreset"
         static let columnWidthPreset = "valentine.typography.columnWidthPreset"
-        static let backgroundPreset = "valentine.typography.backgroundPreset"
         static let alwaysUseLightTheme = "valentine.typography.alwaysUseLightTheme"
         static let formattingBarVisible = "valentine.typography.formattingBarVisible"
         static let typewriterScrolling = "valentine.typography.typewriterScrolling"
@@ -818,6 +352,7 @@ final class ValentineTypographySettings: ObservableObject {
         static let typographicApostrophe = "valentine.typography.typographicApostrophe"
         static let smartEllipsis = "valentine.typography.smartEllipsis"
         static let smartEmDash = "valentine.typography.smartEmDash"
+        static let legacyBackgroundPreset = "valentine.typography.backgroundPreset"
     }
 
     @Published var paragraphSpacingPreset: ValentineParagraphSpacingPreset {
@@ -847,12 +382,6 @@ final class ValentineTypographySettings: ObservableObject {
     @Published var columnWidthPreset: ValentineColumnWidthPreset {
         didSet {
             UserDefaults.standard.set(columnWidthPreset.rawValue, forKey: Keys.columnWidthPreset)
-        }
-    }
-
-    @Published var backgroundPreset: ValentineBackgroundPreset {
-        didSet {
-            UserDefaults.standard.set(backgroundPreset.rawValue, forKey: Keys.backgroundPreset)
         }
     }
 
@@ -900,6 +429,7 @@ final class ValentineTypographySettings: ObservableObject {
 
     private init() {
         let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: Keys.legacyBackgroundPreset)
 
         if let rawSize = defaults.string(forKey: Keys.sizePreset),
            let savedSize = ValentineFontSizePreset(rawValue: rawSize) {
@@ -936,9 +466,6 @@ final class ValentineTypographySettings: ObservableObject {
             self.columnWidthPreset = .sixtyFour
         }
 
-        // Thème forcé en mode Système (le sélecteur est masqué dans les réglages)
-                self.backgroundPreset = .valentine
-
         self.alwaysUseLightTheme = defaults.bool(forKey: Keys.alwaysUseLightTheme)
         self.isFormattingBarVisible = defaults.bool(forKey: Keys.formattingBarVisible)
         self.isTypewriterScrollingEnabled = defaults.bool(forKey: Keys.typewriterScrolling)
@@ -964,6 +491,14 @@ final class ValentineTypographySettings: ObservableObject {
         columnWidthPreset.rawValue
     }
 
+    var effectiveAppearance: NSAppearance? {
+        alwaysUseLightTheme ? NSAppearance(named: .aqua) : nil
+    }
+
+    var effectiveColorScheme: ColorScheme? {
+        alwaysUseLightTheme ? .light : nil
+    }
+
     var snapshot: ValentineTypographySnapshot {
         let font = fontFamily.makeFont(size: fontSize)
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
@@ -982,7 +517,6 @@ final class ValentineTypographySettings: ObservableObject {
             paragraphSpacing: pSpacing,
             firstLineIndentPoints: indentPoints,
             maxColumnWidth: columnWidth,
-            backgroundPreset: backgroundPreset,
             alwaysUseLightTheme: alwaysUseLightTheme,
             isFormattingBarVisible: isFormattingBarVisible,
             isTypewriterScrollingEnabled: isTypewriterScrollingEnabled,
@@ -1017,7 +551,6 @@ final class ValentineTypographySettings: ObservableObject {
         paragraphSpacingPreset = .half
         firstLineIndentPreset = .none
         columnWidthPreset = .sixtyFour
-        backgroundPreset = .valentine
         alwaysUseLightTheme = false
     }
 

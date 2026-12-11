@@ -166,149 +166,32 @@ struct CodeSyntaxPalette {
         let boldCodeFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .bold)
         let italicCodeFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .regular, italic: true)
 
-        switch typography.backgroundPreset {
-        case .system:
-            // Palette fidèle à Xcode Default (Light & Dark)
-            if isDark {
-                return CodeSyntaxPalette(
-                    plainColor: NSColor(srgbRed: 1.0, green: 1.0, blue: 1.0, alpha: 0.92),
-                    keywordColor: NSColor(srgbRed: 1.0, green: 0.478, blue: 0.698, alpha: 1.0),       // #FF7AB2
-                    keywordFont: boldCodeFont,
-                    attributeColor: NSColor(srgbRed: 1.0, green: 0.631, blue: 0.310, alpha: 1.0),     // #FFA14F
-                    stringColor: NSColor(srgbRed: 1.0, green: 0.506, blue: 0.439, alpha: 1.0),        // #FF8170
-                    commentColor: NSColor(srgbRed: 0.498, green: 0.549, blue: 0.596, alpha: 1.0),     // #7F8C98
-                    docCommentColor: NSColor(srgbRed: 0.514, green: 0.753, blue: 0.341, alpha: 1.0),  // #83C057
-                    commentFont: italicCodeFont,
-                    numberColor: NSColor(srgbRed: 0.816, green: 0.749, blue: 0.412, alpha: 1.0),      // #D0BF69
-                    typeColor: NSColor(srgbRed: 0.816, green: 0.659, blue: 1.0, alpha: 1.0),          // #D0A8FF
-                    callColor: NSColor(srgbRed: 0.404, green: 0.718, blue: 0.643, alpha: 1.0),        // #67B7A4
-                    propertyColor: NSColor(srgbRed: 0.631, green: 0.404, blue: 0.902, alpha: 1.0)     // #A167E6
-                )
-            } else {
-                return CodeSyntaxPalette(
-                    plainColor: NSColor(srgbRed: 0.110, green: 0.114, blue: 0.125, alpha: 1.0),       // #1C1D20
-                    keywordColor: NSColor(srgbRed: 0.678, green: 0.239, blue: 0.643, alpha: 1.0),     // #AD3DA4
-                    keywordFont: boldCodeFont,
-                    attributeColor: NSColor(srgbRed: 0.392, green: 0.220, blue: 0.125, alpha: 1.0),   // #643820
-                    stringColor: NSColor(srgbRed: 0.820, green: 0.184, blue: 0.106, alpha: 1.0),      // #D12F1B
-                    commentColor: NSColor(srgbRed: 0.325, green: 0.396, blue: 0.475, alpha: 1.0),     // #536579
-                    docCommentColor: NSColor(srgbRed: 0.137, green: 0.431, blue: 0.145, alpha: 1.0),  // #236E25
-                    commentFont: italicCodeFont,
-                    numberColor: NSColor(srgbRed: 0.153, green: 0.165, blue: 0.847, alpha: 1.0),      // #272AD8
-                    typeColor: NSColor(srgbRed: 0.439, green: 0.239, blue: 0.667, alpha: 1.0),        // #703DAA
-                    callColor: NSColor(srgbRed: 0.243, green: 0.502, blue: 0.529, alpha: 1.0),        // #3E8087
-                    propertyColor: NSColor(srgbRed: 0.294, green: 0.129, blue: 0.690, alpha: 1.0)     // #4B21B0
-                )
-            }
-
-        case .valentine:
-            return CodeSyntaxPalette(
-                plainColor: typography.textColor,
-                keywordColor: typography.accentColor,
-                keywordFont: boldCodeFont,
-                attributeColor: isDark
-                    ? NSColor(calibratedRed: 0.92, green: 0.54, blue: 0.48, alpha: 1.0)
-                    : NSColor(calibratedRed: 0.62, green: 0.16, blue: 0.24, alpha: 1.0),
-                stringColor: isDark
-                    ? NSColor(calibratedRed: 0.96, green: 0.68, blue: 0.34, alpha: 1.0)
-                    : NSColor(calibratedRed: 0.72, green: 0.34, blue: 0.08, alpha: 1.0),
-                commentColor: typography.secondaryTextColor.withAlphaComponent(0.85),
-                docCommentColor: typography.secondaryTextColor,
-                commentFont: italicCodeFont,
-                numberColor: isDark
-                    ? NSColor(calibratedRed: 0.45, green: 0.78, blue: 0.92, alpha: 1.0)
-                    : NSColor(calibratedRed: 0.14, green: 0.45, blue: 0.65, alpha: 1.0),
-                typeColor: isDark
-                    ? NSColor(calibratedRed: 0.82, green: 0.62, blue: 0.94, alpha: 1.0)
-                    : NSColor(calibratedRed: 0.48, green: 0.22, blue: 0.62, alpha: 1.0),
-                callColor: isDark
-                    ? NSColor(calibratedRed: 0.42, green: 0.76, blue: 0.68, alpha: 1.0)
-                    : NSColor(calibratedRed: 0.12, green: 0.46, blue: 0.42, alpha: 1.0),
-                propertyColor: isDark
-                    ? NSColor(calibratedRed: 0.64, green: 0.74, blue: 0.96, alpha: 1.0)
-                    : NSColor(calibratedRed: 0.24, green: 0.36, blue: 0.64, alpha: 1.0)
-            )
-
-        case .macintosh1984:
-            return CodeSyntaxPalette(
-                plainColor: typography.textColor,
-                keywordColor: typography.textColor,
-                keywordFont: boldCodeFont,
-                attributeColor: typography.textColor.withAlphaComponent(0.82),
-                stringColor: typography.textColor.withAlphaComponent(0.75),
-                commentColor: typography.secondaryTextColor,
-                docCommentColor: typography.secondaryTextColor,
-                commentFont: italicCodeFont,
-                numberColor: typography.textColor,
-                typeColor: typography.textColor.withAlphaComponent(0.86),
-                callColor: typography.textColor.withAlphaComponent(0.82),
-                propertyColor: typography.textColor.withAlphaComponent(0.82)
-            )
-
-        case .dosBlue:
-            return CodeSyntaxPalette(
-                plainColor: NSColor(calibratedRed: 1.0, green: 1.0, blue: 1.0, alpha: 1.0),
-                keywordColor: NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 1.0),
-                keywordFont: boldCodeFont,
-                attributeColor: NSColor(calibratedRed: 1.0, green: 0.333, blue: 1.0, alpha: 1.0),
-                stringColor: NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0),
-                commentColor: NSColor(calibratedRed: 0.667, green: 0.667, blue: 0.667, alpha: 1.0),
-                docCommentColor: NSColor(calibratedRed: 0.333, green: 1.0, blue: 0.333, alpha: 1.0),
-                commentFont: italicCodeFont,
-                numberColor: NSColor(calibratedRed: 0.333, green: 1.0, blue: 0.333, alpha: 1.0),
-                typeColor: NSColor(calibratedRed: 1.0, green: 0.333, blue: 1.0, alpha: 1.0),
-                callColor: NSColor(calibratedRed: 0.333, green: 1.0, blue: 0.333, alpha: 1.0),
-                propertyColor: NSColor(calibratedRed: 0.333, green: 1.0, blue: 1.0, alpha: 0.9)
-            )
-
-        case .wordStar:
-            return CodeSyntaxPalette(
-                plainColor: NSColor(white: 0.76, alpha: 1.0),
-                keywordColor: NSColor(white: 1.0, alpha: 1.0),
-                keywordFont: boldCodeFont,
-                attributeColor: NSColor(white: 0.92, alpha: 1.0),
-                stringColor: NSColor(white: 0.90, alpha: 1.0),
-                commentColor: NSColor(white: 0.48, alpha: 1.0),
-                docCommentColor: NSColor(white: 0.58, alpha: 1.0),
-                commentFont: italicCodeFont,
-                numberColor: NSColor(white: 0.94, alpha: 1.0),
-                typeColor: NSColor(white: 0.88, alpha: 1.0),
-                callColor: NSColor(white: 0.84, alpha: 1.0),
-                propertyColor: NSColor(white: 0.84, alpha: 1.0)
-            )
-
-        case .greenPhosphor:
-            return CodeSyntaxPalette(
-                plainColor: NSColor(calibratedRed: 0.20, green: 0.95, blue: 0.38, alpha: 1.0),
-                keywordColor: NSColor(calibratedRed: 0.65, green: 1.0, blue: 0.72, alpha: 1.0),
-                keywordFont: boldCodeFont,
-                attributeColor: NSColor(calibratedRed: 0.55, green: 1.0, blue: 0.64, alpha: 1.0),
-                stringColor: NSColor(calibratedRed: 0.45, green: 1.0, blue: 0.56, alpha: 1.0),
-                commentColor: NSColor(calibratedRed: 0.14, green: 0.62, blue: 0.26, alpha: 1.0),
-                docCommentColor: NSColor(calibratedRed: 0.24, green: 0.76, blue: 0.36, alpha: 1.0),
-                commentFont: italicCodeFont,
-                numberColor: NSColor(calibratedRed: 0.75, green: 1.0, blue: 0.80, alpha: 1.0),
-                typeColor: NSColor(calibratedRed: 0.52, green: 1.0, blue: 0.62, alpha: 1.0),
-                callColor: NSColor(calibratedRed: 0.40, green: 0.98, blue: 0.52, alpha: 1.0),
-                propertyColor: NSColor(calibratedRed: 0.46, green: 0.98, blue: 0.58, alpha: 1.0)
-            )
-
-        case .amberTerminal:
-            return CodeSyntaxPalette(
-                plainColor: NSColor(calibratedRed: 1.0, green: 0.69, blue: 0.0, alpha: 1.0),
-                keywordColor: NSColor(calibratedRed: 1.0, green: 0.90, blue: 0.45, alpha: 1.0),
-                keywordFont: boldCodeFont,
-                attributeColor: NSColor(calibratedRed: 1.0, green: 0.86, blue: 0.38, alpha: 1.0),
-                stringColor: NSColor(calibratedRed: 1.0, green: 0.82, blue: 0.28, alpha: 1.0),
-                commentColor: NSColor(calibratedRed: 0.68, green: 0.45, blue: 0.0, alpha: 1.0),
-                docCommentColor: NSColor(calibratedRed: 0.82, green: 0.56, blue: 0.0, alpha: 1.0),
-                commentFont: italicCodeFont,
-                numberColor: NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.60, alpha: 1.0),
-                typeColor: NSColor(calibratedRed: 1.0, green: 0.85, blue: 0.36, alpha: 1.0),
-                callColor: NSColor(calibratedRed: 1.0, green: 0.78, blue: 0.22, alpha: 1.0),
-                propertyColor: NSColor(calibratedRed: 1.0, green: 0.80, blue: 0.28, alpha: 1.0)
-            )
-        }
+        return CodeSyntaxPalette(
+            plainColor: typography.textColor,
+            keywordColor: typography.accentColor,
+            keywordFont: boldCodeFont,
+            attributeColor: isDark
+                ? NSColor(calibratedRed: 0.92, green: 0.54, blue: 0.48, alpha: 1.0)
+                : NSColor(calibratedRed: 0.62, green: 0.16, blue: 0.24, alpha: 1.0),
+            stringColor: isDark
+                ? NSColor(calibratedRed: 0.96, green: 0.68, blue: 0.34, alpha: 1.0)
+                : NSColor(calibratedRed: 0.72, green: 0.34, blue: 0.08, alpha: 1.0),
+            commentColor: typography.secondaryTextColor.withAlphaComponent(0.85),
+            docCommentColor: typography.secondaryTextColor,
+            commentFont: italicCodeFont,
+            numberColor: isDark
+                ? NSColor(calibratedRed: 0.45, green: 0.78, blue: 0.92, alpha: 1.0)
+                : NSColor(calibratedRed: 0.14, green: 0.45, blue: 0.65, alpha: 1.0),
+            typeColor: isDark
+                ? NSColor(calibratedRed: 0.82, green: 0.62, blue: 0.94, alpha: 1.0)
+                : NSColor(calibratedRed: 0.48, green: 0.22, blue: 0.62, alpha: 1.0),
+            callColor: isDark
+                ? NSColor(calibratedRed: 0.42, green: 0.76, blue: 0.68, alpha: 1.0)
+                : NSColor(calibratedRed: 0.12, green: 0.46, blue: 0.42, alpha: 1.0),
+            propertyColor: isDark
+                ? NSColor(calibratedRed: 0.64, green: 0.74, blue: 0.96, alpha: 1.0)
+                : NSColor(calibratedRed: 0.24, green: 0.36, blue: 0.64, alpha: 1.0)
+        )
     }
 }
 

@@ -498,7 +498,7 @@ enum HeadingRenderer {
         let activeAnims = visualAnimations[id] ?? [:]
 
         let snapshot = ValentineTypographySettings.shared.snapshot
-        let fillColor = snapshot.usesThemedAccents ? snapshot.accentColor : snapshot.syntaxColor
+        let fillColor = snapshot.accentColor
 
         textView.effectiveAppearance.performAsCurrentDrawingAppearance {
             textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, _, _ in
@@ -774,3 +774,4 @@ enum HeadingRenderer {
         return path
     }
 }
+

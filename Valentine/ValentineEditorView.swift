@@ -227,7 +227,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         in scrollView: NSScrollView
     ) {
         let paragraphStyle = makeDefaultParagraphStyle(for: snapshot)
-        let linkColor = snapshot.usesThemedAccents ? snapshot.accentColor : snapshot.syntaxColor
 
         textView.appearance = snapshot.appearance
         textView.maxColumnWidth = snapshot.maxColumnWidth
@@ -235,7 +234,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         textView.defaultParagraphStyle = paragraphStyle
         textView.insertionPointColor = snapshot.insertionPointColor
         textView.linkTextAttributes = [
-            .foregroundColor: linkColor,
+            .foregroundColor: snapshot.accentColor,
             .underlineStyle: NSUnderlineStyle.single.rawValue,
             .cursor: NSCursor.pointingHand
         ]
@@ -412,9 +411,8 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textView.window?.makeFirstResponder(textView)
         }
 
-        let linkColor = typography.snapshot.usesThemedAccents ? typography.snapshot.accentColor : typography.snapshot.syntaxColor
         textView.linkTextAttributes = [
-            .foregroundColor: linkColor,
+            .foregroundColor: currentTypography.accentColor,
             .underlineStyle: NSUnderlineStyle.single.rawValue,
             .cursor: NSCursor.pointingHand
         ]
@@ -709,8 +707,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         private func handleSystemAppearanceChange() {
             let snapshot = parent.typography.snapshot
-            guard !snapshot.isRetroTerminal,
-                  let textView = activeTextView as? ValentineTextView,
+            guard let textView = activeTextView as? ValentineTextView,
                   let scrollView = textView.enclosingScrollView else {
                 return
             }

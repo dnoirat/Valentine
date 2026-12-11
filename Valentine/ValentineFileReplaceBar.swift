@@ -317,13 +317,7 @@ struct ValentineFindReplaceBar: View {
         Color(nsColor: typography.snapshot.accentColor)
     }
 
-    private var isRetroFlat: Bool {
-        typography.snapshot.isRetroTerminal
-    }
-
-    private var cornerRadius: CGFloat {
-        isRetroFlat ? 4 : 16
-    }
+    private let cornerRadius: CGFloat = 16
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -487,19 +481,10 @@ struct ValentineFindReplaceBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background {
-            if isRetroFlat {
-                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                                .fill(typography.snapshot.floatingBarBackgroundColor)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                                        .strokeBorder(typography.snapshot.floatingBarBorderColor, lineWidth: 1)
-                                )
-                        } else {
-                GlassEffectContainer(spacing: 6) {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(.clear)
-                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                }
+            GlassEffectContainer(spacing: 6) {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(.clear)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             }
         }
         .shadow(color: .black.opacity(0.14), radius: 14, x: 0, y: 6)

@@ -56,16 +56,15 @@ final class ValentineDocumentExporter {
 
             switch format {
             case .html:
-                            let typography = ValentineTypographySettings.shared
-                            let htmlDocument = ValentineMarkdownHTMLConverter.convert(
-                                markdown: markdown,
-                                documentTitle: baseName,
-                                sourceFileURL: sourceURL,
-                                backgroundPreset: .system,
-                                headingFontFamily: typography.headingFontFamily,
-                                firstLineIndentCharacters: typography.firstLineIndentCharacters,
-                                forceLightTheme: true
-                            )
+                let typography = ValentineTypographySettings.shared
+                let htmlDocument = ValentineMarkdownHTMLConverter.convert(
+                    markdown: markdown,
+                    documentTitle: baseName,
+                    sourceFileURL: sourceURL,
+                    headingFontFamily: typography.headingFontFamily,
+                    firstLineIndentCharacters: typography.firstLineIndentCharacters,
+                    forceLightTheme: true
+                )
                 do {
                     try htmlDocument.write(to: destinationURL, atomically: true, encoding: .utf8)
                 } catch {

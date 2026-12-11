@@ -27,16 +27,11 @@ struct ValentineRightSidebarView: View {
     @Namespace private var inspectorTabNamespace
 
     static var accentColor: Color {
-        let settings = ValentineTypographySettings.shared
-        return settings.backgroundPreset == .system
-            ? .accentColor
-            : Color(nsColor: settings.snapshot.accentColor)
+        Color(nsColor: ValentineTypographySettings.shared.snapshot.accentColor)
     }
 
     private var themeAccentColor: Color {
-        typography.backgroundPreset == .system
-            ? Color(nsColor: .labelColor)
-            : Color(nsColor: typography.snapshot.accentColor)
+        Color(nsColor: typography.snapshot.accentColor)
     }
 
     var body: some View {
@@ -80,21 +75,20 @@ struct ValentineRightSidebarView: View {
             statisticsWorkItem = nil
         }
         .onChange(of: text) { _, newText in
-                    updateHeadingsImmediately(from: newText)
-                    scheduleStatisticsAnalysis(from: newText)
-                }
-                .onReceive(NotificationCenter.default.publisher(for: .valentineEditorSelectionDidChange)) { notification in
-                    guard let userInfo = notification.userInfo,
-                          let location = userInfo["location"] as? Int,
-                          let snapshotText = userInfo["text"] as? String else {
-                        return
-                    }
-                    caretLocation = location
-                    updateHeadingsImmediately(from: snapshotText)
-                    refreshActiveHeadingID(for: location, in: snapshotText)
-                }
+            updateHeadingsImmediately(from: newText)
+            scheduleStatisticsAnalysis(from: newText)
         }
-    
+        .onReceive(NotificationCenter.default.publisher(for: .valentineEditorSelectionDidChange)) { notification in
+            guard let userInfo = notification.userInfo,
+                  let location = userInfo["location"] as? Int,
+                  let snapshotText = userInfo["text"] as? String else {
+                return
+            }
+            caretLocation = location
+            updateHeadingsImmediately(from: snapshotText)
+            refreshActiveHeadingID(for: location, in: snapshotText)
+        }
+    }
 
     // MARK: - Barre d'onglets Liquid Glass
 
@@ -272,31 +266,31 @@ struct ValentineRightSidebarView: View {
     }
 
     private func computeActiveHeadingID(for location: Int, in source: String) -> String? {
-            guard !flatHeadings.isEmpty else { return nil }
-            let nsSource = source as NSString
-            let safeLocation = min(max(0, location), nsSource.length)
-            let currentLineRange = nsSource.lineRange(for: NSRange(location: safeLocation, length: 0))
-            let lineEndLocation = NSMaxRange(currentLineRange)
+        guard !flatHeadings.isEmpty else { return nil }
+        let nsSource = source as NSString
+        let safeLocation = min(max(0, location), nsSource.length)
+        let currentLineRange = nsSource.lineRange(for: NSRange(location: safeLocation, length: 0))
+        let lineEndLocation = NSMaxRange(currentLineRange)
 
-            var current: ValentineHeadingNode?
-            for heading in flatHeadings {
-                if heading.range.location < lineEndLocation && heading.range.location <= safeLocation {
-                    current = heading
-                } else if heading.range.location <= safeLocation {
-                    current = heading
-                } else {
-                    break
-                }
-            }
-            return current?.id
-        }
-
-        private func refreshActiveHeadingID(for location: Int, in source: String) {
-            let nextID = computeActiveHeadingID(for: location, in: source)
-            if activeHeadingID != nextID {
-                activeHeadingID = nextID
+        var current: ValentineHeadingNode?
+        for heading in flatHeadings {
+            if heading.range.location < lineEndLocation && heading.range.location <= safeLocation {
+                current = heading
+            } else if heading.range.location <= safeLocation {
+                current = heading
+            } else {
+                break
             }
         }
+        return current?.id
+    }
+
+    private func refreshActiveHeadingID(for location: Int, in source: String) {
+        let nextID = computeActiveHeadingID(for: location, in: source)
+        if activeHeadingID != nextID {
+            activeHeadingID = nextID
+        }
+    }
 
     private func scheduleStatisticsAnalysis(from source: String) {
         statisticsWorkItem?.cancel()

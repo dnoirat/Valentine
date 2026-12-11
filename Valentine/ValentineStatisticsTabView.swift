@@ -9,32 +9,11 @@ struct ValentineStatisticsTabView: View {
     let onSelectRepeatedWord: (String) -> Void
     let onSelectTag: (ValentineDocumentTag) -> Void
 
-    @ObservedObject private var typography = ValentineTypographySettings.shared
-
     private static let integerFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         return formatter
     }()
-
-    private var selectedTagForegroundColor: Color {
-        switch typography.backgroundPreset {
-        case .system:
-            return Color(nsColor: .windowBackgroundColor)
-        case .macintosh1984:
-            return .white
-        case .dosBlue:
-            return Color(red: 0.0, green: 0.0, blue: 0.667)
-        case .wordStar:
-            return .black
-        case .greenPhosphor:
-            return Color(red: 0.020, green: 0.047, blue: 0.024)
-        case .amberTerminal:
-            return Color(red: 0.059, green: 0.035, blue: 0.008)
-        case .valentine:
-            return .white
-        }
-    }
 
     var body: some View {
         ScrollView {
@@ -136,40 +115,40 @@ struct ValentineStatisticsTabView: View {
                         }
 
                         ValentineTagFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
-                                                    ForEach(tags) { tag in
-                                                        let isSelected = inspectedTagID == tag.id
+                            ForEach(tags) { tag in
+                                let isSelected = inspectedTagID == tag.id
 
-                                                        Button {
-                                                            onSelectTag(tag)
-                                                        } label: {
-                                                            HStack(spacing: 4) {
-                                                                Text(tag.displayName)
-                                                                    .font(.system(size: 11.5, weight: .medium))
-                                                                    .lineLimit(1)
+                                Button {
+                                    onSelectTag(tag)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(tag.displayName)
+                                            .font(.system(size: 11.5, weight: .medium))
+                                            .lineLimit(1)
 
-                                                                if tag.count > 1 {
-                                                                    Text("\(tag.count)")
-                                                                        .font(.system(size: 10, weight: .semibold))
-                                                                        .monospacedDigit()
-                                                                        .opacity(0.75)
-                                                                }
-                                                            }
-                                                            .foregroundStyle(themeAccentColor)
-                                                            .padding(.horizontal, 8)
-                                                            .padding(.vertical, 3.5)
-                                                            .background(
-                                                                Capsule()
-                                                                    .fill(themeAccentColor.opacity(isSelected ? 0.16 : 0.10))
-                                                            )
-                                                            .overlay(
-                                                                Capsule()
-                                                                    .strokeBorder(themeAccentColor.opacity(isSelected ? 0.55 : 0.34), lineWidth: 1)
-                                                            )
-                                                        }
-                                                        .buttonStyle(.plain)
-                                                        .help("Cliquer pour parcourir les occurrences de \(tag.displayName)")
-                                                    }
-                                                }
+                                        if tag.count > 1 {
+                                            Text("\(tag.count)")
+                                                .font(.system(size: 10, weight: .semibold))
+                                                .monospacedDigit()
+                                                .opacity(0.75)
+                                        }
+                                    }
+                                    .foregroundStyle(themeAccentColor)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3.5)
+                                    .background(
+                                        Capsule()
+                                            .fill(themeAccentColor.opacity(isSelected ? 0.16 : 0.10))
+                                    )
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(themeAccentColor.opacity(isSelected ? 0.55 : 0.34), lineWidth: 1)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .help("Cliquer pour parcourir les occurrences de \(tag.displayName)")
+                            }
+                        }
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(

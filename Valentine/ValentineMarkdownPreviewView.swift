@@ -48,27 +48,17 @@ struct ValentineMarkdownPreviewView: View {
     }
     
     private func buildThemedHTML(from source: String) -> String {
-            let baseHTML = ValentineMarkdownHTMLConverter.convert(
-                markdown: source,
-                documentTitle: documentTitle,
-                sourceFileURL: sourceFileURL,
-                backgroundPreset: typography.backgroundPreset,
-                headingFontFamily: typography.headingFontFamily,
-                firstLineIndentCharacters: typography.firstLineIndentCharacters
-            )
-        
-        let squareCornersCSS: String
-        switch typography.backgroundPreset {
-        case .macintosh1984, .dosBlue, .wordStar, .greenPhosphor, .amberTerminal:
-            squareCornersCSS = "mark, code, pre, kbd, details, figure img { border-radius: 0; }"
-        case .system, .valentine:
-            squareCornersCSS = ""
-        }
+        let baseHTML = ValentineMarkdownHTMLConverter.convert(
+            markdown: source,
+            documentTitle: documentTitle,
+            sourceFileURL: sourceFileURL,
+            headingFontFamily: typography.headingFontFamily,
+            firstLineIndentCharacters: typography.firstLineIndentCharacters
+        )
         
         let previewOverrideCSS = """
             <style>
               body { padding-top: 72px; }
-              \(squareCornersCSS)
             </style>
             """
         

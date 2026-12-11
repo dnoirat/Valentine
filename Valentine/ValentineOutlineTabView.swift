@@ -167,9 +167,7 @@ private struct ValentineHeadingRowView: View {
     @State private var rowHeight: CGFloat = 28
 
     private var rowAccentColor: Color {
-        typography.backgroundPreset == .system
-            ? .accentColor
-            : Color(nsColor: typography.snapshot.accentColor)
+        Color(nsColor: typography.snapshot.accentColor)
     }
 
     var body: some View {
@@ -360,3 +358,4 @@ private struct ValentineHeadingDropDelegate: DropDelegate {
         }
     }
 }
+

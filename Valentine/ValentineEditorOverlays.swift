@@ -97,10 +97,9 @@ final class ValentineSelectionOverlayState: ObservableObject {
     }
 }
 
-// MARK: - Style unifié des surfaces flottantes selon le thème actif
+// MARK: - Style unifié des surfaces flottantes Valentine
 
 private struct ValentineFloatingChromeStyle {
-    let isSystem: Bool
     let fillColor: Color
     let borderColor: Color
     let textColor: Color
@@ -114,108 +113,19 @@ private struct ValentineFloatingChromeStyle {
     let shadowOpacity: Double
 
     init(typography: ValentineTypographySettings) {
-        let preset = typography.backgroundPreset
         let snapshot = typography.snapshot
         let accent = Color(nsColor: snapshot.accentColor)
-        self.isSystem = (preset == .system)
         self.accentColor = accent
-
-        switch preset {
-        case .dosBlue:
-            let dosBg = Color(red: 0.0, green: 0.0, blue: 0.667)
-            let yellowHighlight = Color(red: 1.0, green: 1.0, blue: 0.333)
-            self.fillColor = snapshot.floatingBarBackgroundColor
-            self.borderColor = snapshot.floatingBarBorderColor
-            self.textColor = Color(nsColor: snapshot.textColor)
-            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
-            self.hoverFillColor = accent
-            self.hoverIconColor = dosBg
-            self.activeFillColor = yellowHighlight
-            self.activeIconColor = dosBg
-            self.dividerOpacity = 0.55
-            self.shadowOpacity = 0.35
-
-        case .wordStar:
-            let wsBlack = Color.black
-            self.fillColor = snapshot.floatingBarBackgroundColor
-            self.borderColor = snapshot.floatingBarBorderColor
-            self.textColor = Color(nsColor: snapshot.textColor)
-            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
-            self.hoverFillColor = Color(white: 0.84)
-            self.hoverIconColor = wsBlack
-            self.activeFillColor = accent
-            self.activeIconColor = wsBlack
-            self.dividerOpacity = 0.55
-            self.shadowOpacity = 0.35
-
-        case .greenPhosphor:
-            let crtBg = Color(red: 0.020, green: 0.047, blue: 0.024)
-            let phosphor = Color(red: 0.200, green: 1.0, blue: 0.400)
-            self.fillColor = snapshot.floatingBarBackgroundColor
-            self.borderColor = snapshot.floatingBarBorderColor
-            self.textColor = Color(nsColor: snapshot.textColor)
-            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
-            self.hoverFillColor = phosphor
-            self.hoverIconColor = crtBg
-            self.activeFillColor = accent
-            self.activeIconColor = crtBg
-            self.dividerOpacity = 0.55
-            self.shadowOpacity = 0.35
-
-        case .amberTerminal:
-            let crtBg = Color(red: 0.059, green: 0.035, blue: 0.008)
-            let amber = Color(red: 1.0, green: 0.690, blue: 0.0)
-            self.fillColor = snapshot.floatingBarBackgroundColor
-            self.borderColor = snapshot.floatingBarBorderColor
-            self.textColor = Color(nsColor: snapshot.textColor)
-            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
-            self.hoverFillColor = amber
-            self.hoverIconColor = crtBg
-            self.activeFillColor = accent
-            self.activeIconColor = crtBg
-            self.dividerOpacity = 0.55
-            self.shadowOpacity = 0.35
-
-        case .macintosh1984:
-            self.fillColor = snapshot.floatingBarBackgroundColor
-            self.borderColor = snapshot.floatingBarBorderColor
-            self.textColor = Color(nsColor: snapshot.textColor)
-            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
-            self.hoverFillColor = .black
-            self.hoverIconColor = .white
-            self.activeFillColor = .black
-            self.activeIconColor = .white
-            self.dividerOpacity = 0.38
-            self.shadowOpacity = 0.12
-
-        case .valentine:
-            self.fillColor = snapshot.floatingBarBackgroundColor
-            self.borderColor = snapshot.floatingBarBorderColor
-            self.textColor = Color(nsColor: snapshot.textColor)
-            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
-            self.hoverFillColor = accent
-            self.hoverIconColor = .white
-            self.activeFillColor = accent
-            self.activeIconColor = .white
-            self.dividerOpacity = 0.38
-            self.shadowOpacity = 0.12
-
-        case .system:
-            // Effet vidéo inverse dynamique (noir sur blanc en mode clair, blanc sur noir en mode sombre)
-            let inverseBg = Color(nsColor: .labelColor)
-            let inverseFg = Color(nsColor: .windowBackgroundColor)
-
-            self.fillColor = Color(nsColor: .windowBackgroundColor)
-            self.borderColor = Color(nsColor: .separatorColor)
-            self.textColor = .primary
-            self.secondaryTextColor = .secondary
-            self.hoverFillColor = inverseBg.opacity(0.85)
-            self.hoverIconColor = inverseFg
-            self.activeFillColor = inverseBg
-            self.activeIconColor = inverseFg
-            self.dividerOpacity = 0.35
-            self.shadowOpacity = 0.14
-        }
+        self.fillColor = snapshot.floatingBarBackgroundColor
+        self.borderColor = snapshot.floatingBarBorderColor
+        self.textColor = Color(nsColor: snapshot.textColor)
+        self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
+        self.hoverFillColor = accent
+        self.hoverIconColor = .white
+        self.activeFillColor = accent
+        self.activeIconColor = .white
+        self.dividerOpacity = 0.38
+        self.shadowOpacity = 0.12
     }
 }
 
@@ -358,24 +268,15 @@ struct ValentineFocusModeExitButton: View {
                 .foregroundStyle(isHovered ? style.accentColor : style.textColor)
                 .frame(width: 34, height: 34)
                 .background {
-                    if style.isSystem {
-                        GlassEffectContainer(spacing: 4) {
+                    Circle()
+                        .fill(style.fillColor)
+                        .overlay(
                             Circle()
-                                .fill(.clear)
-                                .glassEffect(.regular.interactive(), in: .circle)
-                        }
-                        .allowsHitTesting(false)
-                    } else {
-                        Circle()
-                            .fill(style.fillColor)
-                            .overlay(
-                                Circle()
-                                    .strokeBorder(
-                                        isHovered ? style.accentColor : style.borderColor,
-                                        lineWidth: 1
-                                    )
-                            )
-                    }
+                                .strokeBorder(
+                                    isHovered ? style.accentColor : style.borderColor,
+                                    lineWidth: 1
+                                )
+                        )
                 }
                 .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 10, x: 0, y: 4)
                 .contentShape(Circle())
@@ -504,21 +405,12 @@ struct ValentineBottomFormattingPalette: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background {
-            if style.isSystem {
-                GlassEffectContainer(spacing: 4) {
+            Capsule()
+                .fill(style.fillColor)
+                .overlay(
                     Capsule()
-                        .fill(.clear)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                }
-                .allowsHitTesting(false)
-            } else {
-                Capsule()
-                    .fill(style.fillColor)
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(style.borderColor, lineWidth: 1)
-                    )
-            }
+                        .strokeBorder(style.borderColor, lineWidth: 1)
+                )
         }
         .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 12, x: 0, y: 4)
     }
@@ -603,21 +495,12 @@ private struct ValentineHeadingHoverButton: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 4)
                     .background {
-                        if style.isSystem {
-                            GlassEffectContainer(spacing: 2) {
+                        Capsule()
+                            .fill(style.fillColor)
+                            .overlay(
                                 Capsule()
-                                    .fill(.clear)
-                                    .glassEffect(.regular.interactive(), in: .capsule)
-                            }
-                            .allowsHitTesting(false)
-                        } else {
-                            Capsule()
-                                .fill(style.fillColor)
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(style.borderColor, lineWidth: 1)
-                                )
-                        }
+                                    .strokeBorder(style.borderColor, lineWidth: 1)
+                            )
                     }
                     .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 10, x: 0, y: 4)
 
@@ -805,21 +688,12 @@ struct ValentineEditorStatusHUD: View {
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
                 .background {
-                    if style.isSystem {
-                        Capsule()
-                            .fill(.regularMaterial)
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.8)
-                            )
-                    } else {
-                        Capsule()
-                            .fill(style.fillColor)
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(style.borderColor, lineWidth: 1)
-                            )
-                    }
+                    Capsule()
+                        .fill(style.fillColor)
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(style.borderColor, lineWidth: 1)
+                        )
                 }
                 .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 8, x: 0, y: 3)
                 .opacity(isHovered ? 1.0 : 0.92)

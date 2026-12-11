@@ -68,20 +68,14 @@ struct ValentineSettingsView: View {
 
     private var activeAccent: Color {
         _ = systemAppearanceTick
-        if typography.backgroundPreset == .system {
-            return .accentColor
-        }
-        if typography.backgroundPreset == .valentine {
-            return effectiveColorScheme == .dark
-                ? Color(red: 0.949, green: 0.267, blue: 0.239)
-                : Color(red: 0.85, green: 0.18, blue: 0.16)
-        }
-        return Color(nsColor: typography.snapshot.accentColor)
+        return effectiveColorScheme == .dark
+            ? Color(red: 0.949, green: 0.267, blue: 0.239)
+            : Color(red: 0.85, green: 0.18, blue: 0.16)
     }
 
     private var effectiveColorScheme: ColorScheme {
         _ = systemAppearanceTick
-        if let explicitScheme = typography.backgroundPreset.effectiveColorScheme(alwaysUseLight: typography.alwaysUseLightTheme) {
+        if let explicitScheme = typography.effectiveColorScheme {
             return explicitScheme
         }
         let match = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
@@ -89,78 +83,73 @@ struct ValentineSettingsView: View {
     }
 
     var body: some View {
-            VStack(spacing: 0) {
-                // Barre d'onglets personnalisée avec accent rouge Valentine
-                HStack(spacing: 8) {
-                    ForEach(ValentineSettingsTab.allCases, id: \.self) { tab in
-                        let isSelected = navigation.selectedTab == tab
+        VStack(spacing: 0) {
+            // Barre d'onglets personnalisée avec accent rouge Valentine
+            HStack(spacing: 8) {
+                ForEach(ValentineSettingsTab.allCases, id: \.self) { tab in
+                    let isSelected = navigation.selectedTab == tab
 
-                        Button {
-                            navigation.selectedTab = tab
-                        } label: {
-                            VStack(spacing: 4) {
-                                Image(systemName: tab.systemImage)
-                                    .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
-                                    .foregroundStyle(isSelected ? activeAccent : Color.secondary)
+                    Button {
+                        navigation.selectedTab = tab
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: tab.systemImage)
+                                .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? activeAccent : Color.secondary)
 
-                                Text(tab.title)
-                                    .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
-                                    .foregroundStyle(isSelected ? activeAccent : Color.secondary)
-                            }
-                            .frame(width: 84, height: 48)
-                            .background {
-                                if isSelected {
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(activeAccent.opacity(0.12))
-                                        .matchedGeometryEffect(id: "settingsTabPill", in: tabNamespace)
-                                }
-                            }
-                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            Text(tab.title)
+                                .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? activeAccent : Color.secondary)
                         }
-                        .buttonStyle(.plain)
+                        .frame(width: 84, height: 48)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(activeAccent.opacity(0.12))
+                                    .matchedGeometryEffect(id: "settingsTabPill", in: tabNamespace)
+                            }
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
-                }
-                .animation(.easeOut(duration: 0.16), value: navigation.selectedTab)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
-
-                Divider()
-                    .opacity(0.45)
-
-                ZStack(alignment: .top) {
-                    ValentineAppearanceSettingsTab(typography: typography, accentColor: activeAccent)
-                        .opacity(navigation.selectedTab == .appearance ? 1 : 0)
-                        .allowsHitTesting(navigation.selectedTab == .appearance)
-                        .accessibilityHidden(navigation.selectedTab != .appearance)
-
-                    ValentineWritingSettingsTab(typography: typography, accentColor: activeAccent)
-                        .opacity(navigation.selectedTab == .writing ? 1 : 0)
-                        .allowsHitTesting(navigation.selectedTab == .writing)
-                        .accessibilityHidden(navigation.selectedTab != .writing)
+                    .buttonStyle(.plain)
                 }
             }
-            .tint(activeAccent)
-            .preferredColorScheme(effectiveColorScheme)
-            .onChange(of: typography.backgroundPreset) { _, _ in
-                syncSettingsWindowAppearance()
+            .animation(.easeOut(duration: 0.16), value: navigation.selectedTab)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+
+            Divider()
+                .opacity(0.45)
+
+            ZStack(alignment: .top) {
+                ValentineAppearanceSettingsTab(typography: typography, accentColor: activeAccent)
+                    .opacity(navigation.selectedTab == .appearance ? 1 : 0)
+                    .allowsHitTesting(navigation.selectedTab == .appearance)
+                    .accessibilityHidden(navigation.selectedTab != .appearance)
+
+                ValentineWritingSettingsTab(typography: typography, accentColor: activeAccent)
+                    .opacity(navigation.selectedTab == .writing ? 1 : 0)
+                    .allowsHitTesting(navigation.selectedTab == .writing)
+                    .accessibilityHidden(navigation.selectedTab != .writing)
             }
-            .onChange(of: typography.alwaysUseLightTheme) { _, _ in
-                syncSettingsWindowAppearance()
-            }
-            .onReceive(NSApp.publisher(for: \.effectiveAppearance)) { _ in
-                systemAppearanceTick &+= 1
-                syncSettingsWindowAppearance()
-            }
-            .onAppear {
-                syncSettingsWindowAppearance()
-            }
-            .frame(width: 440)
         }
+        .tint(activeAccent)
+        .preferredColorScheme(effectiveColorScheme)
+        .onChange(of: typography.alwaysUseLightTheme) { _, _ in
+            syncSettingsWindowAppearance()
+        }
+        .onReceive(NSApp.publisher(for: \.effectiveAppearance)) { _ in
+            systemAppearanceTick &+= 1
+            syncSettingsWindowAppearance()
+        }
+        .onAppear {
+            syncSettingsWindowAppearance()
+        }
+        .frame(width: 440)
+    }
 
     private func syncSettingsWindowAppearance() {
-        let targetAppearance = typography.backgroundPreset.effectiveAppearance(
-            alwaysUseLight: typography.alwaysUseLightTheme
-        )
+        let targetAppearance = typography.effectiveAppearance
 
         for window in NSApp.windows where window.canBecomeKey {
             let identifier = window.identifier?.rawValue.lowercased() ?? ""

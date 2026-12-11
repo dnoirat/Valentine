@@ -23,16 +23,11 @@ struct ValentineLeftSidebarView: View {
     @State private var itemPendingDeletion: ValentineFileNode?
 
     static var accentColor: Color {
-        let settings = ValentineTypographySettings.shared
-        return settings.backgroundPreset == .system
-            ? .accentColor
-            : Color(nsColor: settings.snapshot.accentColor)
+        Color(nsColor: ValentineTypographySettings.shared.snapshot.accentColor)
     }
 
     private var themeAccentColor: Color {
-        typography.backgroundPreset == .system
-            ? .accentColor
-            : Color(nsColor: typography.snapshot.accentColor)
+        Color(nsColor: typography.snapshot.accentColor)
     }
 
     private var activeCreationDirectory: URL? {
@@ -139,8 +134,6 @@ struct ValentineLeftSidebarView: View {
                     Spacer(minLength: 4)
 
                     Menu {
-   
-
                         Button {
                             startInlineCreation(isDirectory: false)
                         } label: {
@@ -217,15 +210,14 @@ struct ValentineLeftSidebarView: View {
                             Label("Exporter", systemImage: "square.and.arrow.up")
                         }
                         .disabled(exportableActiveFileURL == nil)
-                        
+
                         Divider()
-                        
+
                         Button {
                             workspace.chooseRootFolder()
                         } label: {
                             Label("Choisir un dossier racine…", systemImage: "folder")
                         }
-                        
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 12, weight: .semibold))
@@ -460,9 +452,7 @@ private struct ValentineInlineCreationRow: View {
     @FocusState private var isFieldFocused: Bool
 
     private var rowAccentColor: Color {
-        typography.backgroundPreset == .system
-            ? .accentColor
-            : Color(nsColor: typography.snapshot.accentColor)
+        Color(nsColor: typography.snapshot.accentColor)
     }
 
     var body: some View {
@@ -556,19 +546,19 @@ private struct ValentineFileBranchView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             ValentineFileRowView(
-                            node: node,
-                            depth: depth,
-                            isExpanded: isExpanded,
-                            isActive: isActive,
-                            isRenaming: isRenaming,
-                            renameDraft: $renameDraft,
-                            onToggleExpand: toggleFolderExpand,
-                            onTapLabel: { onTapItem(node) },
-                            onRequestRename: { onRequestRename(node) },
-                            onCommitRename: { onCommitRename(node) },
-                            onCancelRename: onCancelRename,
-                            onRequestDelete: { onRequestDelete(node) }
-                        )
+                node: node,
+                depth: depth,
+                isExpanded: isExpanded,
+                isActive: isActive,
+                isRenaming: isRenaming,
+                renameDraft: $renameDraft,
+                onToggleExpand: toggleFolderExpand,
+                onTapLabel: { onTapItem(node) },
+                onRequestRename: { onRequestRename(node) },
+                onCommitRename: { onCommitRename(node) },
+                onCancelRename: onCancelRename,
+                onRequestDelete: { onRequestDelete(node) }
+            )
 
             if node.isDirectory && isExpanded {
                 if isCreatingInsideThisFolder {
@@ -657,9 +647,7 @@ private struct ValentineFileRowView: View {
     }
 
     private var rowAccentColor: Color {
-        typography.backgroundPreset == .system
-            ? .accentColor
-            : Color(nsColor: typography.snapshot.accentColor)
+        Color(nsColor: typography.snapshot.accentColor)
     }
 
     private var rowLabelColor: Color {

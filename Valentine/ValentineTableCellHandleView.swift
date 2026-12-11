@@ -9,105 +9,16 @@ enum ValentineFloatingHandlePalette {
     }
 
     static func colors(
-        preset: ValentineBackgroundPreset,
         accent: NSColor,
         isHovered: Bool,
         isActive: Bool
     ) -> Colors {
         let isHighlighted = isHovered || isActive
-
-        switch preset {
-        case .dosBlue:
-            let dosNavy = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.45, alpha: 1.0)
-            let dosBg = NSColor(calibratedRed: 0.0, green: 0.0, blue: 0.667, alpha: 1.0)
-            let yellowHighlight = NSColor(calibratedRed: 1.0, green: 1.0, blue: 0.333, alpha: 1.0)
-
-            if isActive {
-                return Colors(fill: yellowHighlight, border: yellowHighlight, icon: dosBg, glassTint: yellowHighlight)
-            } else if isHovered {
-                return Colors(fill: accent, border: .white, icon: dosBg, glassTint: accent)
-            } else {
-                let fill = dosNavy.withAlphaComponent(0.92)
-                return Colors(fill: fill, border: accent.withAlphaComponent(0.70), icon: accent, glassTint: fill)
-            }
-
-        case .wordStar:
-            let wsBar = NSColor(calibratedWhite: 0.12, alpha: 1.0)
-            let wsBlack = NSColor(calibratedWhite: 0.0, alpha: 1.0)
-            let wsLightGray = NSColor(calibratedWhite: 0.667, alpha: 1.0)
-
-            if isHighlighted {
-                let fill = isActive ? accent : NSColor(calibratedWhite: 0.84, alpha: 1.0)
-                return Colors(fill: fill, border: accent, icon: wsBlack, glassTint: fill)
-            } else {
-                let fill = wsBar.withAlphaComponent(0.94)
-                return Colors(fill: fill, border: wsLightGray.withAlphaComponent(0.62), icon: wsLightGray, glassTint: fill)
-            }
-
-        case .greenPhosphor:
-            let crtBar = NSColor(calibratedRed: 0.035, green: 0.085, blue: 0.045, alpha: 1.0)
-            let crtBg = NSColor(calibratedRed: 0.020, green: 0.047, blue: 0.024, alpha: 1.0)
-            let phosphor = NSColor(calibratedRed: 0.200, green: 1.0, blue: 0.400, alpha: 1.0)
-
-            if isHighlighted {
-                let fill = isActive ? accent : phosphor
-                return Colors(fill: fill, border: accent, icon: crtBg, glassTint: fill)
-            } else {
-                let fill = crtBar.withAlphaComponent(0.94)
-                return Colors(fill: fill, border: phosphor.withAlphaComponent(0.55), icon: accent, glassTint: fill)
-            }
-
-        case .amberTerminal:
-            let crtBar = NSColor(calibratedRed: 0.105, green: 0.065, blue: 0.015, alpha: 1.0)
-            let crtBg = NSColor(calibratedRed: 0.059, green: 0.035, blue: 0.008, alpha: 1.0)
-            let amber = NSColor(calibratedRed: 1.0, green: 0.690, blue: 0.0, alpha: 1.0)
-
-            if isHighlighted {
-                let fill = isActive ? accent : amber
-                return Colors(fill: fill, border: accent, icon: crtBg, glassTint: fill)
-            } else {
-                let fill = crtBar.withAlphaComponent(0.94)
-                return Colors(fill: fill, border: amber.withAlphaComponent(0.55), icon: accent, glassTint: fill)
-            }
-
-        case .macintosh1984:
-            if isHighlighted {
-                return Colors(fill: .black, border: .black, icon: .white, glassTint: .black)
-            } else {
-                return Colors(fill: .white, border: NSColor.black.withAlphaComponent(0.55), icon: .black, glassTint: .white)
-            }
-
-        case .valentine:
-            let ivory = NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 0.95)
-            if isHighlighted {
-                return Colors(fill: accent, border: accent, icon: .white, glassTint: accent)
-            } else {
-                return Colors(fill: ivory, border: accent.withAlphaComponent(0.45), icon: accent, glassTint: ivory)
-            }
-
-        case .system:
-            if isActive {
-                return Colors(
-                    fill: accent.withAlphaComponent(0.19),
-                    border: accent.withAlphaComponent(0.68),
-                    icon: accent,
-                    glassTint: nil
-                )
-            } else if isHovered {
-                return Colors(
-                    fill: accent.withAlphaComponent(0.12),
-                    border: accent.withAlphaComponent(0.48),
-                    icon: accent,
-                    glassTint: nil
-                )
-            } else {
-                return Colors(
-                    fill: NSColor.controlBackgroundColor.withAlphaComponent(0.83),
-                    border: NSColor.labelColor.withAlphaComponent(0.22),
-                    icon: .labelColor,
-                    glassTint: nil
-                )
-            }
+        let ivory = NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 0.95)
+        if isHighlighted {
+            return Colors(fill: accent, border: accent, icon: .white, glassTint: accent)
+        } else {
+            return Colors(fill: ivory, border: accent.withAlphaComponent(0.45), icon: accent, glassTint: ivory)
         }
     }
 }
@@ -204,7 +115,6 @@ final class ValentineTableCellHandleView: NSView {
     func updateAppearance() {
         let settings = ValentineTypographySettings.shared
         let colors = ValentineFloatingHandlePalette.colors(
-            preset: settings.backgroundPreset,
             accent: settings.snapshot.accentColor,
             isHovered: isHovered,
             isActive: isPressed || isMenuOpen

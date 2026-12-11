@@ -792,14 +792,13 @@ final class MarkdownHighlighter {
         }
 
         // 10. Liens ([texte](url))
-        let linkColor = typography.usesThemedAccents ? m.accentColor : m.syntaxColor
         applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let fullLinkRange = match.range(at: 0)
             let openBracket = match.range(at: 1)
             let labelRange = match.range(at: 2)
             let urlString = nsText.substring(with: match.range(at: 4))
 
-            textStorage.addAttribute(.foregroundColor, value: linkColor, range: labelRange)
+            textStorage.addAttribute(.foregroundColor, value: m.accentColor, range: labelRange)
             textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
             textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: openBracket)
             textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: match.range(at: 3))
@@ -981,16 +980,14 @@ final class MarkdownHighlighter {
 
         // 15. Code inline (`code`)
         var inlineCodeRanges: [NSRange] = []
-        let inlineCodeTextColor = typography.usesThemedAccents ? m.accentColor : m.syntaxColor
         applyRegex(Self.inlineCodeRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let fullCodeRange = match.range(at: 0)
             inlineCodeRanges.append(fullCodeRange)
-            textStorage.addAttribute(.foregroundColor, value: inlineCodeTextColor, range: fullCodeRange)
+            textStorage.addAttribute(.foregroundColor, value: m.accentColor, range: fullCodeRange)
             textStorage.addAttribute(.backgroundColor, value: m.codeFillColor, range: fullCodeRange)
         }
 
         // 15 bis. Étiquettes inline (#tag, #projet/v1.4)
-        let tagAccent = typography.usesThemedAccents ? m.accentColor : m.syntaxColor
         applyRegex(Self.inlineTagRegex, in: text, searchRange: targetRange, excluding: excludedRanges + inlineCodeRanges) { match in
             let tagRange = match.range
             let loc = tagRange.location
@@ -1000,7 +997,7 @@ final class MarkdownHighlighter {
             guard !isLink, !isHeading else { return }
 
             textStorage.addAttributes([
-                .foregroundColor: tagAccent,
+                .foregroundColor: m.accentColor,
                 .font: m.tagFont,
                 .valentineTag: true
             ], range: tagRange)
