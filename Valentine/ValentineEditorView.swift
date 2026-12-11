@@ -383,7 +383,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         textView.activeDocumentURL = fileURL
         findController.textView = textView
 
-        // Ne jamais interrompre une touche morte ou une composition clavier en cours (^, ¨, `, etc.)
         if textView.hasMarkedText() {
             return
         }
@@ -1128,7 +1127,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             guard let textView = notification.object as? NSTextView else { return }
             let selection = textView.selectedRange()
 
-            // Laisser AppKit terminer la composition de la touche morte (^, ¨, `) avant de modifier les attributs du textStorage
             if textView.hasMarkedText() {
                 return
             }
@@ -1276,4 +1274,3 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
     }
 }
-

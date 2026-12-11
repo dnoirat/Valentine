@@ -201,7 +201,7 @@ private struct ValentineFloatingChromeStyle {
             self.shadowOpacity = 0.12
 
         case .system:
-        // Effet vidéo inverse dynamique (noir sur blanc en mode clair, blanc sur noir en mode sombre)
+            // Effet vidéo inverse dynamique (noir sur blanc en mode clair, blanc sur noir en mode sombre)
             let inverseBg = Color(nsColor: .labelColor)
             let inverseFg = Color(nsColor: .windowBackgroundColor)
 
@@ -218,8 +218,6 @@ private struct ValentineFloatingChromeStyle {
         }
     }
 }
-
-
 
 struct ValentineEmptyEditorView: View {
     @ObservedObject private var typography = ValentineTypographySettings.shared
@@ -742,13 +740,13 @@ private struct ValentinePaletteButton: View {
         .help(help)
     }
 }
-// MARK: - Indicateur discret d'objectif et de Pomodoro (bas droite de l'éditeur)
+
+// MARK: - Indicateur discret d'objectif (bas droite de l'éditeur)
 
 struct ValentineEditorStatusHUD: View {
     let text: String
 
     @ObservedObject private var typography = ValentineTypographySettings.shared
-    @ObservedObject private var pomodoro = ValentinePomodoroTimer.shared
 
     @AppStorage("valentine.goal.isEnabled") private var isGoalEnabled: Bool = true
     @AppStorage("valentine.goal.unit") private var goalUnitRaw: String = ValentineGoalUnit.words.rawValue
@@ -766,16 +764,6 @@ struct ValentineEditorStatusHUD: View {
         ValentineGoalUnit(rawValue: goalUnitRaw) ?? .words
     }
 
-    private var shouldShowPomodoro: Bool {
-        pomodoro.isRunning
-            || pomodoro.isCompletedAlertVisible
-            || pomodoro.remainingSeconds < Int(ValentinePomodoroTimer.defaultDuration)
-    }
-
-    private var isVisible: Bool {
-        isGoalEnabled || shouldShowPomodoro
-    }
-
     var body: some View {
         let style = chrome
         let safeTarget = max(1, goalTarget)
@@ -784,86 +772,35 @@ struct ValentineEditorStatusHUD: View {
         let percentage = Int((rawRatio * 100).rounded(.down))
         let isGoalCompleted = currentCount >= safeTarget
         let goalRingColor = isGoalCompleted ? Color(nsColor: .systemGreen) : style.accentColor
-        let pomodoroColor = pomodoro.isCompletedAlertVisible ? Color(nsColor: .systemGreen) : style.accentColor
 
         Group {
-            if isVisible {
-                HStack(spacing: 10) {
-                    if isGoalEnabled {
-                        HStack(spacing: 6) {
-                            ZStack {
-                                Circle()
-                                    .stroke(style.secondaryTextColor.opacity(0.28), lineWidth: 2.2)
+            if isGoalEnabled {
+                HStack(spacing: 6) {
+                    ZStack {
+                        Circle()
+                            .stroke(style.secondaryTextColor.opacity(0.28), lineWidth: 2.2)
 
-                                Circle()
-                                    .trim(from: 0, to: clampedProgress)
-                                    .stroke(
-                                        goalRingColor,
-                                        style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
-                                    )
-                                    .rotationEffect(.degrees(-90))
-                                    .animation(.easeOut(duration: 0.25), value: clampedProgress)
+                        Circle()
+                            .trim(from: 0, to: clampedProgress)
+                            .stroke(
+                                goalRingColor,
+                                style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .animation(.easeOut(duration: 0.25), value: clampedProgress)
 
-                                if isGoalCompleted {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 7.5, weight: .bold))
-                                        .foregroundStyle(goalRingColor)
-                                }
-                            }
-                            .frame(width: 15, height: 15)
-
-                            Text(isHovered ? "\(currentCount) / \(safeTarget)" : "\(percentage) %")
-                                .font(.system(size: 11, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(isGoalCompleted ? goalRingColor : style.textColor)
+                        if isGoalCompleted {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 7.5, weight: .bold))
+                                .foregroundStyle(goalRingColor)
                         }
-                        .help("Objectif : \(currentCount) / \(safeTarget) \(goalUnit == .words ? "mots" : "signes")")
                     }
+                    .frame(width: 15, height: 15)
 
-                    if isGoalEnabled && shouldShowPomodoro {
-                        Rectangle()
-                            .fill(style.borderColor == .clear ? Color.primary.opacity(0.18) : style.borderColor)
-                            .frame(width: 1, height: 12)
-                    }
-
-                    if shouldShowPomodoro {
-                        Button {
-                            if pomodoro.isCompletedAlertVisible {
-                                pomodoro.reset()
-                            } else {
-                                pomodoro.toggleStartPause()
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                ZStack {
-                                    Circle()
-                                        .stroke(style.secondaryTextColor.opacity(0.28), lineWidth: 2.2)
-
-                                    Circle()
-                                        .trim(from: 0, to: pomodoro.progress)
-                                        .stroke(
-                                            pomodoroColor,
-                                            style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
-                                        )
-                                        .rotationEffect(.degrees(-90))
-                                        .animation(.linear(duration: 0.2), value: pomodoro.progress)
-
-                                    Image(systemName: pomodoro.isCompletedAlertVisible ? "bell.fill" : (pomodoro.isRunning ? "timer" : "pause.fill"))
-                                        .font(.system(size: 7, weight: .bold))
-                                        .foregroundStyle(pomodoroColor)
-                                }
-                                .frame(width: 15, height: 15)
-
-                                Text(pomodoro.isCompletedAlertVisible ? "Terminé" : pomodoro.formattedRemaining)
-                                    .font(.system(size: 11, weight: .medium))
-                                    .monospacedDigit()
-                                    .foregroundStyle(pomodoro.isCompletedAlertVisible ? pomodoroColor : style.textColor)
-                            }
-                            .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .help(pomodoro.isCompletedAlertVisible ? "Session terminée — cliquer pour réinitialiser" : (pomodoro.isRunning ? "Mettre le Pomodoro en pause" : "Reprendre le Pomodoro"))
-                    }
+                    Text(isHovered ? "\(currentCount) / \(safeTarget)" : "\(percentage) %")
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(isGoalCompleted ? goalRingColor : style.textColor)
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
@@ -884,8 +821,9 @@ struct ValentineEditorStatusHUD: View {
                             )
                     }
                 }
-                .shadow(color: Color.black.opacity(0.14), radius: 8, x: 0, y: 3)
-                .opacity(isHovered || pomodoro.isCompletedAlertVisible ? 1.0 : 0.92)
+                .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 8, x: 0, y: 3)
+                .opacity(isHovered ? 1.0 : 0.92)
+                .help("Objectif : \(currentCount) / \(safeTarget) \(goalUnit == .words ? "mots" : "signes")")
                 .onHover { hovering in
                     withAnimation(.easeOut(duration: 0.14)) {
                         isHovered = hovering
