@@ -779,22 +779,22 @@ struct ValentineTypographySnapshot: Equatable {
         let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
         let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
         return ValentineTypographySnapshot(
-            fontFamily: .courierPrime,
-            headingFontFamily: .newYork,
-            fontSize: size,
-            lineSpacing: spacing,
-            paragraphSpacing: pSpacing,
-            firstLineIndentPoints: 0,
-            maxColumnWidth: columnWidth,
-            backgroundPreset: .system,
-            alwaysUseLightTheme: false,
-            isFormattingBarVisible: false,
-            isTypewriterScrollingEnabled: false,
-            isFrenchQuotesEnabled: false,
-            isTypographicApostropheEnabled: false,
-            isSmartEllipsisEnabled: true,
-            isSmartEmDashEnabled: true
-        )
+                    fontFamily: .courierPrime,
+                    headingFontFamily: .newYork,
+                    fontSize: size,
+                    lineSpacing: spacing,
+                    paragraphSpacing: pSpacing,
+                    firstLineIndentPoints: 0,
+                    maxColumnWidth: columnWidth,
+                    backgroundPreset: .valentine,
+                    alwaysUseLightTheme: false,
+                    isFormattingBarVisible: false,
+                    isTypewriterScrollingEnabled: false,
+                    isFrenchQuotesEnabled: false,
+                    isTypographicApostropheEnabled: false,
+                    isSmartEllipsisEnabled: true,
+                    isSmartEmDashEnabled: true
+                )
     }()
 }
 
@@ -937,7 +937,7 @@ final class ValentineTypographySettings: ObservableObject {
         }
 
         // Thème forcé en mode Système (le sélecteur est masqué dans les réglages)
-                self.backgroundPreset = .system
+                self.backgroundPreset = .valentine
 
         self.alwaysUseLightTheme = defaults.bool(forKey: Keys.alwaysUseLightTheme)
         self.isFormattingBarVisible = defaults.bool(forKey: Keys.formattingBarVisible)
@@ -1017,7 +1017,7 @@ final class ValentineTypographySettings: ObservableObject {
         paragraphSpacingPreset = .half
         firstLineIndentPreset = .none
         columnWidthPreset = .sixtyFour
-        backgroundPreset = .system
+        backgroundPreset = .valentine
         alwaysUseLightTheme = false
     }
 
