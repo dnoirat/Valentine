@@ -158,6 +158,20 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
         }
     }
 
+    func effectiveColorScheme(alwaysUseLight: Bool) -> ColorScheme? {
+        if alwaysUseLight && !isRetroTerminal {
+            return .light
+        }
+        return colorScheme
+    }
+
+    func effectiveAppearance(alwaysUseLight: Bool) -> NSAppearance? {
+        if alwaysUseLight && !isRetroTerminal {
+            return NSAppearance(named: .aqua)
+        }
+        return appearance
+    }
+
     var backgroundColor: NSColor {
         switch self {
         case .system:
@@ -843,6 +857,7 @@ enum ValentineHeadingFontFamily: String, CaseIterable, Identifiable {
         }
     }
 }
+
 struct ValentineTypographySnapshot: Equatable {
     let fontFamily: ValentineFontFamily
     let headingFontFamily: ValentineHeadingFontFamily
@@ -852,6 +867,7 @@ struct ValentineTypographySnapshot: Equatable {
     let firstLineIndentPoints: CGFloat
     let maxColumnWidth: CGFloat
     let backgroundPreset: ValentineBackgroundPreset
+    let alwaysUseLightTheme: Bool
     let isFormattingBarVisible: Bool
     let isTypewriterScrollingEnabled: Bool
     let isFrenchQuotesEnabled: Bool
@@ -870,7 +886,8 @@ struct ValentineTypographySnapshot: Equatable {
     var highlightTextColor: NSColor { backgroundPreset.highlightTextColor }
     var borderColor: NSColor { backgroundPreset.borderColor }
     var ruleColor: NSColor { backgroundPreset.ruleColor }
-    var appearance: NSAppearance? { backgroundPreset.appearance }
+    var appearance: NSAppearance? { backgroundPreset.effectiveAppearance(alwaysUseLight: alwaysUseLightTheme) }
+    var colorScheme: ColorScheme? { backgroundPreset.effectiveColorScheme(alwaysUseLight: alwaysUseLightTheme) }
     var tableHeaderFillColor: NSColor { backgroundPreset.tableHeaderFillColor }
     var tableAlternatingRowColor: NSColor { backgroundPreset.tableAlternatingRowColor }
     var tableInnerGridColor: NSColor { backgroundPreset.tableInnerGridColor }
@@ -908,6 +925,7 @@ struct ValentineTypographySnapshot: Equatable {
             firstLineIndentPoints: 0,
             maxColumnWidth: columnWidth,
             backgroundPreset: .system,
+            alwaysUseLightTheme: false,
             isFormattingBarVisible: false,
             isTypewriterScrollingEnabled: false,
             isFrenchQuotesEnabled: false,
@@ -928,6 +946,7 @@ final class ValentineTypographySettings: ObservableObject {
         static let firstLineIndentPreset = "valentine.typography.firstLineIndentPreset"
         static let columnWidthPreset = "valentine.typography.columnWidthPreset"
         static let backgroundPreset = "valentine.typography.backgroundPreset"
+        static let alwaysUseLightTheme = "valentine.typography.alwaysUseLightTheme"
         static let formattingBarVisible = "valentine.typography.formattingBarVisible"
         static let typewriterScrolling = "valentine.typography.typewriterScrolling"
         static let frenchQuotes = "valentine.typography.frenchQuotes"
@@ -971,6 +990,12 @@ final class ValentineTypographySettings: ObservableObject {
     @Published var backgroundPreset: ValentineBackgroundPreset {
         didSet {
             UserDefaults.standard.set(backgroundPreset.rawValue, forKey: Keys.backgroundPreset)
+        }
+    }
+
+    @Published var alwaysUseLightTheme: Bool {
+        didSet {
+            UserDefaults.standard.set(alwaysUseLightTheme, forKey: Keys.alwaysUseLightTheme)
         }
     }
 
@@ -1081,6 +1106,7 @@ final class ValentineTypographySettings: ObservableObject {
             self.backgroundPreset = .system
         }
 
+        self.alwaysUseLightTheme = defaults.bool(forKey: Keys.alwaysUseLightTheme)
         self.isFormattingBarVisible = defaults.bool(forKey: Keys.formattingBarVisible)
         self.isTypewriterScrollingEnabled = defaults.bool(forKey: Keys.typewriterScrolling)
         self.isFrenchQuotesEnabled = defaults.bool(forKey: Keys.frenchQuotes)
@@ -1124,6 +1150,7 @@ final class ValentineTypographySettings: ObservableObject {
             firstLineIndentPoints: indentPoints,
             maxColumnWidth: columnWidth,
             backgroundPreset: backgroundPreset,
+            alwaysUseLightTheme: alwaysUseLightTheme,
             isFormattingBarVisible: isFormattingBarVisible,
             isTypewriterScrollingEnabled: isTypewriterScrollingEnabled,
             isFrenchQuotesEnabled: isFrenchQuotesEnabled,
@@ -1160,6 +1187,7 @@ final class ValentineTypographySettings: ObservableObject {
         firstLineIndentPreset = .none
         columnWidthPreset = .sixtyFour
         backgroundPreset = .system
+        alwaysUseLightTheme = false
     }
 
     func resetWritingToDefaults() {

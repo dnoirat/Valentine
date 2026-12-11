@@ -229,6 +229,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         let paragraphStyle = makeDefaultParagraphStyle(for: snapshot)
         let linkColor = snapshot.usesThemedAccents ? snapshot.accentColor : snapshot.syntaxColor
 
+        textView.appearance = snapshot.appearance
         textView.maxColumnWidth = snapshot.maxColumnWidth
         textView.editorBackgroundColor = snapshot.backgroundColor
         textView.defaultParagraphStyle = paragraphStyle
@@ -394,6 +395,8 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
 
         let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
+        let appearanceChanged = textView.appearance?.name != currentTypography.appearance?.name
+            || nsView.appearance?.name != currentTypography.appearance?.name
 
         let textChanged: Bool
         if !fileChanged,
@@ -417,7 +420,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             .cursor: NSCursor.pointingHand
         ]
 
-        guard typographyChanged || textChanged else { return }
+        guard typographyChanged || appearanceChanged || textChanged else { return }
 
         context.coordinator.isUpdatingFromSwiftUI = true
         defer { context.coordinator.isUpdatingFromSwiftUI = false }
@@ -426,9 +429,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             HeadingRenderer.clearCollapsedState(in: textView)
         }
 
-        if typographyChanged {
+        if typographyChanged || appearanceChanged {
             applyTypography(currentTypography, to: textView, in: nsView)
-            if let storage = textView.textStorage {
+            if let storage = textView.textStorage, storage.length > 0 {
                 context.coordinator.highlighter.highlight(
                     storage,
                     selectedRange: textView.selectedRange(),
@@ -713,6 +716,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 return
             }
 
+            textView.appearance = snapshot.appearance
             parent.applyTypography(snapshot, to: textView, in: scrollView)
             parent.scheduleWindowAppearanceUpdate(snapshot, for: textView)
 
@@ -1152,17 +1156,17 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         private func postSelectionChangeImmediately(for textView: NSTextView) {
-                    selectionNotificationWorkItem?.cancel()
-                    selectionNotificationWorkItem = nil
-                    NotificationCenter.default.post(
-                        name: .valentineEditorSelectionDidChange,
-                        object: nil,
-                        userInfo: [
-                            "location": textView.selectedRange().location,
-                            "text": textView.string
-                        ]
-                    )
-                }
+            selectionNotificationWorkItem?.cancel()
+            selectionNotificationWorkItem = nil
+            NotificationCenter.default.post(
+                name: .valentineEditorSelectionDidChange,
+                object: nil,
+                userInfo: [
+                    "location": textView.selectedRange().location,
+                    "text": textView.string
+                ]
+            )
+        }
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard !isUpdatingFromSwiftUI,
@@ -1272,3 +1276,4 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
     }
 }
+

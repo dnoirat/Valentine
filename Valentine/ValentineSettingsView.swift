@@ -49,6 +49,7 @@ final class ValentineSettingsNavigation: ObservableObject {
 struct ValentineSettingsView: View {
     @ObservedObject private var navigation = ValentineSettingsNavigation.shared
     @ObservedObject private var typography = ValentineTypographySettings.shared
+    @State private var systemAppearanceTick: Int = 0
 
     private var activeAccent: Color {
         if typography.backgroundPreset == .system {
@@ -58,7 +59,8 @@ struct ValentineSettingsView: View {
     }
 
     private var effectiveColorScheme: ColorScheme {
-        if let explicitScheme = typography.backgroundPreset.colorScheme {
+        _ = systemAppearanceTick
+        if let explicitScheme = typography.backgroundPreset.effectiveColorScheme(alwaysUseLight: typography.alwaysUseLightTheme) {
             return explicitScheme
         }
         let match = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
@@ -81,27 +83,26 @@ struct ValentineSettingsView: View {
         }
         .tint(activeAccent)
         .preferredColorScheme(effectiveColorScheme)
-        .onChange(of: typography.backgroundPreset) { _, newPreset in
-            syncSettingsWindowAppearance(for: newPreset)
+        .onChange(of: typography.backgroundPreset) { _, _ in
+            syncSettingsWindowAppearance()
+        }
+        .onChange(of: typography.alwaysUseLightTheme) { _, _ in
+            syncSettingsWindowAppearance()
+        }
+        .onReceive(NSApp.publisher(for: \.effectiveAppearance)) { _ in
+            systemAppearanceTick &+= 1
+            syncSettingsWindowAppearance()
         }
         .onAppear {
-            syncSettingsWindowAppearance(for: typography.backgroundPreset)
+            syncSettingsWindowAppearance()
         }
         .frame(width: 440)
     }
 
-    private func syncSettingsWindowAppearance(for preset: ValentineBackgroundPreset) {
-        let targetAppearance: NSAppearance?
-        switch preset.colorScheme {
-        case .dark:
-            targetAppearance = NSAppearance(named: .darkAqua)
-        case .light:
-            targetAppearance = NSAppearance(named: .aqua)
-        case nil:
-            targetAppearance = nil
-        @unknown default:
-            targetAppearance = nil
-        }
+    private func syncSettingsWindowAppearance() {
+        let targetAppearance = typography.backgroundPreset.effectiveAppearance(
+            alwaysUseLight: typography.alwaysUseLightTheme
+        )
 
         for window in NSApp.windows where window.canBecomeKey {
             let identifier = window.identifier?.rawValue.lowercased() ?? ""
@@ -293,6 +294,7 @@ private struct ValentineAppearanceSettingsTab: View {
             && typography.columnWidthPreset == .sixtyFour
             && typography.firstLineIndentPreset == .none
             && typography.backgroundPreset == .system
+            && !typography.alwaysUseLightTheme
     }
 
     private var paragraphSpacingIndex: Int {
@@ -467,6 +469,34 @@ private struct ValentineAppearanceSettingsTab: View {
                     )
                     .frame(width: pickerWidth, height: 26)
                 }
+
+                Divider()
+                    .opacity(0.45)
+
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Toujours afficher le thème clair")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.primary)
+                        Text(
+                            typography.backgroundPreset.isRetroTerminal
+                                ? "Non applicable sur ce thème"
+                                : "Ignorer le mode sombre de macOS"
+                        )
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    }
+
+                    Spacer()
+
+                    Toggle("", isOn: $typography.alwaysUseLightTheme)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .tint(accentColor)
+                        .disabled(typography.backgroundPreset.isRetroTerminal)
+                }
+                .opacity(typography.backgroundPreset.isRetroTerminal ? 0.55 : 1.0)
             }
 
             ValentineSettingsCard(title: "TYPOGRAPHIE") {

@@ -324,6 +324,14 @@ struct ValentineMainView: View {
         columnVisibility != .detailOnly
     }
 
+    private var effectiveColorScheme: ColorScheme? {
+        typography.backgroundPreset.effectiveColorScheme(alwaysUseLight: typography.alwaysUseLightTheme)
+    }
+
+    private var effectiveAppearance: NSAppearance? {
+        typography.backgroundPreset.effectiveAppearance(alwaysUseLight: typography.alwaysUseLightTheme)
+    }
+
     var body: some View {
         splitWorkspaceView
             .focusedSceneValue(
@@ -350,7 +358,20 @@ struct ValentineMainView: View {
                     onRestoreLayoutAfterFocusMode: { restoreLayoutAfterFocusMode() }
                 )
             )
-            .preferredColorScheme(typography.backgroundPreset.colorScheme)
+            .preferredColorScheme(effectiveColorScheme)
+            .onChange(of: typography.alwaysUseLightTheme) { _, _ in
+                applyWindowAppearance()
+            }
+            .onChange(of: typography.backgroundPreset) { _, _ in
+                applyWindowAppearance()
+            }
+            .onChange(of: hostedWindow) { _, _ in
+                applyWindowAppearance()
+            }
+    }
+
+    private func applyWindowAppearance() {
+        hostedWindow?.appearance = effectiveAppearance
     }
 
     private var splitWorkspaceView: some View {
@@ -568,7 +589,7 @@ struct ValentineApp: App {
             ValentineFindCommands()
             ValentineViewCommands()
             ValentineMarkupCommands()
-                }
+        }
 
         Settings {
             ValentineSettingsView()
@@ -691,7 +712,6 @@ private struct ValentineViewCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .toolbar) {
             Group {
-
                 Button("Aperçu du document") {
                     NotificationCenter.default.post(name: .valentineTogglePreview, object: nil)
                 }
@@ -699,10 +719,12 @@ private struct ValentineViewCommands: Commands {
 
                 Button("Mode Focus") {
                     NotificationCenter.default.post(name: .valentineToggleFocusMode, object: nil)
-                                }
+                }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
 
                 Divider()
+
+                Toggle("Toujours afficher le thème clair", isOn: $typography.alwaysUseLightTheme)
 
                 Toggle("Barre de balisage flottante", isOn: $typography.isFormattingBarVisible)
                     .keyboardShortcut("b", modifiers: [.command, .option])
