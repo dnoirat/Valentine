@@ -1152,13 +1152,17 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         private func postSelectionChangeImmediately(for textView: NSTextView) {
-            selectionNotificationWorkItem?.cancel()
-            selectionNotificationWorkItem = nil
-            NotificationCenter.default.post(
-                name: .valentineEditorSelectionDidChange,
-                object: textView.selectedRange().location
-            )
-        }
+                    selectionNotificationWorkItem?.cancel()
+                    selectionNotificationWorkItem = nil
+                    NotificationCenter.default.post(
+                        name: .valentineEditorSelectionDidChange,
+                        object: nil,
+                        userInfo: [
+                            "location": textView.selectedRange().location,
+                            "text": textView.string
+                        ]
+                    )
+                }
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard !isUpdatingFromSwiftUI,

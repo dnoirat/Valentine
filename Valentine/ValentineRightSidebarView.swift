@@ -22,6 +22,7 @@ struct ValentineRightSidebarView: View {
     @State private var inspectedTagOccurrenceIndex: Int = 0
     @State private var caretLocation: Int = 0
     @State private var statisticsWorkItem: DispatchWorkItem?
+    @State private var activeHeadingID: String?
 
     @Namespace private var inspectorTabNamespace
 
@@ -46,7 +47,7 @@ struct ValentineRightSidebarView: View {
             case .outline:
                 ValentineOutlineTabView(
                     headingTree: headingTree,
-                    activeHeadingID: resolveActiveHeadingID(),
+                    activeHeadingID: activeHeadingID,
                     collapsedNodeIDs: $collapsedNodeIDs,
                     onSelect: navigateToHeading(_:),
                     onMove: moveHeadingSection(sourceID:target:position:)
@@ -79,15 +80,21 @@ struct ValentineRightSidebarView: View {
             statisticsWorkItem = nil
         }
         .onChange(of: text) { _, newText in
-            updateHeadingsImmediately(from: newText)
-            scheduleStatisticsAnalysis(from: newText)
+                    updateHeadingsImmediately(from: newText)
+                    scheduleStatisticsAnalysis(from: newText)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .valentineEditorSelectionDidChange)) { notification in
+                    guard let userInfo = notification.userInfo,
+                          let location = userInfo["location"] as? Int,
+                          let snapshotText = userInfo["text"] as? String else {
+                        return
+                    }
+                    caretLocation = location
+                    updateHeadingsImmediately(from: snapshotText)
+                    refreshActiveHeadingID(for: location, in: snapshotText)
+                }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .valentineEditorSelectionDidChange)) { notification in
-            if let location = notification.object as? Int {
-                caretLocation = location
-            }
-        }
-    }
+    
 
     // MARK: - Barre d'onglets Liquid Glass
 
@@ -147,6 +154,7 @@ struct ValentineRightSidebarView: View {
         let targetRange = NSRange(location: safeTargetLoc, length: 0)
 
         caretLocation = safeTargetLoc
+        refreshActiveHeadingID(for: safeTargetLoc, in: text)
         NotificationCenter.default.post(
             name: .valentineNavigateToRange,
             object: NSValue(range: targetRange)
@@ -183,6 +191,7 @@ struct ValentineRightSidebarView: View {
 
         let targetRange = matches[inspectedOccurrenceIndex]
         caretLocation = targetRange.location
+        refreshActiveHeadingID(for: targetRange.location, in: text)
         NotificationCenter.default.post(
             name: .valentineNavigateToRange,
             object: NSValue(range: targetRange)
@@ -206,6 +215,7 @@ struct ValentineRightSidebarView: View {
         let targetRange = tag.ranges[inspectedTagOccurrenceIndex]
         let caretRange = NSRange(location: targetRange.location, length: 0)
         caretLocation = targetRange.location
+        refreshActiveHeadingID(for: targetRange.location, in: text)
         NotificationCenter.default.post(
             name: .valentineNavigateToRange,
             object: NSValue(range: caretRange)
@@ -241,19 +251,6 @@ struct ValentineRightSidebarView: View {
         )
     }
 
-    private func resolveActiveHeadingID() -> String? {
-        guard !flatHeadings.isEmpty else { return nil }
-        var current: ValentineHeadingNode?
-        for heading in flatHeadings {
-            if heading.range.location <= caretLocation {
-                current = heading
-            } else {
-                break
-            }
-        }
-        return current?.id
-    }
-
     // MARK: - Mise à jour synchrone des titres & calcul différé des statistiques
 
     private func updateHeadingsImmediately(from source: String) {
@@ -273,6 +270,33 @@ struct ValentineRightSidebarView: View {
         flatHeadings = parsedHeadings
         headingTree = ValentineMarkdownOutlineParser.buildTree(from: parsedHeadings)
     }
+
+    private func computeActiveHeadingID(for location: Int, in source: String) -> String? {
+            guard !flatHeadings.isEmpty else { return nil }
+            let nsSource = source as NSString
+            let safeLocation = min(max(0, location), nsSource.length)
+            let currentLineRange = nsSource.lineRange(for: NSRange(location: safeLocation, length: 0))
+            let lineEndLocation = NSMaxRange(currentLineRange)
+
+            var current: ValentineHeadingNode?
+            for heading in flatHeadings {
+                if heading.range.location < lineEndLocation && heading.range.location <= safeLocation {
+                    current = heading
+                } else if heading.range.location <= safeLocation {
+                    current = heading
+                } else {
+                    break
+                }
+            }
+            return current?.id
+        }
+
+        private func refreshActiveHeadingID(for location: Int, in source: String) {
+            let nextID = computeActiveHeadingID(for: location, in: source)
+            if activeHeadingID != nextID {
+                activeHeadingID = nextID
+            }
+        }
 
     private func scheduleStatisticsAnalysis(from source: String) {
         statisticsWorkItem?.cancel()
@@ -316,6 +340,7 @@ struct ValentineRightSidebarView: View {
         statisticsWorkItem = nil
         lastParsedHeadingsText = ""
         updateHeadingsImmediately(from: source)
+        refreshActiveHeadingID(for: caretLocation, in: source)
         statistics = ValentineDocumentStatistics.compute(from: source)
         documentTags = ValentineTagExtractor.extractTags(from: source)
     }
