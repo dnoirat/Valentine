@@ -1297,45 +1297,8 @@ enum ValentineMarkdownHTMLConverter {
     }
 
     private static func headingTypographyCSS(for headingFontFamily: ValentineHeadingFontFamily) -> (fontFaceRules: String, headingFontRule: String) {
-        switch headingFontFamily {
-        case .sameAsBody:
-            return ("", "")
-
-        case .newYork:
             return ("", "font-family: ui-serif, 'New York', Baskerville, Georgia, serif;")
-
-        case .sfPro:
-            return ("", "font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', sans-serif;")
-
-        case .libreBaskerville:
-            let variants: [(resource: String, weight: Int, style: String)] = [
-                ("LibreBaskerville-Regular", 400, "normal"),
-                ("LibreBaskerville-Bold", 700, "normal"),
-                ("LibreBaskerville-Italic", 400, "italic")
-            ]
-            var rules: [String] = []
-            for variant in variants {
-                let url = Bundle.main.url(forResource: variant.resource, withExtension: "ttf", subdirectory: "fonts")
-                    ?? Bundle.main.url(forResource: variant.resource, withExtension: "ttf")
-                if let url, let data = try? Data(contentsOf: url) {
-                    let base64 = data.base64EncodedString()
-                    rules.append("""
-                      @font-face {
-                        font-family: 'Libre Baskerville';
-                        src: url('data:font/ttf;base64,\(base64)') format('truetype');
-                        font-weight: \(variant.weight);
-                        font-style: \(variant.style);
-                        font-display: swap;
-                      }
-                    """)
-                }
-            }
-            return (
-                rules.joined(separator: "\n"),
-                "font-family: 'Libre Baskerville', Baskerville, Georgia, serif;"
-            )
         }
-    }
 
     private static func wrapInDocumentTemplate(
         title: String,

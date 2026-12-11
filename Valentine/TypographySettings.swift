@@ -658,97 +658,28 @@ enum ValentineBackgroundPreset: String, CaseIterable, Identifiable {
 
 enum ValentineFontFamily: String, CaseIterable, Identifiable {
     case courierPrime = "courierPrime"
-    case plexMono = "plexMono"
-    case jetBrainsMono = "jetBrainsMono"
-    case sourceCodePro = "sourceCodePro"
-    case menlo = "menlo"
 
     var id: String { rawValue }
 
     var title: String {
-        switch self {
-        case .courierPrime:  return "Courier Prime"
-        case .plexMono:      return "IBM Plex Mono"
-        case .jetBrainsMono: return "JetBrains Mono"
-        case .sourceCodePro: return "Source Code Pro"
-        case .menlo:         return "Menlo"
-        }
+        "Courier Prime"
     }
 
     func makeFont(size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
         let isBold = weight.rawValue >= NSFont.Weight.semibold.rawValue
-
-        switch self {
-        case .courierPrime:
-            let postScriptName: String
-            switch (isBold, italic) {
-            case (false, false): postScriptName = "CourierPrime-Regular"
-            case (true, false):  postScriptName = "CourierPrime-Bold"
-            case (false, true):  postScriptName = "CourierPrime-Italic"
-            case (true, true):   postScriptName = "CourierPrime-BoldItalic"
-            }
-            if let customFont = NSFont(name: postScriptName, size: size) {
-                return customFont
-            }
-            return fallbackMonospaceFont(familyName: "Courier Prime", size: size, weight: weight, isBold: isBold, italic: italic)
-
-        case .plexMono:
-            let postScriptName: String
-            switch (isBold, italic) {
-            case (false, false): postScriptName = "IBMPlexMono"
-            case (true, false):  postScriptName = "IBMPlexMono-Bold"
-            case (false, true):  postScriptName = "IBMPlexMono-Italic"
-            case (true, true):   postScriptName = "IBMPlexMono-BoldItalic"
-            }
-            if let customFont = NSFont(name: postScriptName, size: size) ?? NSFont(name: "IBMPlexMono-Regular", size: size) {
-                return applySyntheticTraitsIfNeeded(customFont, isBold: isBold, italic: italic)
-            }
-            return fallbackMonospaceFont(familyName: "IBM Plex Mono", size: size, weight: weight, isBold: isBold, italic: italic)
-
-        case .jetBrainsMono:
-            let postScriptName: String
-            switch (isBold, italic) {
-            case (false, false): postScriptName = "JetBrainsMono-Regular"
-            case (true, false):  postScriptName = "JetBrainsMono-Bold"
-            case (false, true):  postScriptName = "JetBrainsMono-Italic"
-            case (true, true):   postScriptName = "JetBrainsMono-BoldItalic"
-            }
-            if let customFont = NSFont(name: postScriptName, size: size) ?? NSFont(name: "JetBrainsMono-Regular", size: size) {
-                return applySyntheticTraitsIfNeeded(customFont, isBold: isBold, italic: italic)
-            }
-            return fallbackMonospaceFont(familyName: "JetBrains Mono", size: size, weight: weight, isBold: isBold, italic: italic)
-
-        case .sourceCodePro:
-            let postScriptName: String
-            switch (isBold, italic) {
-            case (false, false): postScriptName = "SourceCodePro-Regular"
-            case (true, false):  postScriptName = "SourceCodePro-Bold"
-            case (false, true):  postScriptName = "SourceCodePro-It"
-            case (true, true):   postScriptName = "SourceCodePro-BoldIt"
-            }
-            if let customFont = NSFont(name: postScriptName, size: size)
-                ?? NSFont(name: isBold && italic ? "SourceCodePro-BoldItalic" : (italic ? "SourceCodePro-Italic" : "SourceCodePro-Regular"), size: size) {
-                return applySyntheticTraitsIfNeeded(customFont, isBold: isBold, italic: italic)
-            }
-            return fallbackMonospaceFont(familyName: "Source Code Pro", size: size, weight: weight, isBold: isBold, italic: italic)
-
-        case .menlo:
-            let postScriptName: String
-            switch (isBold, italic) {
-            case (false, false): postScriptName = "Menlo-Regular"
-            case (true, false):  postScriptName = "Menlo-Bold"
-            case (false, true):  postScriptName = "Menlo-Italic"
-            case (true, true):   postScriptName = "Menlo-BoldItalic"
-            }
-            if let menloFont = NSFont(name: postScriptName, size: size) {
-                return menloFont
-            }
-            return fallbackMonospaceFont(familyName: "Menlo", size: size, weight: weight, isBold: isBold, italic: italic)
+        let postScriptName: String
+        switch (isBold, italic) {
+        case (false, false): postScriptName = "CourierPrime-Regular"
+        case (true, false):  postScriptName = "CourierPrime-Bold"
+        case (false, true):  postScriptName = "CourierPrime-Italic"
+        case (true, true):   postScriptName = "CourierPrime-BoldItalic"
         }
-    }
-
-    private func applySyntheticTraitsIfNeeded(_ font: NSFont, isBold: Bool, italic: Bool) -> NSFont {
-        var styled = font
+        if let customFont = NSFont(name: postScriptName, size: size) {
+            return customFont
+        }
+        let fallback = NSFont(name: "Courier Prime", size: size)
+            ?? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
+        var styled = fallback
         if isBold {
             styled = NSFontManager.shared.convert(styled, toHaveTrait: .boldFontMask)
         }
@@ -757,47 +688,19 @@ enum ValentineFontFamily: String, CaseIterable, Identifiable {
         }
         return styled
     }
-
-    private func fallbackMonospaceFont(
-        familyName: String,
-        size: CGFloat,
-        weight: NSFont.Weight,
-        isBold: Bool,
-        italic: Bool
-    ) -> NSFont {
-        let font = NSFont(name: familyName, size: size) ?? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
-        return applySyntheticTraitsIfNeeded(font, isBold: isBold, italic: italic)
-    }
 }
 
 enum ValentineHeadingFontFamily: String, CaseIterable, Identifiable {
-    case sameAsBody = "sameAsBody"
-    case libreBaskerville = "libreBaskerville"
     case newYork = "newYork"
-    case sfPro = "sfPro"
 
     var id: String { rawValue }
 
     var title: String {
-        switch self {
-        case .sameAsBody:       return "Identique au texte"
-        case .libreBaskerville: return "Libre Baskerville"
-        case .newYork:          return "New York"
-        case .sfPro:            return "SF Pro"
-        }
+        "New York"
     }
 
     func cssFontFamily(bodyFont: ValentineFontFamily) -> String {
-        switch self {
-        case .sameAsBody:
-            return "'\(bodyFont.title)', monospace"
-        case .libreBaskerville:
-            return "'Libre Baskerville', Baskerville, Georgia, serif"
-        case .newYork:
-            return "ui-serif, 'New York', Baskerville, Georgia, serif"
-        case .sfPro:
-            return "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', sans-serif"
-        }
+        "ui-serif, 'New York', Baskerville, Georgia, serif"
     }
 
     func makeFont(
@@ -806,55 +709,14 @@ enum ValentineHeadingFontFamily: String, CaseIterable, Identifiable {
         italic: Bool = false,
         bodyFontFamily: ValentineFontFamily
     ) -> NSFont {
-        switch self {
-        case .sameAsBody:
-            return bodyFontFamily.makeFont(size: size, weight: weight, italic: italic)
-
-        case .libreBaskerville:
-            let isBold = weight.rawValue >= NSFont.Weight.semibold.rawValue
-            let postScriptName: String
-            switch (isBold, italic) {
-            case (false, false): postScriptName = "LibreBaskerville-Regular"
-            case (true, false):  postScriptName = "LibreBaskerville-Bold"
-            case (false, true):  postScriptName = "LibreBaskerville-Italic"
-            case (true, true):   postScriptName = "LibreBaskerville-Bold"
-            }
-
-            if let customFont = NSFont(name: postScriptName, size: size)
-                ?? NSFont(name: "LibreBaskerville-Regular", size: size) {
-                if isBold && italic {
-                    return NSFontManager.shared.convert(customFont, toHaveTrait: .italicFontMask)
-                }
-                return customFont
-            }
-
-            var fallback = NSFont(name: "Baskerville", size: size)
-                ?? NSFont(name: "Georgia", size: size)
-                ?? NSFont.systemFont(ofSize: size, weight: weight)
-            if isBold {
-                fallback = NSFontManager.shared.convert(fallback, toHaveTrait: .boldFontMask)
-            }
-            if italic {
-                fallback = NSFontManager.shared.convert(fallback, toHaveTrait: .italicFontMask)
-            }
-            return fallback
-
-        case .newYork:
-            let base = NSFont.systemFont(ofSize: size, weight: weight)
-            guard let serifDescriptor = base.fontDescriptor.withDesign(.serif) else {
-                return base
-            }
-            let finalDescriptor = italic
-                ? serifDescriptor.withSymbolicTraits(.italic)
-                : serifDescriptor
-            return NSFont(descriptor: finalDescriptor, size: size) ?? base
-
-        case .sfPro:
-            let base = NSFont.systemFont(ofSize: size, weight: weight)
-            guard italic else { return base }
-            let italicDescriptor = base.fontDescriptor.withSymbolicTraits(.italic)
-            return NSFont(descriptor: italicDescriptor, size: size) ?? base
+        let base = NSFont.systemFont(ofSize: size, weight: weight)
+        guard let serifDescriptor = base.fontDescriptor.withDesign(.serif) else {
+            return base
         }
+        let finalDescriptor = italic
+            ? serifDescriptor.withSymbolicTraits(.italic)
+            : serifDescriptor
+        return NSFont(descriptor: finalDescriptor, size: size) ?? base
     }
 }
 
@@ -918,7 +780,7 @@ struct ValentineTypographySnapshot: Equatable {
         let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
         return ValentineTypographySnapshot(
             fontFamily: .courierPrime,
-            headingFontFamily: .sameAsBody,
+            headingFontFamily: .newYork,
             fontSize: size,
             lineSpacing: spacing,
             paragraphSpacing: pSpacing,
@@ -939,6 +801,9 @@ struct ValentineTypographySnapshot: Equatable {
 final class ValentineTypographySettings: ObservableObject {
     static let shared = ValentineTypographySettings()
 
+    let fontFamily: ValentineFontFamily = .courierPrime
+    let headingFontFamily: ValentineHeadingFontFamily = .newYork
+
     private enum Keys {
         static let sizePreset = "valentine.typography.sizePreset"
         static let lineSpacingPreset = "valentine.typography.lineSpacingPreset"
@@ -953,8 +818,6 @@ final class ValentineTypographySettings: ObservableObject {
         static let typographicApostrophe = "valentine.typography.typographicApostrophe"
         static let smartEllipsis = "valentine.typography.smartEllipsis"
         static let smartEmDash = "valentine.typography.smartEmDash"
-        static let fontFamily = "valentine.typography.fontFamily"
-        static let headingFontFamily = "valentine.typography.headingFontFamily"
     }
 
     @Published var paragraphSpacingPreset: ValentineParagraphSpacingPreset {
@@ -1035,18 +898,6 @@ final class ValentineTypographySettings: ObservableObject {
         }
     }
 
-    @Published var fontFamily: ValentineFontFamily {
-        didSet {
-            UserDefaults.standard.set(fontFamily.rawValue, forKey: Keys.fontFamily)
-        }
-    }
-
-    @Published var headingFontFamily: ValentineHeadingFontFamily {
-        didSet {
-            UserDefaults.standard.set(headingFontFamily.rawValue, forKey: Keys.headingFontFamily)
-        }
-    }
-
     private init() {
         let defaults = UserDefaults.standard
 
@@ -1055,20 +906,6 @@ final class ValentineTypographySettings: ObservableObject {
             self.sizePreset = savedSize
         } else {
             self.sizePreset = .m
-        }
-
-        if let rawFont = defaults.string(forKey: Keys.fontFamily),
-           let savedFont = ValentineFontFamily(rawValue: rawFont) {
-            self.fontFamily = savedFont
-        } else {
-            self.fontFamily = .courierPrime
-        }
-
-        if let rawHeadingFont = defaults.string(forKey: Keys.headingFontFamily),
-           let savedHeadingFont = ValentineHeadingFontFamily(rawValue: rawHeadingFont) {
-            self.headingFontFamily = savedHeadingFont
-        } else {
-            self.headingFontFamily = .sameAsBody
         }
 
         if let rawSpacing = defaults.string(forKey: Keys.lineSpacingPreset),
@@ -1179,8 +1016,6 @@ final class ValentineTypographySettings: ObservableObject {
     }
 
     func resetAppearanceToDefaults() {
-        fontFamily = .courierPrime
-        headingFontFamily = .sameAsBody
         sizePreset = .m
         lineSpacingPreset = .oneHalf
         paragraphSpacingPreset = .half

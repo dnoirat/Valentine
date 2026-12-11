@@ -68,10 +68,7 @@ enum ValentineCoreGraphicsPDFRenderer {
             italic: Bool = false,
             snapshot: ValentineTypographySnapshot
         ) -> NSFont {
-            guard snapshot.headingFontFamily != .sameAsBody else {
-                return makePDFFont(size: size, weight: weight, italic: italic)
-            }
-            return snapshot.headingFont(size: size, weight: weight, italic: italic)
+            snapshot.headingFont(size: size, weight: weight, italic: italic)
         }
 
     private static func quoteMetrics(for depth: Int) -> (clampedDepth: Int, leftX: CGFloat, availableWidth: CGFloat) {

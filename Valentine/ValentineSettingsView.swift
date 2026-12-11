@@ -286,9 +286,7 @@ private struct ValentineAppearanceSettingsTab: View {
     private let paragraphSpacingPresets = ValentineParagraphSpacingPreset.allCases
 
     private var isDefaultAppearance: Bool {
-        typography.fontFamily == .courierPrime
-            && typography.headingFontFamily == .sameAsBody
-            && typography.sizePreset == .m
+        typography.sizePreset == .m
             && typography.lineSpacingPreset == .oneHalf
             && typography.paragraphSpacingPreset == .half
             && typography.columnWidthPreset == .sixtyFour
@@ -419,37 +417,6 @@ private struct ValentineAppearanceSettingsTab: View {
         return list
     }
 
-    private var bodyFontOptions: [ValentinePopUpOption<ValentineFontFamily>] {
-        ValentineFontFamily.allCases.map { family in
-            .item(family, title: family.title, font: family.makeFont(size: 12))
-        }
-    }
-
-    private var headingFontOptions: [ValentinePopUpOption<ValentineHeadingFontFamily>] {
-        var list: [ValentinePopUpOption<ValentineHeadingFontFamily>] = [
-            .item(
-                .sameAsBody,
-                title: ValentineHeadingFontFamily.sameAsBody.title,
-                font: typography.fontFamily.makeFont(size: 12)
-            ),
-            .separator
-        ]
-        for family in ValentineHeadingFontFamily.allCases where family != .sameAsBody {
-            list.append(
-                .item(
-                    family,
-                    title: family.title,
-                    font: family.makeFont(
-                        size: 12,
-                        weight: .regular,
-                        bodyFontFamily: typography.fontFamily
-                    )
-                )
-            )
-        }
-        return list
-    }
-
     var body: some View {
         let indentCount = typography.firstLineIndentCharacters
 
@@ -500,39 +467,6 @@ private struct ValentineAppearanceSettingsTab: View {
             }
 
             ValentineSettingsCard(title: "TYPOGRAPHIE") {
-                HStack {
-                    Text("Police du corps")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.primary)
-
-                    Spacer()
-
-                    ValentineFixedWidthPopUpButton(
-                        selection: $typography.fontFamily,
-                        options: bodyFontOptions,
-                        width: pickerWidth
-                    )
-                    .frame(width: pickerWidth, height: 26)
-                }
-
-                HStack {
-                    Text("Police des titres")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.primary)
-
-                    Spacer()
-
-                    ValentineFixedWidthPopUpButton(
-                        selection: $typography.headingFontFamily,
-                        options: headingFontOptions,
-                        width: pickerWidth
-                    )
-                    .frame(width: pickerWidth, height: 26)
-                }
-
-                Divider()
-                    .opacity(0.45)
-
                 settingBlock(
                     title: "Taille de police",
                     value: "\(typography.sizePreset.rawValue) · \(Int(typography.fontSize)) pt"
