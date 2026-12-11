@@ -936,12 +936,8 @@ final class ValentineTypographySettings: ObservableObject {
             self.columnWidthPreset = .sixtyFour
         }
 
-        if let rawBg = defaults.string(forKey: Keys.backgroundPreset),
-           let savedBg = ValentineBackgroundPreset(rawValue: rawBg) {
-            self.backgroundPreset = savedBg
-        } else {
-            self.backgroundPreset = .system
-        }
+        // Thème forcé en mode Système (le sélecteur est masqué dans les réglages)
+                self.backgroundPreset = .system
 
         self.alwaysUseLightTheme = defaults.bool(forKey: Keys.alwaysUseLightTheme)
         self.isFormattingBarVisible = defaults.bool(forKey: Keys.formattingBarVisible)

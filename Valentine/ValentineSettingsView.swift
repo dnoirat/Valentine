@@ -422,49 +422,25 @@ private struct ValentineAppearanceSettingsTab: View {
 
         VStack(alignment: .leading, spacing: 14) {
             ValentineSettingsCard(title: "COULEURS") {
-                HStack {
-                    Text("Thème")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.primary)
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Toujours afficher le thème clair")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.primary)
+                                    Text("Ignorer le mode sombre de macOS")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.secondary)
+                                }
 
-                    Spacer()
+                                Spacer()
 
-                    ValentineFixedWidthPopUpButton(
-                        selection: $typography.backgroundPreset,
-                        options: themeOptions,
-                        width: pickerWidth
-                    )
-                    .frame(width: pickerWidth, height: 26)
-                }
-
-                Divider()
-                    .opacity(0.45)
-
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Toujours afficher le thème clair")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.primary)
-                        Text(
-                            typography.backgroundPreset.isRetroTerminal
-                                ? "Non applicable sur ce thème"
-                                : "Ignorer le mode sombre de macOS"
-                        )
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    Toggle("", isOn: $typography.alwaysUseLightTheme)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .tint(accentColor)
-                        .disabled(typography.backgroundPreset.isRetroTerminal)
-                }
-                .opacity(typography.backgroundPreset.isRetroTerminal ? 0.55 : 1.0)
-            }
+                                Toggle("", isOn: $typography.alwaysUseLightTheme)
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
+                                    .controlSize(.small)
+                                    .tint(accentColor)
+                            }
+                        }
 
             ValentineSettingsCard(title: "TYPOGRAPHIE") {
                 settingBlock(

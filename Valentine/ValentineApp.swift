@@ -422,51 +422,59 @@ struct ValentineMainView: View {
     }
 
     private var effectiveAppearance: NSAppearance? {
-        typography.backgroundPreset.effectiveAppearance(alwaysUseLight: typography.alwaysUseLightTheme)
-    }
+            typography.backgroundPreset.effectiveAppearance(alwaysUseLight: typography.alwaysUseLightTheme)
+        }
 
-    var body: some View {
-        splitWorkspaceView
-            .focusedSceneValue(
-                \.sidebarCommands,
-                ValentineSidebarCommandsContext(
-                    isLeftSidebarVisible: isLeftSidebarVisible,
-                    isRightSidebarVisible: isRightSidebarPresented,
-                    isFocusModeEnabled: isFocusModeEnabled,
-                    toggleLeftSidebar: { toggleLeftSidebar() },
-                    toggleRightSidebar: { toggleRightSidebar() }
+        var body: some View {
+            splitWorkspaceView
+                .focusedSceneValue(
+                    \.sidebarCommands,
+                    ValentineSidebarCommandsContext(
+                        isLeftSidebarVisible: isLeftSidebarVisible,
+                        isRightSidebarVisible: isRightSidebarPresented,
+                        isFocusModeEnabled: isFocusModeEnabled,
+                        toggleLeftSidebar: { toggleLeftSidebar() },
+                        toggleRightSidebar: { toggleRightSidebar() }
+                    )
                 )
-            )
-            .modifier(
-                ValentineWorkspaceEventsModifier(
-                    documentState: documentState,
-                    hostedWindow: $hostedWindow,
-                    isFocusModeEnabled: $isFocusModeEnabled,
-                    isPreviewModeEnabled: $isPreviewModeEnabled,
-                    canPreviewActiveFile: canPreviewActiveFile,
-                    onToggleLeftSidebar: { toggleLeftSidebar() },
-                    onToggleRightSidebar: { toggleRightSidebar() },
-                    onTogglePreviewMode: { togglePreviewMode() },
-                    onSetFocusMode: { setFocusMode($0) },
-                    onRestoreLayoutAfterFocusMode: { restoreLayoutAfterFocusMode() }
+                .modifier(
+                    ValentineWorkspaceEventsModifier(
+                        documentState: documentState,
+                        hostedWindow: $hostedWindow,
+                        isFocusModeEnabled: $isFocusModeEnabled,
+                        isPreviewModeEnabled: $isPreviewModeEnabled,
+                        canPreviewActiveFile: canPreviewActiveFile,
+                        onToggleLeftSidebar: { toggleLeftSidebar() },
+                        onToggleRightSidebar: { toggleRightSidebar() },
+                        onTogglePreviewMode: { togglePreviewMode() },
+                        onSetFocusMode: { setFocusMode($0) },
+                        onRestoreLayoutAfterFocusMode: { restoreLayoutAfterFocusMode() }
+                    )
                 )
-            )
-            .preferredColorScheme(effectiveColorScheme)
-            .onChange(of: typography.alwaysUseLightTheme) { _, _ in
-                applyWindowAppearance()
-            }
-            .onChange(of: typography.backgroundPreset) { _, _ in
-                applyWindowAppearance()
-            }
-            .onChange(of: hostedWindow) { _, _ in
-                applyWindowAppearance()
-            }
-    }
+                .onAppear {
+                    applyWindowAppearance()
+                }
+                .onChange(of: typography.alwaysUseLightTheme) { _, _ in
+                    applyWindowAppearance()
+                }
+                .onChange(of: typography.backgroundPreset) { _, _ in
+                    applyWindowAppearance()
+                }
+                .onChange(of: hostedWindow) { _, _ in
+                    applyWindowAppearance()
+                }
+        }
 
-    private func applyWindowAppearance() {
-        hostedWindow?.appearance = effectiveAppearance
-    }
-
+        private func applyWindowAppearance() {
+            let target = effectiveAppearance
+            if NSApp.appearance?.name != target?.name {
+                NSApp.appearance = target
+            }
+            hostedWindow?.appearance = target
+            hostedWindow?.contentView?.appearance = target
+            hostedWindow?.contentView?.needsDisplay = true
+        }
+    
     private var splitWorkspaceView: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             ValentineLeftSidebarView(
@@ -818,6 +826,7 @@ private struct ValentineViewCommands: Commands {
                 Divider()
 
                 Toggle("Toujours afficher le thème clair", isOn: $typography.alwaysUseLightTheme)
+                                    .id("alwaysUseLightTheme-\(typography.alwaysUseLightTheme)")
 
                 Toggle("Barre de balisage flottante", isOn: $typography.isFormattingBarVisible)
                     .keyboardShortcut("b", modifiers: [.command, .option])
