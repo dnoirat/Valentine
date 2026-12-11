@@ -2,9 +2,23 @@ import SwiftUI
 import AppKit
 import Combine
 
-enum ValentineSettingsTab: String, Hashable {
+enum ValentineSettingsTab: String, CaseIterable, Hashable {
     case appearance
     case writing
+
+    var title: String {
+        switch self {
+        case .appearance: return "Apparence"
+        case .writing:    return "Écriture"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .appearance: return "paintbrush"
+        case .writing:    return "keyboard"
+        }
+    }
 }
 
 final class ValentineSettingsNavigation: ObservableObject {
@@ -50,10 +64,17 @@ struct ValentineSettingsView: View {
     @ObservedObject private var navigation = ValentineSettingsNavigation.shared
     @ObservedObject private var typography = ValentineTypographySettings.shared
     @State private var systemAppearanceTick: Int = 0
+    @Namespace private var tabNamespace
 
     private var activeAccent: Color {
+        _ = systemAppearanceTick
         if typography.backgroundPreset == .system {
             return .accentColor
+        }
+        if typography.backgroundPreset == .valentine {
+            return effectiveColorScheme == .dark
+                ? Color(red: 0.949, green: 0.267, blue: 0.239)
+                : Color(red: 0.85, green: 0.18, blue: 0.16)
         }
         return Color(nsColor: typography.snapshot.accentColor)
     }
@@ -68,36 +89,73 @@ struct ValentineSettingsView: View {
     }
 
     var body: some View {
-        TabView(selection: $navigation.selectedTab) {
-            ValentineAppearanceSettingsTab(typography: typography, accentColor: activeAccent)
-                .tabItem {
-                    Label("Apparence", systemImage: "paintbrush")
-                }
-                .tag(ValentineSettingsTab.appearance)
+            VStack(spacing: 0) {
+                // Barre d'onglets personnalisée avec accent rouge Valentine
+                HStack(spacing: 8) {
+                    ForEach(ValentineSettingsTab.allCases, id: \.self) { tab in
+                        let isSelected = navigation.selectedTab == tab
 
-            ValentineWritingSettingsTab(typography: typography, accentColor: activeAccent)
-                .tabItem {
-                    Label("Écriture", systemImage: "keyboard")
+                        Button {
+                            navigation.selectedTab = tab
+                        } label: {
+                            VStack(spacing: 4) {
+                                Image(systemName: tab.systemImage)
+                                    .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
+                                    .foregroundStyle(isSelected ? activeAccent : Color.secondary)
+
+                                Text(tab.title)
+                                    .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                                    .foregroundStyle(isSelected ? activeAccent : Color.secondary)
+                            }
+                            .frame(width: 84, height: 48)
+                            .background {
+                                if isSelected {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(activeAccent.opacity(0.12))
+                                        .matchedGeometryEffect(id: "settingsTabPill", in: tabNamespace)
+                                }
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .tag(ValentineSettingsTab.writing)
+                .animation(.easeOut(duration: 0.16), value: navigation.selectedTab)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
+
+                Divider()
+                    .opacity(0.45)
+
+                ZStack(alignment: .top) {
+                    ValentineAppearanceSettingsTab(typography: typography, accentColor: activeAccent)
+                        .opacity(navigation.selectedTab == .appearance ? 1 : 0)
+                        .allowsHitTesting(navigation.selectedTab == .appearance)
+                        .accessibilityHidden(navigation.selectedTab != .appearance)
+
+                    ValentineWritingSettingsTab(typography: typography, accentColor: activeAccent)
+                        .opacity(navigation.selectedTab == .writing ? 1 : 0)
+                        .allowsHitTesting(navigation.selectedTab == .writing)
+                        .accessibilityHidden(navigation.selectedTab != .writing)
+                }
+            }
+            .tint(activeAccent)
+            .preferredColorScheme(effectiveColorScheme)
+            .onChange(of: typography.backgroundPreset) { _, _ in
+                syncSettingsWindowAppearance()
+            }
+            .onChange(of: typography.alwaysUseLightTheme) { _, _ in
+                syncSettingsWindowAppearance()
+            }
+            .onReceive(NSApp.publisher(for: \.effectiveAppearance)) { _ in
+                systemAppearanceTick &+= 1
+                syncSettingsWindowAppearance()
+            }
+            .onAppear {
+                syncSettingsWindowAppearance()
+            }
+            .frame(width: 440)
         }
-        .tint(activeAccent)
-        .preferredColorScheme(effectiveColorScheme)
-        .onChange(of: typography.backgroundPreset) { _, _ in
-            syncSettingsWindowAppearance()
-        }
-        .onChange(of: typography.alwaysUseLightTheme) { _, _ in
-            syncSettingsWindowAppearance()
-        }
-        .onReceive(NSApp.publisher(for: \.effectiveAppearance)) { _ in
-            systemAppearanceTick &+= 1
-            syncSettingsWindowAppearance()
-        }
-        .onAppear {
-            syncSettingsWindowAppearance()
-        }
-        .frame(width: 440)
-    }
 
     private func syncSettingsWindowAppearance() {
         let targetAppearance = typography.backgroundPreset.effectiveAppearance(
@@ -140,135 +198,6 @@ private struct ValentineSettingsCard<Content: View>: View {
     }
 }
 
-// MARK: - NSPopUpButton natif avec contrainte Auto Layout stricte
-
-private struct ValentinePopUpOption<Value: Hashable> {
-    enum Entry {
-        case item(value: Value, title: String, font: NSFont?, image: NSImage?)
-        case separator
-    }
-
-    let entry: Entry
-
-    static func item(_ value: Value, title: String, font: NSFont? = nil, image: NSImage? = nil) -> ValentinePopUpOption {
-        ValentinePopUpOption(entry: .item(value: value, title: title, font: font, image: image))
-    }
-
-    static var separator: ValentinePopUpOption {
-        ValentinePopUpOption(entry: .separator)
-    }
-}
-
-private final class FixedWidthPopUpContainer: NSView {
-    let popUpButton = NSPopUpButton(frame: .zero, pullsDown: false)
-
-    init(width: CGFloat) {
-        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 26))
-        popUpButton.translatesAutoresizingMaskIntoConstraints = false
-        popUpButton.controlSize = .regular
-        popUpButton.font = .systemFont(ofSize: 12)
-        popUpButton.lineBreakMode = .byTruncatingTail
-        if let cell = popUpButton.cell as? NSPopUpButtonCell {
-            cell.arrowPosition = .arrowAtBottom
-        }
-        addSubview(popUpButton)
-
-        NSLayoutConstraint.activate([
-            popUpButton.leadingAnchor.constraint(equalTo: leadingAnchor),
-            popUpButton.trailingAnchor.constraint(equalTo: trailingAnchor),
-            popUpButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            popUpButton.widthAnchor.constraint(equalToConstant: width)
-        ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError()
-    }
-
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: frame.width, height: 26)
-    }
-}
-
-private struct ValentineFixedWidthPopUpButton<Value: Hashable>: NSViewRepresentable {
-    @Binding var selection: Value
-    let options: [ValentinePopUpOption<Value>]
-    let width: CGFloat
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(selection: $selection)
-    }
-
-    func makeNSView(context: Context) -> FixedWidthPopUpContainer {
-        let container = FixedWidthPopUpContainer(width: width)
-        container.popUpButton.target = context.coordinator
-        container.popUpButton.action = #selector(Coordinator.selectionChanged(_:))
-        rebuildMenu(for: container.popUpButton, coordinator: context.coordinator)
-        return container
-    }
-
-    func updateNSView(_ nsView: FixedWidthPopUpContainer, context: Context) {
-        context.coordinator.selection = $selection
-        rebuildMenu(for: nsView.popUpButton, coordinator: context.coordinator)
-    }
-
-    private func rebuildMenu(for button: NSPopUpButton, coordinator: Coordinator) {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        var indexToValue: [Int: Value] = [:]
-        var selectedIndex: Int = -1
-
-        for option in options {
-            switch option.entry {
-            case .separator:
-                menu.addItem(.separator())
-
-            case let .item(value, title, font, image):
-                let itemIndex = menu.items.count
-                let menuItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-                if let font {
-                    menuItem.attributedTitle = NSAttributedString(
-                        string: title,
-                        attributes: [.font: font]
-                    )
-                }
-                if let image {
-                    image.isTemplate = false
-                    menuItem.image = image
-                }
-                menu.addItem(menuItem)
-                indexToValue[itemIndex] = value
-                if value == selection {
-                    selectedIndex = itemIndex
-                }
-            }
-        }
-
-        coordinator.indexToValue = indexToValue
-        button.menu = menu
-        if selectedIndex >= 0 {
-            button.selectItem(at: selectedIndex)
-        }
-    }
-
-    final class Coordinator: NSObject {
-        var selection: Binding<Value>
-        var indexToValue: [Int: Value] = [:]
-
-        init(selection: Binding<Value>) {
-            self.selection = selection
-        }
-
-        @objc func selectionChanged(_ sender: NSPopUpButton) {
-            let idx = sender.indexOfSelectedItem
-            if let value = indexToValue[idx], selection.wrappedValue != value {
-                selection.wrappedValue = value
-            }
-        }
-    }
-}
-
 // MARK: - Onglet Apparence
 
 private struct ValentineAppearanceSettingsTab: View {
@@ -277,12 +206,10 @@ private struct ValentineAppearanceSettingsTab: View {
 
     private let inactiveLabelColor = Color.secondary.opacity(0.6)
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
-    private let pickerWidth: CGFloat = 200
     private let sizePresets = ValentineFontSizePreset.allCases
     private let spacingPresets = ValentineLineSpacingPreset.allCases
     private let columnWidthPresets = ValentineColumnWidthPreset.allCases
     private let indentPresets = ValentineFirstLineIndentPreset.allCases
-    private let backgroundPresets = ValentineBackgroundPreset.allCases
     private let paragraphSpacingPresets = ValentineParagraphSpacingPreset.allCases
 
     private var isDefaultAppearance: Bool {
@@ -291,7 +218,6 @@ private struct ValentineAppearanceSettingsTab: View {
             && typography.paragraphSpacingPreset == .half
             && typography.columnWidthPreset == .sixtyFour
             && typography.firstLineIndentPreset == .none
-            && typography.backgroundPreset == .system
             && !typography.alwaysUseLightTheme
     }
 
@@ -395,52 +321,30 @@ private struct ValentineAppearanceSettingsTab: View {
         )
     }
 
-    @MainActor
-    private var themeOptions: [ValentinePopUpOption<ValentineBackgroundPreset>] {
-        var list: [ValentinePopUpOption<ValentineBackgroundPreset>] = [
-            .item(
-                .system,
-                title: ValentineBackgroundPreset.system.title,
-                image: themeSwatchNSImage(for: .system)
-            ),
-            .separator
-        ]
-        for preset in backgroundPresets where preset != .system {
-            list.append(
-                .item(
-                    preset,
-                    title: preset.title,
-                    image: themeSwatchNSImage(for: preset)
-                )
-            )
-        }
-        return list
-    }
-
     var body: some View {
         let indentCount = typography.firstLineIndentCharacters
 
         VStack(alignment: .leading, spacing: 14) {
             ValentineSettingsCard(title: "COULEURS") {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Toujours afficher le thème clair")
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(.primary)
-                                    Text("Ignorer le mode sombre de macOS")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(.secondary)
-                                }
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Toujours afficher le thème clair")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.primary)
+                        Text("Ignorer le mode sombre de macOS")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
 
-                                Spacer()
+                    Spacer()
 
-                                Toggle("", isOn: $typography.alwaysUseLightTheme)
-                                    .labelsHidden()
-                                    .toggleStyle(.switch)
-                                    .controlSize(.small)
-                                    .tint(accentColor)
-                            }
-                        }
+                    Toggle("", isOn: $typography.alwaysUseLightTheme)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .tint(accentColor)
+                }
+            }
 
             ValentineSettingsCard(title: "TYPOGRAPHIE") {
                 settingBlock(
@@ -550,77 +454,6 @@ private struct ValentineAppearanceSettingsTab: View {
         .padding(20)
     }
 
-    @MainActor
-    private func themeSwatchNSImage(for preset: ValentineBackgroundPreset) -> NSImage? {
-        let swatchView = ZStack {
-            if preset == .system {
-                HStack(spacing: 0) {
-                    Color.white
-                    Color(red: 0.118, green: 0.118, blue: 0.125)
-                }
-            } else if preset == .valentine {
-                ZStack {
-                    Color(red: 0.969, green: 0.953, blue: 0.910)
-                    Circle()
-                        .fill(Color(red: 0.85, green: 0.18, blue: 0.16))
-                        .frame(width: 5.5, height: 5.5)
-                }
-            } else if preset == .macintosh1984 {
-                ZStack {
-                    Color.white
-                    Circle()
-                        .fill(Color.black)
-                        .frame(width: 5.5, height: 5.5)
-                }
-            } else if preset == .dosBlue {
-                ZStack {
-                    Color(red: 0.0, green: 0.0, blue: 0.667)
-                    Circle()
-                        .fill(Color(red: 0.333, green: 1.0, blue: 1.0))
-                        .frame(width: 5.5, height: 5.5)
-                }
-            } else if preset == .wordStar {
-                ZStack {
-                    Color.black
-                    Circle()
-                        .fill(Color(white: 0.72))
-                        .frame(width: 5.5, height: 5.5)
-                }
-            } else if preset == .greenPhosphor {
-                ZStack {
-                    Color(red: 0.020, green: 0.047, blue: 0.024)
-                    Circle()
-                        .fill(Color(red: 0.200, green: 1.0, blue: 0.400))
-                        .frame(width: 5.5, height: 5.5)
-                }
-            } else if preset == .amberTerminal {
-                ZStack {
-                    Color(red: 0.059, green: 0.035, blue: 0.008)
-                    Circle()
-                        .fill(Color(red: 1.0, green: 0.690, blue: 0.0))
-                        .frame(width: 5.5, height: 5.5)
-                }
-            } else {
-                preset.swatchColor
-            }
-        }
-        .frame(width: 13, height: 13)
-        .clipShape(Circle())
-        .overlay(
-            Circle()
-                .strokeBorder(Color.gray.opacity(0.45), lineWidth: 0.75)
-        )
-        .padding(1)
-
-        let renderer = SwiftUI.ImageRenderer(content: swatchView)
-        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2.0
-        if let nsImage = renderer.nsImage {
-            nsImage.isTemplate = false
-            return Image(nsImage: nsImage).asNSImage()
-        }
-        return nil
-    }
-
     @ViewBuilder
     private func tickSlider(
         value: Binding<Double>,
@@ -687,12 +520,6 @@ private struct ValentineAppearanceSettingsTab: View {
 
             control()
         }
-    }
-}
-
-private extension Image {
-    func asNSImage() -> NSImage? {
-        nil
     }
 }
 

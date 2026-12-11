@@ -139,13 +139,7 @@ struct ValentineLeftSidebarView: View {
                     Spacer(minLength: 4)
 
                     Menu {
-                        Button {
-                            workspace.chooseRootFolder()
-                        } label: {
-                            Label("Choisir un dossier racine…", systemImage: "folder")
-                        }
-
-                        Divider()
+   
 
                         Button {
                             startInlineCreation(isDirectory: false)
@@ -223,7 +217,15 @@ struct ValentineLeftSidebarView: View {
                             Label("Exporter", systemImage: "square.and.arrow.up")
                         }
                         .disabled(exportableActiveFileURL == nil)
-
+                        
+                        Divider()
+                        
+                        Button {
+                            workspace.chooseRootFolder()
+                        } label: {
+                            Label("Choisir un dossier racine…", systemImage: "folder")
+                        }
+                        
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 12, weight: .semibold))
