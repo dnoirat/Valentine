@@ -32,7 +32,7 @@ enum MarkdownFormatter {
     private static let bulletPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+"#)
     private static let numberedPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)\d+\.[ \t]+"#)
     private static let listContinuationRegex = try! NSRegularExpression(
-            pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+]|(\d+)\.)([ \t\u{00A0}]+)(.*)$"#)
+        pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+]|(\d+)\.)([ \t\u00A0]+)(.*)$"#)
     private static let blockquoteContinuationRegex = try! NSRegularExpression(pattern: #"^([ \t]*>)([ \t]*)(.*)$"#)
     private static let hrLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
     private static let footnoteNumberRegex = try! NSRegularExpression(pattern: #"\[\^(\d+)\]"#)
