@@ -310,44 +310,60 @@ final class MarkdownHighlighter {
         textStorage.removeAttribute(.valentineTag, range: targetRange)
 
         // 2. Blocs de code clôturés (``` ... ``` et ~~~ ... ~~~)
-        for blockRange in codeBlockRanges {
-            let intersection = NSIntersectionRange(blockRange, targetRange)
-            guard intersection.length > 0 else { continue }
-            textStorage.addAttributes([
-                .font: baseFont,
-                .foregroundColor: secondaryColor,
-                .paragraphStyle: codeBlockParagraphStyle,
-                .strikethroughStyle: 0,
-                .underlineStyle: 0,
-                .valentineCodeBlock: true
-            ], range: intersection)
+                for blockRange in codeBlockRanges {
+                    let intersection = NSIntersectionRange(blockRange, targetRange)
+                    guard intersection.length > 0 else { continue }
+                    textStorage.addAttributes([
+                        .font: baseFont,
+                        .foregroundColor: secondaryColor,
+                        .paragraphStyle: codeBlockParagraphStyle,
+                        .strikethroughStyle: 0,
+                        .underlineStyle: 0,
+                        .valentineCodeBlock: true
+                    ], range: intersection)
 
-            let openLineRange = nsText.lineRange(for: NSRange(location: blockRange.location, length: 0))
-            let closeAnchor = max(blockRange.location, NSMaxRange(blockRange) - 1)
-            let closeLineRange = nsText.lineRange(for: NSRange(location: closeAnchor, length: 0))
+                    let openLineRange = nsText.lineRange(for: NSRange(location: blockRange.location, length: 0))
+                    let closeAnchor = max(blockRange.location, NSMaxRange(blockRange) - 1)
+                    let closeLineRange = nsText.lineRange(for: NSRange(location: closeAnchor, length: 0))
 
-            let openHide = NSIntersectionRange(openLineRange, targetRange)
-            if openHide.length > 0 {
-                hideRange(openHide, in: textStorage)
-            }
+                    let openVisible = NSIntersectionRange(openLineRange, targetRange)
+                    if openVisible.length > 0 {
+                        textStorage.addAttributes([
+                            .font: monoInlineFont,
+                            .foregroundColor: syntaxColor
+                        ], range: openVisible)
+                    }
 
-            if closeLineRange.location > openLineRange.location {
-                let closeHide = NSIntersectionRange(closeLineRange, targetRange)
-                if closeHide.length > 0 {
-                    hideRange(closeHide, in: textStorage)
-                    let endsWithNewline = NSMaxRange(closeLineRange) <= nsText.length
-                        && (nsText.character(at: NSMaxRange(closeLineRange) - 1) == 10
-                            || nsText.character(at: NSMaxRange(closeLineRange) - 1) == 13)
-                    if !endsWithNewline {
-                        let collapsedEnd = NSMutableParagraphStyle()
-                        collapsedEnd.minimumLineHeight = 0.01
-                        collapsedEnd.maximumLineHeight = 0.01
-                        collapsedEnd.lineSpacing = 0
-                        textStorage.addAttribute(.paragraphStyle, value: collapsedEnd, range: closeHide)
+                    if closeLineRange.location > openLineRange.location {
+                        let closeVisible = NSIntersectionRange(closeLineRange, targetRange)
+                        if closeVisible.length > 0 {
+                            textStorage.addAttributes([
+                                .font: monoInlineFont,
+                                .foregroundColor: syntaxColor
+                            ], range: closeVisible)
+                        }
+                    }
+
+                    // Coloration syntaxique du corps du bloc (entre openLineRange et closeLineRange)
+                    let bodyStart = NSMaxRange(openLineRange)
+                    let bodyEnd = closeLineRange.location > openLineRange.location ? closeLineRange.location : NSMaxRange(blockRange)
+                    if bodyEnd > bodyStart {
+                        let bodyRange = NSIntersectionRange(NSRange(location: bodyStart, length: bodyEnd - bodyStart), targetRange)
+                        if bodyRange.length > 0 {
+                            let openLineStr = nsText.substring(with: openLineRange)
+                            let langHint = CodeSyntaxHighlighter.extractedLanguage(from: openLineStr)
+                            let language = CodeSyntaxLanguage(languageHint: langHint)
+                            let palette = CodeSyntaxPalette.palette(for: typography)
+                            CodeSyntaxHighlighter.highlightBody(
+                                in: textStorage,
+                                text: text,
+                                bodyRange: bodyRange,
+                                language: language,
+                                palette: palette
+                            )
+                        }
                     }
                 }
-            }
-        }
 
         // 2 bis. Tableaux Markdown (y compris imbriqués dans une citation `> | ... |`)
         var renderedTableRanges: [NSRange] = []
@@ -489,16 +505,23 @@ final class MarkdownHighlighter {
                 ], range: openHide)
             }
 
+            let openVisible = NSIntersectionRange(openLineRange, targetRange)
+                        if openVisible.length > 0 {
+                            textStorage.addAttributes([
+                                .font: monoInlineFont,
+                                .foregroundColor: syntaxColor
+                            ], range: openVisible)
+                        }
+
             if closeLineRange.location > openLineRange.location {
-                let closeHide = NSIntersectionRange(closeLineRange, targetRange)
-                if closeHide.length > 0 {
-                    hideRange(closeHide, in: textStorage)
-                    textStorage.addAttributes([
-                        .backgroundColor: NSColor.clear,
-                        .paragraphStyle: collapsedFenceStyle
-                    ], range: closeHide)
-                }
-            }
+                            let closeVisible = NSIntersectionRange(closeLineRange, targetRange)
+                            if closeVisible.length > 0 {
+                                textStorage.addAttributes([
+                                    .font: monoInlineFont,
+                                    .foregroundColor: syntaxColor
+                                ], range: closeVisible)
+                            }
+                        }
 
             var scanPos = NSMaxRange(openLineRange)
             let scanEnd = closeLineRange.location
