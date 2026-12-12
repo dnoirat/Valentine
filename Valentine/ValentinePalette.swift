@@ -37,6 +37,7 @@ enum ValentinePalette {
         dark: NSColor(calibratedRed: 0.680, green: 0.655, blue: 0.616, alpha: 1.0)
     )
 
+    // Accent Rouge Olivetti (#D92E29 en clair / #F2443D en sombre)
     static let accentNS = dynamicNSColor(
         light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0),
         dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 1.0)
@@ -132,53 +133,51 @@ enum ValentinePalette {
         scheme == .dark ? accentDark : accentLight
     }
 
-    
     // MARK: - Valeurs Hexadécimales & RGBA (Aperçu WKWebView & Export HTML)
 
-        static let backgroundHexLight = "#F7F3E8"
-        static let backgroundHexDark = "#1C1917"
+    static let backgroundHexLight = "#F7F3E8"
+    static let backgroundHexDark = "#1C1917"
 
-        static let textHexLight = "#1B1A18"
-        static let textHexDark = "#EDE8DF"
+    static let textHexLight = "#1B1A18"
+    static let textHexDark = "#EDE8DF"
 
-        static let secondaryTextHexLight = "#69655F"
-        static let secondaryTextHexDark = "#A29C93"
+    static let secondaryTextHexLight = "#69655F"
+    static let secondaryTextHexDark = "#A29C93"
 
-        static let accentHexLight = "#D92E29"
-        static let accentHexDark = "#F2443D"
+    static let accentHexLight = "#D92E29"
+    static let accentHexDark = "#F2443D"
 
-        static let borderCSSLight = "rgba(217, 46, 41, 0.28)"
-        static let borderCSSDark = "rgba(242, 68, 61, 0.36)"
+    static let borderCSSLight = "rgba(217, 46, 41, 0.28)"
+    static let borderCSSDark = "rgba(242, 68, 61, 0.36)"
 
-        static let surfaceCSSLight = "rgba(217, 46, 41, 0.065)"
-        static let surfaceCSSDark = "rgba(242, 68, 61, 0.12)"
+    static let surfaceCSSLight = "rgba(217, 46, 41, 0.065)"
+    static let surfaceCSSDark = "rgba(242, 68, 61, 0.12)"
 
-        static let tableHeaderCSSLight = "rgba(217, 46, 41, 0.08)"
-        static let tableHeaderCSSDark = "rgba(242, 68, 61, 0.15)"
+    static let tableHeaderCSSLight = "rgba(217, 46, 41, 0.08)"
+    static let tableHeaderCSSDark = "rgba(242, 68, 61, 0.15)"
 
-        static let tableEvenRowCSSLight = "rgba(27, 26, 24, 0.025)"
-        static let tableEvenRowCSSDark = "rgba(237, 232, 223, 0.035)"
+    static let tableEvenRowCSSLight = "rgba(27, 26, 24, 0.025)"
+    static let tableEvenRowCSSDark = "rgba(237, 232, 223, 0.035)"
 
-        static let highlightFillCSSLight = "rgba(217, 46, 41, 0.14)"
-        static let highlightFillCSSDark = "rgba(242, 68, 61, 0.24)"
+    static let highlightFillCSSLight = "rgba(217, 46, 41, 0.14)"
+    static let highlightFillCSSDark = "rgba(242, 68, 61, 0.24)"
 
-        static func accentHex(isDark: Bool) -> String {
-            isDark ? accentHexDark : accentHexLight
-        }
+    static func accentHex(isDark: Bool) -> String {
+        isDark ? accentHexDark : accentHexLight
+    }
 
-        // MARK: - Palette d'impression (Export PDF A4)
+    // MARK: - Palette d'impression (Export PDF A4)
 
-        enum Print {
-            static let accentNS = NSColor(calibratedWhite: 0.34, alpha: 1.0)
-            static let inkNS = NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.110, alpha: 1.0)
-            static let secondaryNS = NSColor(calibratedWhite: 0.38, alpha: 1.0)
-            static let codeFillNS = NSColor(calibratedRed: 0.969, green: 0.965, blue: 0.953, alpha: 1.0)
-            static let codeBorderNS = NSColor(calibratedWhite: 0.84, alpha: 1.0)
-            static let inlineCodeFillNS = NSColor(calibratedWhite: 0.93, alpha: 1.0)
-            static let highlightFillNS = NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
-            static let tableHeaderFillNS = NSColor(calibratedWhite: 0.945, alpha: 1.0)
-            static let tableEvenRowFillNS = NSColor(calibratedWhite: 0.98, alpha: 1.0)
-            static let tableGridNS = NSColor(calibratedWhite: 0.80, alpha: 1.0)
-        }
-    
+    enum Print {
+        static let accentNS = NSColor(calibratedWhite: 0.34, alpha: 1.0)
+        static let inkNS = NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.110, alpha: 1.0)
+        static let secondaryNS = NSColor(calibratedWhite: 0.38, alpha: 1.0)
+        static let codeFillNS = NSColor(calibratedRed: 0.969, green: 0.965, blue: 0.953, alpha: 1.0)
+        static let codeBorderNS = NSColor(calibratedWhite: 0.84, alpha: 1.0)
+        static let inlineCodeFillNS = NSColor(calibratedWhite: 0.93, alpha: 1.0)
+        static let highlightFillNS = NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
+        static let tableHeaderFillNS = NSColor(calibratedWhite: 0.945, alpha: 1.0)
+        static let tableEvenRowFillNS = NSColor(calibratedWhite: 0.98, alpha: 1.0)
+        static let tableGridNS = NSColor(calibratedWhite: 0.80, alpha: 1.0)
+    }
 }

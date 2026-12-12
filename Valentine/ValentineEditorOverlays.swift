@@ -132,14 +132,6 @@ private struct ValentineFloatingChromeStyle {
 struct ValentineEmptyEditorView: View {
     @ObservedObject private var typography = ValentineTypographySettings.shared
 
-    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
-
-    private var keycapNSImage: NSImage? {
-        NSImage(named: "ValentineKeyIcon")
-            ?? NSImage(named: "icon_1024")
-            ?? NSApp.applicationIconImage
-    }
-
     var body: some View {
         let snapshot = typography.snapshot
 
@@ -147,32 +139,13 @@ struct ValentineEmptyEditorView: View {
             Color(nsColor: snapshot.backgroundColor)
                 .ignoresSafeArea()
 
-            VStack(spacing: 22) {
-                if let image = keycapNSImage {
-                    Image(nsImage: image)
-                        .resizable()
-                        .interpolation(.high)
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 96, height: 96)
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .shadow(
-                            color: Color.black.opacity(0.28),
-                            radius: 14,
-                            x: 0,
-                            y: 8
-                        )
-                        .accessibilityHidden(true)
-                }
-
-                VStack(spacing: 8) {
-                    Text("VALENTINE")
-                        .font(Font(snapshot.fontFamily.makeFont(size: 40, weight: .bold)))
-                        .tracking(6)
-                        .foregroundStyle(olivettiRed)
-                        .accessibilityLabel("Valentine")
-                }
-            }
+            Text("VALENTINE")
+                .font(Font(snapshot.fontFamily.makeFont(size: 40, weight: .bold)))
+                .tracking(6)
+                .foregroundStyle(ValentinePalette.accent)
+                .accessibilityLabel("Valentine")
         }
+        .preferredColorScheme(snapshot.colorScheme)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(ValentineWindowChromeConfigurator(snapshot: snapshot))
     }
