@@ -82,6 +82,11 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
 
     // Poignée contextuelle de cellule active/survolée dans les tableaux
     private var hoveredTableCellContext: ActiveTableCellContext?
+    private var tableMouseDragAnchorLocation: Int?
+    private var tableMouseDragFocusLocation: Int?
+    private var tableMouseDragLastWindowPoint: NSPoint?
+    private var tableMouseDragAutoScrollTimer: Timer?
+
     private lazy var tableCellHandleView: ValentineTableCellHandleView = {
         let view = ValentineTableCellHandleView(
             frame: NSRect(
@@ -142,6 +147,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
 
     deinit {
         pulsedTagTimer?.invalidate()
+        tableMouseDragAutoScrollTimer?.invalidate()
     }
 
     private func configureImageDragAndDrop() {
@@ -695,6 +701,13 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
 
+        tableMouseDragAutoScrollTimer?.invalidate()
+        tableMouseDragAutoScrollTimer = nil
+        tableMouseDragAnchorLocation = nil
+        tableMouseDragFocusLocation = nil
+        tableMouseDragLastWindowPoint = nil
+        TableRenderer.activeDragFocusLocation = nil
+
         if let url = TableRenderer.linkURL(at: point, in: self) {
             window?.makeFirstResponder(self)
             if event.modifierFlags.contains(.command) {
@@ -736,9 +749,25 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             return
         }
 
+        if event.clickCount >= 3,
+           let clickLoc = TableRenderer.insertionLocation(forClickAt: point, in: self) {
+            window?.makeFirstResponder(self)
+            setSelectedRange(NSRange(location: clickLoc, length: 0))
+            if let cellRange = TableRenderer.activeCellContentRange(in: self) {
+                setSelectedRange(cellRange)
+                updateNativeInsertionIndicatorVisibility()
+                updateTableCellHandle()
+                needsDisplay = true
+            }
+            return
+        }
+
         if event.clickCount == 1,
            let targetLocation = TableRenderer.insertionLocation(forClickAt: point, in: self) {
             window?.makeFirstResponder(self)
+            tableMouseDragAnchorLocation = targetLocation
+            tableMouseDragFocusLocation = targetLocation
+            tableMouseDragLastWindowPoint = event.locationInWindow
             setSelectedRange(NSRange(location: targetLocation, length: 0))
             updateNativeInsertionIndicatorVisibility()
             updateTableCellHandle()
@@ -746,6 +775,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             needsDisplay = true
             return
         }
+
         if event.clickCount == 2,
            let wordRange = TableRenderer.selectionRange(forDoubleClickAt: point, in: self) {
             window?.makeFirstResponder(self)
@@ -755,7 +785,59 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             needsDisplay = true
             return
         }
+
         super.mouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+            if tableMouseDragAnchorLocation != nil {
+                tableMouseDragLastWindowPoint = event.locationInWindow
+                updateTableCellMouseDragSelection()
+                if tableMouseDragAutoScrollTimer == nil {
+                    let timer = Timer(timeInterval: 1.0 / 16.0, repeats: true) { [weak self] _ in
+                        self?.updateTableCellMouseDragSelection()
+                    }
+                    RunLoop.main.add(timer, forMode: .common)
+                    tableMouseDragAutoScrollTimer = timer
+                }
+                return
+            }
+            super.mouseDragged(with: event)
+        }
+
+    override func mouseUp(with event: NSEvent) {
+        if tableMouseDragAnchorLocation != nil {
+            tableMouseDragAutoScrollTimer?.invalidate()
+            tableMouseDragAutoScrollTimer = nil
+            tableMouseDragAnchorLocation = nil
+            tableMouseDragFocusLocation = nil
+            tableMouseDragLastWindowPoint = nil
+            TableRenderer.activeDragFocusLocation = nil
+            updateNativeInsertionIndicatorVisibility()
+            updateTableCellHandle()
+            needsDisplay = true
+            return
+        }
+        super.mouseUp(with: event)
+    }
+
+    private func updateTableCellMouseDragSelection() {
+        guard let anchorLocation = tableMouseDragAnchorLocation,
+              let windowPoint = tableMouseDragLastWindowPoint else {
+            return
+        }
+        let point = convert(windowPoint, from: nil)
+        if let result = TableRenderer.selectionRange(
+            forMouseDragFrom: anchorLocation,
+            currentFocusLocation: tableMouseDragFocusLocation,
+            to: point,
+            in: self
+        ) {
+            tableMouseDragFocusLocation = result.focusLocation
+            setSelectedRange(result.range)
+            updateNativeInsertionIndicatorVisibility()
+            needsDisplay = true
+        }
     }
 
     override func keyDown(with event: NSEvent) {
@@ -822,84 +904,102 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         if TableRenderer.handleHorizontalArrow(direction: 1, extendSelection: true, in: self) { return }
         super.moveRightAndModifySelection(sender)
     }
-    
+
+    override func doCommand(by selector: Selector) {
+        if TableRenderer.handleCellNavigationKey(selector, in: self) {
+            updateNativeInsertionIndicatorVisibility()
+            updateTableCellHandle()
+            return
+        }
+        super.doCommand(by: selector)
+    }
+
+    override func selectAll(_ sender: Any?) {
+        if TableRenderer.handleCellNavigationKey(#selector(NSText.selectAll(_:)), in: self) {
+            updateNativeInsertionIndicatorVisibility()
+            updateTableCellHandle()
+            return
+        }
+        super.selectAll(sender)
+    }
+
     override func copy(_ sender: Any?) {
-            let sel = selectedRange()
-            guard sel.length > 0, let storage = textStorage else {
-                super.copy(sender)
-                return
-            }
+        let sel = selectedRange()
+        guard sel.length > 0, let storage = textStorage else {
+            super.copy(sender)
+            return
+        }
 
+        let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
+        let nsText = storage.string as NSString
+        guard effectiveRange.location >= 0, NSMaxRange(effectiveRange) <= nsText.length else {
+            super.copy(sender)
+            return
+        }
+
+        let markdownBlock = nsText.substring(with: effectiveRange)
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(markdownBlock, forType: .string)
+    }
+
+    override func cut(_ sender: Any?) {
+        let sel = selectedRange()
+        guard sel.length > 0, let storage = textStorage else {
+            super.cut(sender)
+            return
+        }
+
+        let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
+        let nsText = storage.string as NSString
+        guard effectiveRange.location >= 0, NSMaxRange(effectiveRange) <= nsText.length else {
+            super.cut(sender)
+            return
+        }
+
+        let markdownBlock = nsText.substring(with: effectiveRange)
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(markdownBlock, forType: .string)
+
+        if shouldChangeText(in: effectiveRange, replacementString: "") {
+            HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
+            storage.replaceCharacters(in: effectiveRange, with: "")
+            didChangeText()
+        }
+    }
+
+    override func deleteBackward(_ sender: Any?) {
+        let sel = selectedRange()
+        if sel.length > 0 {
             let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
-            let nsText = storage.string as NSString
-            guard effectiveRange.location >= 0, NSMaxRange(effectiveRange) <= nsText.length else {
-                super.copy(sender)
+            if effectiveRange != sel, let storage = textStorage {
+                if shouldChangeText(in: effectiveRange, replacementString: "") {
+                    HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
+                    storage.replaceCharacters(in: effectiveRange, with: "")
+                    didChangeText()
+                }
                 return
             }
-
-            let markdownBlock = nsText.substring(with: effectiveRange)
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.setString(markdownBlock, forType: .string)
         }
+        super.deleteBackward(sender)
+    }
 
-        override func cut(_ sender: Any?) {
-            let sel = selectedRange()
-            guard sel.length > 0, let storage = textStorage else {
-                super.cut(sender)
-                return
-            }
-
+    override func deleteForward(_ sender: Any?) {
+        let sel = selectedRange()
+        if sel.length > 0 {
             let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
-            let nsText = storage.string as NSString
-            guard effectiveRange.location >= 0, NSMaxRange(effectiveRange) <= nsText.length else {
-                super.cut(sender)
+            if effectiveRange != sel, let storage = textStorage {
+                if shouldChangeText(in: effectiveRange, replacementString: "") {
+                    HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
+                    storage.replaceCharacters(in: effectiveRange, with: "")
+                    didChangeText()
+                }
                 return
             }
-
-            let markdownBlock = nsText.substring(with: effectiveRange)
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.setString(markdownBlock, forType: .string)
-
-            if shouldChangeText(in: effectiveRange, replacementString: "") {
-                HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
-                storage.replaceCharacters(in: effectiveRange, with: "")
-                didChangeText()
-            }
         }
-
-        override func deleteBackward(_ sender: Any?) {
-            let sel = selectedRange()
-            if sel.length > 0 {
-                let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
-                if effectiveRange != sel, let storage = textStorage {
-                    if shouldChangeText(in: effectiveRange, replacementString: "") {
-                        HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
-                        storage.replaceCharacters(in: effectiveRange, with: "")
-                        didChangeText()
-                    }
-                    return
-                }
-            }
-            super.deleteBackward(sender)
-        }
-
-        override func deleteForward(_ sender: Any?) {
-            let sel = selectedRange()
-            if sel.length > 0 {
-                let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
-                if effectiveRange != sel, let storage = textStorage {
-                    if shouldChangeText(in: effectiveRange, replacementString: "") {
-                        HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
-                        storage.replaceCharacters(in: effectiveRange, with: "")
-                        didChangeText()
-                    }
-                    return
-                }
-            }
-            super.deleteForward(sender)
-        }
+        super.deleteForward(sender)
+    }
 
     private static let taskListContinuationRegex = try! NSRegularExpression(
         pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+])[ \t]+\[([ xX])\][ \t]+(.*)$"#

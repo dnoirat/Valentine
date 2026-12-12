@@ -98,6 +98,9 @@ enum TableRenderer {
     nonisolated static let activeCellTrailingReserve: CGFloat = 24
     nonisolated static let defaultEditorColumnWidth: CGFloat = 680
 
+    /// Mémorise l'extrémité mobile active lors d'une sélection à la souris dans une cellule longue.
+    static var activeDragFocusLocation: Int?
+
     private nonisolated static let separatorCellRegex = try! NSRegularExpression(pattern: #"^:?-{3,}:?$"#)
     private nonisolated static let quotePrefixRegex = try! NSRegularExpression(pattern: #"^[ \t]*((?:>[ \t]*)+)"#)
 
@@ -565,6 +568,10 @@ enum TableRenderer {
                 let rawCaretOffset: Int
                 if let caretLocation {
                     rawCaretOffset = max(0, min(caretLocation - cell.contentRange.location, nsCellText.length))
+                } else if let dragFocus = TableRenderer.activeDragFocusLocation,
+                          dragFocus >= cell.contentRange.location,
+                          dragFocus <= NSMaxRange(cell.contentRange) {
+                    rawCaretOffset = dragFocus - cell.contentRange.location
                 } else {
                     rawCaretOffset = max(0, min(NSMaxRange(cellSelection) - cell.contentRange.location, nsCellText.length))
                 }
@@ -581,7 +588,7 @@ enum TableRenderer {
 
                 let baseDrawX = (fullRawWidth <= cellClipWidth)
                     ? alignedTextStartX(
-                        tableStartX: tableStartX,
+                        tableStartX: tableRectMinX(tableStartX: tableStartX),
                         colIdx: colIdx,
                         equalColWidth: equalColWidth,
                         textWidth: fullRawWidth,
@@ -651,6 +658,10 @@ enum TableRenderer {
 
             NSGraphicsContext.restoreGraphicsState()
         }
+    }
+
+    private static func tableRectMinX(tableStartX: CGFloat) -> CGFloat {
+        tableStartX
     }
 
     // MARK: - Construction de lignes et parsing
