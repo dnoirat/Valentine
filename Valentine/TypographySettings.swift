@@ -165,6 +165,7 @@ struct ValentineTypographySnapshot: Equatable {
     let alwaysUseLightTheme: Bool
     let isFormattingBarVisible: Bool
     let isTypewriterScrollingEnabled: Bool
+    let isTaskAutoSortEnabled: Bool
     let isFrenchQuotesEnabled: Bool
     let isTypographicApostropheEnabled: Bool
     let isSmartEllipsisEnabled: Bool
@@ -325,6 +326,7 @@ struct ValentineTypographySnapshot: Equatable {
             alwaysUseLightTheme: false,
             isFormattingBarVisible: false,
             isTypewriterScrollingEnabled: false,
+            isTaskAutoSortEnabled: false,
             isFrenchQuotesEnabled: false,
             isTypographicApostropheEnabled: false,
             isSmartEllipsisEnabled: true,
@@ -348,6 +350,7 @@ final class ValentineTypographySettings: ObservableObject {
         static let alwaysUseLightTheme = "valentine.typography.alwaysUseLightTheme"
         static let formattingBarVisible = "valentine.typography.formattingBarVisible"
         static let typewriterScrolling = "valentine.typography.typewriterScrolling"
+        static let taskAutoSort = "valentine.typography.taskAutoSort"
         static let frenchQuotes = "valentine.typography.frenchQuotes"
         static let typographicApostrophe = "valentine.typography.typographicApostrophe"
         static let smartEllipsis = "valentine.typography.smartEllipsis"
@@ -400,6 +403,12 @@ final class ValentineTypographySettings: ObservableObject {
     @Published var isTypewriterScrollingEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isTypewriterScrollingEnabled, forKey: Keys.typewriterScrolling)
+        }
+    }
+
+    @Published var isTaskAutoSortEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isTaskAutoSortEnabled, forKey: Keys.taskAutoSort)
         }
     }
 
@@ -469,6 +478,7 @@ final class ValentineTypographySettings: ObservableObject {
         self.alwaysUseLightTheme = defaults.bool(forKey: Keys.alwaysUseLightTheme)
         self.isFormattingBarVisible = defaults.bool(forKey: Keys.formattingBarVisible)
         self.isTypewriterScrollingEnabled = defaults.bool(forKey: Keys.typewriterScrolling)
+        self.isTaskAutoSortEnabled = defaults.bool(forKey: Keys.taskAutoSort)
         self.isFrenchQuotesEnabled = defaults.bool(forKey: Keys.frenchQuotes)
         self.isTypographicApostropheEnabled = defaults.bool(forKey: Keys.typographicApostrophe)
         self.isSmartEllipsisEnabled = defaults.object(forKey: Keys.smartEllipsis) != nil
@@ -520,6 +530,7 @@ final class ValentineTypographySettings: ObservableObject {
             alwaysUseLightTheme: alwaysUseLightTheme,
             isFormattingBarVisible: isFormattingBarVisible,
             isTypewriterScrollingEnabled: isTypewriterScrollingEnabled,
+            isTaskAutoSortEnabled: isTaskAutoSortEnabled,
             isFrenchQuotesEnabled: isFrenchQuotesEnabled,
             isTypographicApostropheEnabled: isTypographicApostropheEnabled,
             isSmartEllipsisEnabled: isSmartEllipsisEnabled,
@@ -557,6 +568,7 @@ final class ValentineTypographySettings: ObservableObject {
     func resetWritingToDefaults() {
         isFormattingBarVisible = false
         isTypewriterScrollingEnabled = false
+        isTaskAutoSortEnabled = false
         isFrenchQuotesEnabled = false
         isTypographicApostropheEnabled = false
         isSmartEllipsisEnabled = true

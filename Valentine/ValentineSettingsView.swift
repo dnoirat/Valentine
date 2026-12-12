@@ -523,6 +523,7 @@ private struct ValentineWritingSettingsTab: View {
     private var isDefaultWriting: Bool {
         !typography.isFormattingBarVisible
             && !typography.isTypewriterScrollingEnabled
+            && !typography.isTaskAutoSortEnabled
             && !typography.isFrenchQuotesEnabled
             && !typography.isTypographicApostropheEnabled
             && typography.isSmartEllipsisEnabled
@@ -545,6 +546,15 @@ private struct ValentineWritingSettingsTab: View {
                     title: "Barre de balisage flottante",
                     subtitle: "Afficher la palette de mise en forme en bas de l’éditeur (⌥⌘B)",
                     isOn: $typography.isFormattingBarVisible
+                )
+
+                Divider()
+                    .opacity(0.45)
+
+                toggleRow(
+                    title: "Trier les listes de tâches",
+                    subtitle: "Déplacer automatiquement les tâches cochées en bas de liste",
+                    isOn: $typography.isTaskAutoSortEnabled
                 )
             }
 
