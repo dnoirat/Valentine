@@ -186,13 +186,29 @@ enum TaskListRenderer {
             return false
         }
 
+        let clipView = textView.enclosingScrollView?.contentView
+        let savedScrollOrigin = clipView?.bounds.origin
+
+        storage.beginEditing()
         storage.replaceCharacters(in: item.checkboxRange, with: replacement)
+        storage.endEditing()
 
         if ValentineTypographySettings.shared.isTaskAutoSortEnabled {
             sortTaskListBlock(containingLineAt: item.lineRange.location, in: textView)
         }
 
         textView.didChangeText()
+
+        if let scrollView = textView.enclosingScrollView, let clipView, let savedScrollOrigin {
+            let maxScrollY = max(
+                -clipView.contentInsets.top,
+                textView.bounds.height - clipView.bounds.height + clipView.contentInsets.bottom
+            )
+            let clampedY = min(max(savedScrollOrigin.y, -clipView.contentInsets.top), maxScrollY)
+            clipView.setBoundsOrigin(NSPoint(x: savedScrollOrigin.x, y: clampedY))
+            scrollView.reflectScrolledClipView(clipView)
+        }
+
         textView.needsDisplay = true
         return true
     }
@@ -282,7 +298,6 @@ enum TaskListRenderer {
         while idx < allLines.count {
             let current = allLines[idx]
             guard current.isTask && current.indentColumns == targetIndent else {
-                // Ligne orpheline inattendue : ne pas toucher au bloc
                 return
             }
 
@@ -303,13 +318,11 @@ enum TaskListRenderer {
         let checkedGroups = groups.filter { $0.isChecked }
         let sortedGroups = uncheckedGroups + checkedGroups
 
-        // Vérifier si l'ordre a réellement changé
         let orderChanged = zip(groups, sortedGroups).contains { lhs, rhs in
             lhs.lines.first?.fullLineRange.location != rhs.lines.first?.fullLineRange.location
         }
         guard orderChanged else { return }
 
-        // Conserver exactement les terminaisons de ligne existantes (notamment si la dernière ligne n'a pas de \n)
         let originalSuffixes = allLines.map(\.newlineSuffix)
         let flattenedLines = sortedGroups.flatMap(\.lines)
         guard flattenedLines.count == originalSuffixes.count else { return }
@@ -323,7 +336,9 @@ enum TaskListRenderer {
             return
         }
 
+        storage.beginEditing()
         storage.replaceCharacters(in: blockRange, with: sortedBlockString)
+        storage.endEditing()
 
         if NSLocationInRange(previousSelection.location, blockRange) || previousSelection.location == NSMaxRange(blockRange) {
             let safeCursor = min(previousSelection.location, storage.length)
@@ -390,3 +405,4 @@ enum TaskListRenderer {
         )
     }
 }
+
