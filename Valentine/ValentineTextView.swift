@@ -639,17 +639,44 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
-        let oldRange = selectedRange()
-        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
-        let newRange = selectedRange()
+            let oldRange = selectedRange()
+            super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
+            let newRange = selectedRange()
 
-        let wasInTable = TableRenderer.isLocationInsideTable(oldRange.location, in: self)
-        let isInTable = TableRenderer.isLocationInsideTable(newRange.location, in: self)
-        if wasInTable || isInTable {
-            updateNativeInsertionIndicatorVisibility()
-            needsDisplay = true
+            syncHeadingTypingAttributesIfNeeded()
+
+            let wasInTable = TableRenderer.isLocationInsideTable(oldRange.location, in: self)
+            let isInTable = TableRenderer.isLocationInsideTable(newRange.location, in: self)
+            if wasInTable || isInTable {
+                updateNativeInsertionIndicatorVisibility()
+                needsDisplay = true
+            }
         }
-    }
+
+        override func didChangeText() {
+            super.didChangeText()
+            syncHeadingTypingAttributesIfNeeded()
+        }
+
+    func syncHeadingTypingAttributesIfNeeded() {
+            guard let storage = textStorage, storage.length > 0 else { return }
+            let sel = selectedRange()
+            guard sel.length == 0 else { return }
+
+            let probeIndex = sel.location > 0 ? min(sel.location - 1, storage.length - 1) : 0
+            var effectiveHeadingRange = NSRange(location: 0, length: 0)
+            guard let heading = storage.attribute(.valentineHeading, at: probeIndex, effectiveRange: &effectiveHeadingRange) as? ValentineRenderedHeading else {
+                return
+            }
+
+            let snapshot = ValentineTypographySettings.shared.snapshot
+            var attrs = storage.attributes(at: effectiveHeadingRange.location, effectiveRange: nil)
+            attrs[.font] = HeadingRenderer.headingFont(for: heading.level, snapshot: snapshot)
+            attrs[.foregroundColor] = snapshot.textColor
+            attrs.removeValue(forKey: .valentineHeading)
+            attrs.removeValue(forKey: .valentineFolded)
+            typingAttributes = attrs
+        }
 
     override func draw(_ dirtyRect: NSRect) {
         editorBackgroundColor.setFill()
@@ -1081,25 +1108,25 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     func updateNativeInsertionIndicatorVisibility() {
-        let isInTable = TableRenderer.isLocationInsideTable(selectedRange().location, in: self)
-        for subview in subviews where String(describing: type(of: subview)).contains("InsertionIndicator") {
-            subview.isHidden = isInTable
-        }
-
-        if isInTable {
-            if cachedDefaultSelectedTextAttributes == nil {
-                cachedDefaultSelectedTextAttributes = selectedTextAttributes
+            let isInTable = TableRenderer.isLocationInsideTable(selectedRange().location, in: self)
+            for subview in subviews where String(describing: type(of: subview)).contains("InsertionIndicator") {
+                subview.isHidden = isInTable
             }
-            if (selectedTextAttributes[.backgroundColor] as? NSColor) != .clear {
-                selectedTextAttributes = [.backgroundColor: NSColor.clear]
-            }
-        } else if let defaults = cachedDefaultSelectedTextAttributes {
-            selectedTextAttributes = defaults
-            cachedDefaultSelectedTextAttributes = nil
-        }
 
-        updateTableCellHandle()
-    }
+            if isInTable {
+                if cachedDefaultSelectedTextAttributes == nil {
+                    cachedDefaultSelectedTextAttributes = selectedTextAttributes
+                }
+                if (selectedTextAttributes[.backgroundColor] as? NSColor) != .clear {
+                    selectedTextAttributes = [.backgroundColor: NSColor.clear]
+                }
+            } else if let defaults = cachedDefaultSelectedTextAttributes {
+                selectedTextAttributes = defaults
+                cachedDefaultSelectedTextAttributes = nil
+            }
+
+            updateTableCellHandle()
+        }
 
     private func drawTagPills(in dirtyRect: NSRect) {
         guard let storage = textStorage,
