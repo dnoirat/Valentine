@@ -6,7 +6,6 @@ extension NSAttributedString.Key {
 }
 
 enum CodeBlockRenderer {
-    static let backgroundColor = NSColor.labelColor.withAlphaComponent(0.055)
     static let borderWidth: CGFloat = 0.5
     static let verticalPadding: CGFloat = 5
     static let cornerRadius: CGFloat = 6
@@ -153,16 +152,7 @@ struct CodeSyntaxPalette {
     let callColor: NSColor
     let propertyColor: NSColor
 
-    private static func resolveIsDark(for typography: ValentineTypographySnapshot) -> Bool {
-        if let scheme = typography.colorScheme {
-            return scheme == .dark
-        }
-        let appearance = typography.appearance ?? NSApp?.effectiveAppearance
-        return appearance?.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-    }
-
     static func palette(for typography: ValentineTypographySnapshot) -> CodeSyntaxPalette {
-        let isDark = resolveIsDark(for: typography)
         let boldCodeFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .bold)
         let italicCodeFont = typography.fontFamily.makeFont(size: typography.fontSize, weight: .regular, italic: true)
 
@@ -170,27 +160,15 @@ struct CodeSyntaxPalette {
             plainColor: typography.textColor,
             keywordColor: typography.accentColor,
             keywordFont: boldCodeFont,
-            attributeColor: isDark
-                ? NSColor(calibratedRed: 0.92, green: 0.54, blue: 0.48, alpha: 1.0)
-                : NSColor(calibratedRed: 0.62, green: 0.16, blue: 0.24, alpha: 1.0),
-            stringColor: isDark
-                ? NSColor(calibratedRed: 0.96, green: 0.68, blue: 0.34, alpha: 1.0)
-                : NSColor(calibratedRed: 0.72, green: 0.34, blue: 0.08, alpha: 1.0),
+            attributeColor: ValentinePalette.codeAttributeNS,
+            stringColor: ValentinePalette.codeStringNS,
             commentColor: typography.secondaryTextColor.withAlphaComponent(0.85),
             docCommentColor: typography.secondaryTextColor,
             commentFont: italicCodeFont,
-            numberColor: isDark
-                ? NSColor(calibratedRed: 0.45, green: 0.78, blue: 0.92, alpha: 1.0)
-                : NSColor(calibratedRed: 0.14, green: 0.45, blue: 0.65, alpha: 1.0),
-            typeColor: isDark
-                ? NSColor(calibratedRed: 0.82, green: 0.62, blue: 0.94, alpha: 1.0)
-                : NSColor(calibratedRed: 0.48, green: 0.22, blue: 0.62, alpha: 1.0),
-            callColor: isDark
-                ? NSColor(calibratedRed: 0.42, green: 0.76, blue: 0.68, alpha: 1.0)
-                : NSColor(calibratedRed: 0.12, green: 0.46, blue: 0.42, alpha: 1.0),
-            propertyColor: isDark
-                ? NSColor(calibratedRed: 0.64, green: 0.74, blue: 0.96, alpha: 1.0)
-                : NSColor(calibratedRed: 0.24, green: 0.36, blue: 0.64, alpha: 1.0)
+            numberColor: ValentinePalette.codeNumberNS,
+            typeColor: ValentinePalette.codeTypeNS,
+            callColor: ValentinePalette.codeCallNS,
+            propertyColor: ValentinePalette.codePropertyNS
         )
     }
 }

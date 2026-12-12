@@ -19,17 +19,17 @@ enum ValentineCoreGraphicsPDFRenderer {
     private static var contentBottomY: CGFloat { bottomMargin }                      // 56.69 pt
     private static let quoteStepIndent: CGFloat = 14.0
 
-    // Palette éditoriale Valentine
-    private static let accentColor = NSColor(calibratedWhite: 0.34, alpha: 1.0)
-    private static let inkColor = NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.110, alpha: 1.0)
-    private static let secondaryColor = NSColor(calibratedWhite: 0.38, alpha: 1.0)
-    private static let codeFillColor = NSColor(calibratedRed: 0.969, green: 0.965, blue: 0.953, alpha: 1.0)
-    private static let codeBorderColor = NSColor(calibratedWhite: 0.84, alpha: 1.0)
-    private static let inlineCodeFill = NSColor(calibratedWhite: 0.93, alpha: 1.0)
-    private static let highlightFill = NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
-    private static let tableHeaderFill = NSColor(calibratedWhite: 0.945, alpha: 1.0)
-    private static let tableEvenRowFill = NSColor(calibratedWhite: 0.98, alpha: 1.0)
-    private static let tableGridColor = NSColor(calibratedWhite: 0.80, alpha: 1.0)
+    // Palette éditoriale Valentine (impression A4)
+        private static let accentColor = ValentinePalette.Print.accentNS
+        private static let inkColor = ValentinePalette.Print.inkNS
+        private static let secondaryColor = ValentinePalette.Print.secondaryNS
+        private static let codeFillColor = ValentinePalette.Print.codeFillNS
+        private static let codeBorderColor = ValentinePalette.Print.codeBorderNS
+        private static let inlineCodeFill = ValentinePalette.Print.inlineCodeFillNS
+        private static let highlightFill = ValentinePalette.Print.highlightFillNS
+        private static let tableHeaderFill = ValentinePalette.Print.tableHeaderFillNS
+        private static let tableEvenRowFill = ValentinePalette.Print.tableEvenRowFillNS
+        private static let tableGridColor = ValentinePalette.Print.tableGridNS
 
     // Regex inline pré-compilées
     private static let inlineLinkRegex = try! NSRegularExpression(pattern: #"(?<!!)\[([^\]]+)\]\(([^)\s]+)\)"#)

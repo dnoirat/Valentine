@@ -1120,38 +1120,38 @@ enum ValentineMarkdownHTMLConverter {
     }
 
     private static func valentineCSSBlock() -> (colorSchemeMeta: String, cssVariables: String) {
-        let vars = """
-          :root {
-            --bg: #F7F3E8;
-            --text: #1B1A18;
-            --secondary: #69655F;
-            --accent: #D92E29;
-            --border: rgba(217, 46, 41, 0.28);
-            --surface: rgba(217, 46, 41, 0.065);
-            --code-bg: rgba(217, 46, 41, 0.065);
-            --table-header: rgba(217, 46, 41, 0.08);
-            --table-even: rgba(27, 26, 24, 0.025);
-            --mark-bg: rgba(217, 46, 41, 0.14);
-            --mark-text: #D92E29;
-          }
-          @media (prefers-color-scheme: dark) {
-            :root {
-              --bg: #1C1917;
-              --text: #EDE8DF;
-              --secondary: #A29C93;
-              --accent: #F2443D;
-              --border: rgba(242, 68, 61, 0.36);
-              --surface: rgba(242, 68, 61, 0.12);
-              --code-bg: rgba(242, 68, 61, 0.12);
-              --table-header: rgba(242, 68, 61, 0.15);
-              --table-even: rgba(237, 232, 223, 0.035);
-              --mark-bg: rgba(242, 68, 61, 0.24);
-              --mark-text: #F2443D;
-            }
-          }
-        """
-        return ("light dark", vars)
-    }
+            let vars = """
+              :root {
+                --bg: \(ValentinePalette.backgroundHexLight);
+                --text: \(ValentinePalette.textHexLight);
+                --secondary: \(ValentinePalette.secondaryTextHexLight);
+                --accent: \(ValentinePalette.accentHexLight);
+                --border: \(ValentinePalette.borderCSSLight);
+                --surface: \(ValentinePalette.surfaceCSSLight);
+                --code-bg: \(ValentinePalette.surfaceCSSLight);
+                --table-header: \(ValentinePalette.tableHeaderCSSLight);
+                --table-even: \(ValentinePalette.tableEvenRowCSSLight);
+                --mark-bg: \(ValentinePalette.highlightFillCSSLight);
+                --mark-text: \(ValentinePalette.accentHexLight);
+              }
+              @media (prefers-color-scheme: dark) {
+                :root {
+                  --bg: \(ValentinePalette.backgroundHexDark);
+                  --text: \(ValentinePalette.textHexDark);
+                  --secondary: \(ValentinePalette.secondaryTextHexDark);
+                  --accent: \(ValentinePalette.accentHexDark);
+                  --border: \(ValentinePalette.borderCSSDark);
+                  --surface: \(ValentinePalette.surfaceCSSDark);
+                  --code-bg: \(ValentinePalette.surfaceCSSDark);
+                  --table-header: \(ValentinePalette.tableHeaderCSSDark);
+                  --table-even: \(ValentinePalette.tableEvenRowCSSDark);
+                  --mark-bg: \(ValentinePalette.highlightFillCSSDark);
+                  --mark-text: \(ValentinePalette.accentHexDark);
+                }
+              }
+            """
+            return ("light dark", vars)
+        }
 
     private static func headingTypographyCSS(for headingFontFamily: ValentineHeadingFontFamily) -> (fontFaceRules: String, headingFontRule: String) {
         return ("", "font-family: ui-serif, 'New York', Baskerville, Georgia, serif;")

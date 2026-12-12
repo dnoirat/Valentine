@@ -68,10 +68,9 @@ struct ValentineSettingsView: View {
 
     private var activeAccent: Color {
         _ = systemAppearanceTick
-        return effectiveColorScheme == .dark
-            ? Color(red: 0.949, green: 0.267, blue: 0.239)
-            : Color(red: 0.85, green: 0.18, blue: 0.16)
+        return ValentinePalette.accent(for: effectiveColorScheme)
     }
+
 
     private var effectiveColorScheme: ColorScheme {
         _ = systemAppearanceTick

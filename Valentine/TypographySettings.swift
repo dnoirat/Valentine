@@ -191,111 +191,25 @@ struct ValentineTypographySnapshot: Equatable {
         alwaysUseLightTheme ? .light : nil
     }
 
-    var backgroundColor: NSColor {
-        Self.dynamicColor(
-            light: NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 1.0),
-            dark: NSColor(calibratedRed: 0.110, green: 0.098, blue: 0.090, alpha: 1.0)
-        )
-    }
-
-    var textColor: NSColor {
-        Self.dynamicColor(
-            light: NSColor(calibratedRed: 0.106, green: 0.102, blue: 0.094, alpha: 1.0),
-            dark: NSColor(calibratedRed: 0.929, green: 0.910, blue: 0.875, alpha: 1.0)
-        )
-    }
-
-    var secondaryTextColor: NSColor {
-        Self.dynamicColor(
-            light: NSColor(calibratedRed: 0.412, green: 0.396, blue: 0.373, alpha: 1.0),
-            dark: NSColor(calibratedRed: 0.635, green: 0.612, blue: 0.576, alpha: 1.0)
-        )
-    }
-
-    var syntaxColor: NSColor {
-        Self.dynamicColor(
-            light: NSColor(calibratedRed: 0.361, green: 0.345, blue: 0.322, alpha: 1.0),
-            dark: NSColor(calibratedRed: 0.680, green: 0.655, blue: 0.616, alpha: 1.0)
-        )
-    }
-
-    var codeFillColor: NSColor {
-        Self.dynamicColor(
-            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.065),
-            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.12)
-        )
-    }
-
-    var accentColor: NSColor {
-        Self.dynamicColor(
-            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 1.0),
-            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 1.0)
-        )
-    }
-
-    var insertionPointColor: NSColor {
-        accentColor
-    }
-
-    var highlightFillColor: NSColor {
-        Self.dynamicColor(
-            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.14),
-            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.24)
-        )
-    }
-
-    var highlightTextColor: NSColor {
-        accentColor
-    }
-
-    var borderColor: NSColor {
-        Self.dynamicColor(
-            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.28),
-            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.36)
-        )
-    }
-
-    var ruleColor: NSColor {
-        accentColor.withAlphaComponent(0.85)
-    }
-
-    var tableHeaderFillColor: NSColor {
-        Self.dynamicColor(
-            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.08),
-            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.15)
-        )
-    }
-
-    var tableAlternatingRowColor: NSColor {
-        Self.dynamicColor(
-            light: NSColor(calibratedRed: 0.106, green: 0.102, blue: 0.094, alpha: 0.025),
-            dark: NSColor(calibratedRed: 0.929, green: 0.910, blue: 0.875, alpha: 0.035)
-        )
-    }
-
-    var tableInnerGridColor: NSColor {
-        Self.dynamicColor(
-            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.22),
-            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.28)
-        )
-    }
-
-    var floatingBarBackgroundColor: Color {
-        Color(nsColor: Self.dynamicColor(
-            light: NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 1.0),
-            dark: NSColor(calibratedRed: 0.145, green: 0.129, blue: 0.118, alpha: 1.0)
-        ))
-    }
-
-    var floatingBarBorderColor: Color {
-        Color(nsColor: Self.dynamicColor(
-            light: NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.35),
-            dark: NSColor(calibratedRed: 0.949, green: 0.267, blue: 0.239, alpha: 0.42)
-        ))
-    }
+    var backgroundColor: NSColor { ValentinePalette.backgroundNS }
+    var textColor: NSColor { ValentinePalette.textNS }
+    var secondaryTextColor: NSColor { ValentinePalette.secondaryTextNS }
+    var syntaxColor: NSColor { ValentinePalette.syntaxNS }
+    var codeFillColor: NSColor { ValentinePalette.codeFillNS }
+    var accentColor: NSColor { ValentinePalette.accentNS }
+    var insertionPointColor: NSColor { ValentinePalette.accentNS }
+    var highlightFillColor: NSColor { ValentinePalette.highlightFillNS }
+    var highlightTextColor: NSColor { ValentinePalette.accentNS }
+    var borderColor: NSColor { ValentinePalette.borderNS }
+    var ruleColor: NSColor { ValentinePalette.ruleNS }
+    var tableHeaderFillColor: NSColor { ValentinePalette.tableHeaderFillNS }
+    var tableAlternatingRowColor: NSColor { ValentinePalette.tableAlternatingRowNS }
+    var tableInnerGridColor: NSColor { ValentinePalette.tableInnerGridNS }
+    var floatingBarBackgroundColor: Color { ValentinePalette.floatingBarBackground }
+    var floatingBarBorderColor: Color { ValentinePalette.floatingBarBorder }
 
     var accentHexString: String {
-        (!alwaysUseLightTheme && Self.isSystemDark) ? "#F2443D" : "#D92E29"
+        ValentinePalette.accentHex(isDark: !alwaysUseLightTheme && Self.isSystemDark)
     }
 
     func headingFont(size: CGFloat, weight: NSFont.Weight = .bold, italic: Bool = false) -> NSFont {
