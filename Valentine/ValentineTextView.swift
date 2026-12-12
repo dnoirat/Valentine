@@ -648,7 +648,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     override func draw(_ dirtyRect: NSRect) {
         editorBackgroundColor.setFill()
         dirtyRect.fill()
-
+        
         if let cgContext = NSGraphicsContext.current?.cgContext {
             cgContext.setAllowsAntialiasing(true)
             cgContext.setShouldAntialias(true)
@@ -657,23 +657,23 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             cgContext.setAllowsFontSubpixelPositioning(true)
             cgContext.setShouldSubpixelPositionFonts(true)
         }
-
+        
         CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
         BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
         HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
         HeadingRenderer.drawBadges(in: self, dirtyRect: dirtyRect)
         TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
-        TaskListRenderer.drawCheckboxes(in: self, dirtyRect: dirtyRect)
-
+        
         let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
             (rawPath: $0.baseRendered.rawPath, size: $0.currentSize)
         }
         ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
-
+        
         drawTagPills(in: dirtyRect)
         drawSearchHighlights(in: dirtyRect)
         super.draw(dirtyRect)
-
+        TaskListRenderer.drawCheckboxes(in: self, dirtyRect: dirtyRect)
+        
         HeadingRenderer.drawRevealOverlays(in: self, dirtyRect: dirtyRect)
     }
 
