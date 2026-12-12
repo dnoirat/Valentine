@@ -56,11 +56,16 @@ struct ValentineMarkdownPreviewView: View {
             firstLineIndentCharacters: typography.firstLineIndentCharacters
         )
         
-        let previewOverrideCSS = """
-            <style>
-              body { padding-top: 72px; }
-            </style>
-            """
+        let colorSchemeCSS = typography.alwaysUseLightTheme ? "light" : "light dark"
+                let previewOverrideCSS = """
+                    <style>
+                      :root, html {
+                        color-scheme: \(colorSchemeCSS);
+                        background-color: var(--bg-color, transparent);
+                      }
+                      body { padding-top: 72px; }
+                    </style>
+                    """
         
         return baseHTML.replacingOccurrences(of: "</head>", with: "\(previewOverrideCSS)\n</head>")
     }
@@ -104,26 +109,32 @@ struct ValentineMarkdownPreviewView: View {
             userContentController.addUserScript(userScript)
             
             let config = WKWebViewConfiguration()
-            config.userContentController = userContentController
-            config.preferences.isElementFullscreenEnabled = false
-            
-            let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 640, height: 480), configuration: config)
-            webView.autoresizingMask = [.width, .height]
-            webView.navigationDelegate = context.coordinator
-            webView.appearance = appearance
-            webView.underPageBackgroundColor = backgroundColor
-            context.coordinator.loadInitial(html: html, into: webView)
-            return webView
-        }
-        
-        func updateNSView(_ webView: WKWebView, context: Context) {
-            context.coordinator.onScrollProgressChanged = onScrollProgressChanged
-            if webView.appearance?.name != appearance?.name {
-                webView.appearance = appearance
-            }
-            webView.underPageBackgroundColor = backgroundColor
-            context.coordinator.update(html: html, into: webView)
-        }
+                        config.userContentController = userContentController
+                        config.preferences.isElementFullscreenEnabled = false
+                        
+                        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 640, height: 480), configuration: config)
+                        let resolvedAppearance = appearance ?? NSApp.effectiveAppearance
+                        webView.autoresizingMask = [.width, .height]
+                        webView.navigationDelegate = context.coordinator
+                        webView.appearance = resolvedAppearance
+                        resolvedAppearance.performAsCurrentDrawingAppearance {
+                            webView.underPageBackgroundColor = backgroundColor
+                        }
+                        context.coordinator.loadInitial(html: html, into: webView)
+                        return webView
+                    }
+                    
+                    func updateNSView(_ nsView: WKWebView, context: Context) {
+                        context.coordinator.onScrollProgressChanged = onScrollProgressChanged
+                        let resolvedAppearance = appearance ?? NSApp.effectiveAppearance
+                        if nsView.appearance?.name != resolvedAppearance.name {
+                            nsView.appearance = resolvedAppearance
+                        }
+                        resolvedAppearance.performAsCurrentDrawingAppearance {
+                            nsView.underPageBackgroundColor = backgroundColor
+                        }
+                        context.coordinator.update(html: html, into: nsView)
+                    }
         
         static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
             webView.configuration.userContentController.removeScriptMessageHandler(forName: "valentineScroll")
