@@ -156,16 +156,26 @@ enum HeadingRenderer {
 
     /// Retourne le rectangle cliquable du triangle d'un titre donné.
     static func badgeRect(for heading: ValentineRenderedHeading, in textView: NSTextView) -> NSRect? {
-        guard let layoutManager = textView.layoutManager else { return nil }
+        guard let layoutManager = textView.layoutManager,
+              let textStorage = textView.textStorage else { return nil }
 
-        let glyphRange = layoutManager.glyphRange(forCharacterRange: heading.lineRange, actualCharacterRange: nil)
+        let safeLineRange = NSIntersectionRange(heading.lineRange, NSRange(location: 0, length: textStorage.length))
+        guard safeLineRange.length > 0 else { return nil }
+
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: safeLineRange, actualCharacterRange: nil)
         guard glyphRange.length > 0 else { return nil }
+
+        // Mesurer sur le premier caractère visible (après "# ") plutôt que sur le marqueur masqué à 0.01 pt
+        let visibleStartChar = min(NSMaxRange(heading.markerRange), NSMaxRange(safeLineRange) - 1)
+        let visibleGlyphIndex = layoutManager.glyphIndexForCharacter(at: visibleStartChar)
 
         var firstLineRect: NSRect?
         var firstGlyphIndex: Int?
         layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, _, _, lineGlyphRange, stop in
             firstLineRect = lineRect
-            firstGlyphIndex = lineGlyphRange.location
+            firstGlyphIndex = NSLocationInRange(visibleGlyphIndex, lineGlyphRange)
+                ? visibleGlyphIndex
+                : lineGlyphRange.location
             stop.pointee = true
         }
         guard let lineRect = firstLineRect, let glyphIdx = firstGlyphIndex else { return nil }
@@ -494,6 +504,13 @@ enum HeadingRenderer {
         let fullRange = NSRange(location: 0, length: textStorage.length)
         guard fullRange.length > 0 else { return }
 
+        if let textContainer = textView.textContainer {
+            let origin = textView.textContainerOrigin
+            let visibleBottomY = max(dirtyRect.maxY, textView.visibleRect.maxY) - origin.y + 120
+            let layoutRect = NSRect(x: 0, y: 0, width: textContainer.size.width, height: max(200, visibleBottomY))
+            layoutManager.ensureLayout(forBoundingRect: layoutRect, in: textContainer)
+        }
+
         let id = ObjectIdentifier(textView)
         let activeAnims = visualAnimations[id] ?? [:]
 
@@ -774,4 +791,3 @@ enum HeadingRenderer {
         return path
     }
 }
-
