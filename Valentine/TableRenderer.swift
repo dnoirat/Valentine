@@ -50,6 +50,7 @@ struct MarkdownTableBlock {
         let trailingSpacesRange: NSRange?
         let trailingPipeRange: NSRange?
         let renderedWidth: CGFloat
+        let wrappedHeight: CGFloat
     }
 
     struct RowLayout {
@@ -168,7 +169,9 @@ enum TableRenderer {
                 quotePrefixLength: headerQuote.prefixLength,
                 nsText: nsText,
                 expectedColumns: columnCount,
-                font: headerFont
+                font: headerFont,
+                editorColumnWidth: editorColumnWidth,
+                quoteDepth: headerQuote.depth
             ) else {
                 index += 1
                 continue
@@ -193,7 +196,9 @@ enum TableRenderer {
                     quotePrefixLength: candQuote.prefixLength,
                     nsText: nsText,
                     expectedColumns: columnCount,
-                    font: regularFont
+                    font: regularFont,
+                    editorColumnWidth: editorColumnWidth,
+                    quoteDepth: headerQuote.depth
                 ) else {
                     break
                 }
@@ -244,10 +249,26 @@ enum TableRenderer {
         return false
     }
 
-    nonisolated static func makeParagraphStyle(lineSpacing: CGFloat, quoteDepth: Int = 0) -> NSParagraphStyle {
+    nonisolated static func headerBandHeight(for table: MarkdownTableBlock) -> CGFloat {
+        let maxTextHeight = table.headerRow.cells
+            .filter { $0.columnIndex < table.columnCount }
+            .map(\.wrappedHeight)
+            .max() ?? 24
+        return maxTextHeight + 10
+    }
+
+    nonisolated static func makeParagraphStyle(
+        lineSpacing: CGFloat,
+        quoteDepth: Int = 0,
+        fixedRowHeight: CGFloat? = nil
+    ) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = lineSpacing + 4
         style.lineBreakMode = .byClipping
+        if let fixedRowHeight, fixedRowHeight > 0 {
+            style.minimumLineHeight = fixedRowHeight
+            style.maximumLineHeight = fixedRowHeight
+        }
         if quoteDepth > 0 {
             let indent = CGFloat(min(quoteDepth, 6)) * BlockquoteRenderer.indentPerLevel
             style.firstLineHeadIndent = indent
@@ -264,6 +285,17 @@ enum TableRenderer {
         let clampedRange = NSIntersectionRange(row.lineRange, NSRange(location: 0, length: textStorage.length))
         guard clampedRange.length > 0 else { return }
         textStorage.addAttribute(.foregroundColor, value: NSColor.clear, range: clampedRange)
+
+        if row.lineRange == table.headerRow.lineRange {
+            let existingLineSpacing = (textStorage.attribute(.paragraphStyle, at: clampedRange.location, effectiveRange: nil) as? NSParagraphStyle)?.lineSpacing ?? 4
+            let headerHeight = headerBandHeight(for: table)
+            let headerStyle = makeParagraphStyle(
+                lineSpacing: max(0, existingLineSpacing - 4),
+                quoteDepth: table.quoteDepth,
+                fixedRowHeight: headerHeight
+            )
+            textStorage.addAttribute(.paragraphStyle, value: headerStyle, range: clampedRange)
+        }
     }
 
     nonisolated static func pipeCharacterRanges(in lineRange: NSRange, nsText: NSString) -> [NSRange] {
@@ -358,7 +390,7 @@ enum TableRenderer {
                     }
                 }
 
-                // 2. Filet horizontal sous l'en-tête
+                // 2. Filet horizontal sous l'en-tête et rendu multi-ligne de l'en-tête
                 if headerBottomY > tableRect.minY {
                     let dividerRect = NSRect(
                         x: tableRect.minX,
@@ -381,7 +413,8 @@ enum TableRenderer {
                         textColor: cellTextColor,
                         selectedRange: selectedRange,
                         caretLocation: activeCaretLocation,
-                        caretColor: caretColor
+                        caretColor: caretColor,
+                        isHeaderRow: true
                     )
                 }
 
@@ -401,7 +434,8 @@ enum TableRenderer {
                         textColor: cellTextColor,
                         selectedRange: selectedRange,
                         caretLocation: activeCaretLocation,
-                        caretColor: caretColor
+                        caretColor: caretColor,
+                        isHeaderRow: false
                     )
                 }
 
@@ -526,7 +560,8 @@ enum TableRenderer {
         textColor: NSColor,
         selectedRange: NSRange,
         caretLocation: Int?,
-        caretColor: NSColor
+        caretColor: NSColor,
+        isHeaderRow: Bool
     ) {
         let lineHeight = ceil(font.ascender - font.descender)
 
@@ -553,10 +588,104 @@ enum TableRenderer {
                 : cellHorizontalPadding
             let cellClipLeft = tableStartX + (CGFloat(colIdx) * equalColWidth) + cellHorizontalPadding
             let cellClipWidth = max(10, equalColWidth - cellHorizontalPadding - trailingPad)
-            let drawY = bandTopY + max(0, (bandHeight - lineHeight) / 2.0)
 
             NSGraphicsContext.saveGraphicsState()
             NSRect(x: cellClipLeft - 2, y: bandTopY, width: cellClipWidth + 4, height: bandHeight).clip()
+
+            if isHeaderRow {
+                let nsAlignment: NSTextAlignment = {
+                    switch alignment {
+                    case .left: return .left
+                    case .center: return .center
+                    case .right: return .right
+                    }
+                }()
+                let paraStyle = NSMutableParagraphStyle()
+                paraStyle.alignment = nsAlignment
+                paraStyle.lineBreakMode = .byWordWrapping
+
+                let displayAttr: NSMutableAttributedString
+                if isCellActive {
+                    displayAttr = NSMutableAttributedString(
+                        string: cell.text,
+                        attributes: [
+                            .font: font,
+                            .foregroundColor: textColor,
+                            .paragraphStyle: paraStyle
+                        ]
+                    )
+                } else {
+                    displayAttr = NSMutableAttributedString(attributedString: cell.renderedAttributedText)
+                    let fullRange = NSRange(location: 0, length: displayAttr.length)
+                    displayAttr.addAttribute(.paragraphStyle, value: paraStyle, range: fullRange)
+                    displayAttr.enumerateAttribute(.link, in: fullRange, options: []) { linkValue, subRange, _ in
+                        if linkValue == nil {
+                            displayAttr.addAttribute(.foregroundColor, value: textColor, range: subRange)
+                        } else {
+                            displayAttr.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: subRange)
+                        }
+                    }
+                }
+
+                let textBounds = displayAttr.boundingRect(
+                    with: NSSize(width: cellClipWidth, height: CGFloat.greatestFiniteMagnitude),
+                    options: [.usesLineFragmentOrigin, .usesFontLeading]
+                )
+                let textHeight = max(lineHeight, ceil(textBounds.height))
+                let drawY = bandTopY + max(0, (bandHeight - textHeight) / 2.0)
+                let drawRect = NSRect(x: cellClipLeft, y: drawY, width: cellClipWidth, height: textHeight)
+
+                if isCellActive {
+                    let helper = makeWrappedCellLayoutHelper(
+                        attributedText: displayAttr,
+                        containerWidth: cellClipWidth
+                    )
+
+                    if hasCellSelection {
+                        let localStart = max(0, cellSelection.location - cell.contentRange.location)
+                        let localLen = min(cellSelection.length, max(0, nsCellText.length - localStart))
+                        let selCharRange = NSRange(location: localStart, length: localLen)
+                        let selGlyphRange = helper.layoutManager.glyphRange(forCharacterRange: selCharRange, actualCharacterRange: nil)
+                        helper.layoutManager.enumerateEnclosingRects(
+                            forGlyphRange: selGlyphRange,
+                            withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                            in: helper.textContainer
+                        ) { rect, _ in
+                            let highlightRect = NSRect(
+                                x: drawRect.minX + rect.minX - 1.5,
+                                y: drawRect.minY + rect.minY,
+                                width: rect.width + 3,
+                                height: rect.height
+                            )
+                            let path = NSBezierPath(roundedRect: highlightRect, xRadius: 3, yRadius: 3)
+                            NSColor.selectedTextBackgroundColor.setFill()
+                            path.fill()
+                        }
+                    }
+
+                    displayAttr.draw(with: drawRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
+
+                    if isCaretInCell, let caretLocation {
+                        let localOffset = max(0, min(caretLocation - cell.contentRange.location, nsCellText.length))
+                        let caretRect = wrappedCaretRect(
+                            atLocalOffset: localOffset,
+                            helper: helper,
+                            drawRect: drawRect,
+                            alignment: alignment,
+                            lineHeight: lineHeight
+                        )
+                        caretColor.setFill()
+                        caretRect.fill()
+                    }
+                } else if displayAttr.length > 0 {
+                    displayAttr.draw(with: drawRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
+                }
+
+                NSGraphicsContext.restoreGraphicsState()
+                continue
+            }
+
+            let drawY = bandTopY + max(0, (bandHeight - lineHeight) / 2.0)
 
             if isCellActive {
                 let rawAttrs: [NSAttributedString.Key: Any] = [
@@ -588,7 +717,7 @@ enum TableRenderer {
 
                 let baseDrawX = (fullRawWidth <= cellClipWidth)
                     ? alignedTextStartX(
-                        tableStartX: tableRectMinX(tableStartX: tableStartX),
+                        tableStartX: tableStartX,
                         colIdx: colIdx,
                         equalColWidth: equalColWidth,
                         textWidth: fullRawWidth,
@@ -660,8 +789,58 @@ enum TableRenderer {
         }
     }
 
-    private static func tableRectMinX(tableStartX: CGFloat) -> CGFloat {
-        tableStartX
+    // MARK: - Helpers de mise en page multi-ligne pour l'en-tête
+
+    struct WrappedCellLayoutHelper {
+        let storage: NSTextStorage
+        let layoutManager: NSLayoutManager
+        let textContainer: NSTextContainer
+    }
+
+    static func makeWrappedCellLayoutHelper(
+        attributedText: NSAttributedString,
+        containerWidth: CGFloat
+    ) -> WrappedCellLayoutHelper {
+        let storage = NSTextStorage(attributedString: attributedText)
+        let layoutManager = NSLayoutManager()
+        let textContainer = NSTextContainer(size: NSSize(width: max(10, containerWidth), height: CGFloat.greatestFiniteMagnitude))
+        textContainer.lineFragmentPadding = 0
+        layoutManager.addTextContainer(textContainer)
+        storage.addLayoutManager(layoutManager)
+        layoutManager.ensureLayout(for: textContainer)
+        return WrappedCellLayoutHelper(storage: storage, layoutManager: layoutManager, textContainer: textContainer)
+    }
+
+    private static func wrappedCaretRect(
+        atLocalOffset localOffset: Int,
+        helper: WrappedCellLayoutHelper,
+        drawRect: NSRect,
+        alignment: MarkdownTableBlock.ColumnAlignment,
+        lineHeight: CGFloat
+    ) -> NSRect {
+        let length = helper.storage.length
+        if length == 0 {
+            let startX: CGFloat
+            switch alignment {
+            case .left: startX = drawRect.minX
+            case .center: startX = drawRect.midX
+            case .right: startX = drawRect.maxX - 2
+            }
+            return NSRect(x: round(startX), y: drawRect.minY + 1, width: 1.5, height: max(12, lineHeight - 2))
+        }
+
+        if localOffset >= length {
+            let lastGlyph = max(0, helper.layoutManager.numberOfGlyphs - 1)
+            let fragRect = helper.layoutManager.lineFragmentUsedRect(forGlyphAt: lastGlyph, effectiveRange: nil)
+            let caretX = min(drawRect.maxX - 1.5, drawRect.minX + fragRect.maxX + 1)
+            return NSRect(x: round(caretX), y: drawRect.minY + fragRect.minY + 1, width: 1.5, height: max(12, fragRect.height - 2))
+        }
+
+        let glyphIndex = helper.layoutManager.glyphIndexForCharacter(at: localOffset)
+        let lineFrag = helper.layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
+        let glyphLoc = helper.layoutManager.location(forGlyphAt: glyphIndex)
+        let caretX = min(drawRect.maxX - 1.5, drawRect.minX + glyphLoc.x)
+        return NSRect(x: round(caretX), y: drawRect.minY + lineFrag.minY + 1, width: 1.5, height: max(12, lineFrag.height - 2))
     }
 
     // MARK: - Construction de lignes et parsing
@@ -671,7 +850,9 @@ enum TableRenderer {
         quotePrefixLength: Int = 0,
         nsText: NSString,
         expectedColumns: Int,
-        font: NSFont
+        font: NSFont,
+        editorColumnWidth: CGFloat = defaultEditorColumnWidth,
+        quoteDepth: Int = 0
     ) -> MarkdownTableBlock.RowLayout? {
         let lineString = nsText.substring(with: lineRange) as NSString
         var contentEnd = lineString.length
@@ -746,6 +927,14 @@ enum TableRenderer {
 
         guard rawColumns.count == expectedColumns else { return nil }
 
+        let quoteInset = CGFloat(min(max(0, quoteDepth), 6)) * BlockquoteRenderer.indentPerLevel
+        let effectiveWidth = max(40, editorColumnWidth - quoteInset)
+        let equalColWidth = effectiveWidth / CGFloat(max(1, expectedColumns))
+        let trailingPad = max(cellHorizontalPadding, activeCellTrailingReserve)
+        let innerWidth = max(24, equalColWidth - cellHorizontalPadding - trailingPad)
+        let baseLineHeight = ceil(font.ascender - font.descender + font.leading)
+        let measureSize = NSSize(width: innerWidth, height: CGFloat.greatestFiniteMagnitude)
+
         var cells: [MarkdownTableBlock.CellSpan] = []
 
         for (colIdx, raw) in rawColumns.enumerated() {
@@ -791,6 +980,22 @@ enum TableRenderer {
             let rendered = renderCellInlineMarkdown(cellText, baseFont: font)
             let renderedWidth = rendered.attributed.size().width
 
+            let wrappedHeight: CGFloat
+            if cellText.isEmpty {
+                wrappedHeight = baseLineHeight
+            } else {
+                let rawH = (cellText as NSString).boundingRect(
+                    with: measureSize,
+                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                    attributes: [.font: font]
+                ).height
+                let styledH = rendered.attributed.boundingRect(
+                    with: measureSize,
+                    options: [.usesLineFragmentOrigin, .usesFontLeading]
+                ).height
+                wrappedHeight = max(baseLineHeight, ceil(max(rawH, styledH)))
+            }
+
             cells.append(MarkdownTableBlock.CellSpan(
                 columnIndex: colIdx,
                 text: cellText,
@@ -801,7 +1006,8 @@ enum TableRenderer {
                 contentRange: contentRange,
                 trailingSpacesRange: trailingSpacesRange,
                 trailingPipeRange: trailingPipeRange,
-                renderedWidth: renderedWidth
+                renderedWidth: renderedWidth,
+                wrappedHeight: wrappedHeight
             ))
         }
 

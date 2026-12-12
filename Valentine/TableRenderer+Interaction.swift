@@ -271,13 +271,26 @@ extension TableRenderer {
             }
 
             guard let cell = targetRow?.cells.first(where: { $0.columnIndex == colIdx }) else { return }
+
+            if isHeader {
+                resolvedLocation = wrappedCharacterOffset(
+                    at: point,
+                    in: cell,
+                    table: table,
+                    tableRect: tableRect,
+                    headerBandHeight: max(0, headerBottomY - tableRect.minY),
+                    equalColWidth: equalColWidth
+                )
+                return
+            }
+
             let nsCellText = cell.text as NSString
             guard nsCellText.length > 0 else {
                 resolvedLocation = cell.contentRange.location
                 return
             }
 
-            let font = isHeader ? table.headerFont : table.regularFont
+            let font = table.regularFont
             let rawAttrs: [NSAttributedString.Key: Any] = [.font: font]
             let fullRawWidth = nsCellText.size(withAttributes: rawAttrs).width
             let alignment = colIdx < table.alignments.count ? table.alignments[colIdx] : .left
@@ -516,17 +529,29 @@ extension TableRenderer {
         let previousFocus = currentFocusLocation.map { min(max(cellStart, $0), cellEnd) } ?? clampedAnchor
 
         var resolvedDragLocation = previousFocus
-        forEachTableGeometry(in: textView, dirtyRect: nil) { candidateTable, tableRect, _, _, equalColWidth in
+        forEachTableGeometry(in: textView, dirtyRect: nil) { candidateTable, tableRect, lineRects, origin, equalColWidth in
             guard candidateTable.fullRange == table.fullRange else { return }
-            resolvedDragLocation = characterOffset(
-                forPointX: currentPoint.x,
-                in: targetCellInfo.cell,
-                isHeader: targetCellInfo.isHeader,
-                table: candidateTable,
-                tableRect: tableRect,
-                equalColWidth: equalColWidth,
-                currentFocusLocation: previousFocus
-            )
+
+            if targetCellInfo.isHeader {
+                let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
+                resolvedDragLocation = wrappedCharacterOffset(
+                    at: currentPoint,
+                    in: targetCellInfo.cell,
+                    table: candidateTable,
+                    tableRect: tableRect,
+                    headerBandHeight: max(0, headerBottomY - tableRect.minY),
+                    equalColWidth: equalColWidth
+                )
+            } else {
+                resolvedDragLocation = characterOffset(
+                    forPointX: currentPoint.x,
+                    in: targetCellInfo.cell,
+                    table: candidateTable,
+                    tableRect: tableRect,
+                    equalColWidth: equalColWidth,
+                    currentFocusLocation: previousFocus
+                )
+            }
         }
 
         activeDragFocusLocation = resolvedDragLocation
@@ -582,10 +607,70 @@ extension TableRenderer {
         return currentRow.cells.first.map { ($0, isHeader) }
     }
 
+    private static func wrappedCharacterOffset(
+        at point: NSPoint,
+        in cell: MarkdownTableBlock.CellSpan,
+        table: MarkdownTableBlock,
+        tableRect: NSRect,
+        headerBandHeight: CGFloat,
+        equalColWidth: CGFloat
+    ) -> Int {
+        let nsCellText = cell.text as NSString
+        guard nsCellText.length > 0 else { return cell.contentRange.location }
+
+        let colIdx = cell.columnIndex
+        let alignment = colIdx < table.alignments.count ? table.alignments[colIdx] : .left
+        let nsAlignment: NSTextAlignment = {
+            switch alignment {
+            case .left: return .left
+            case .center: return .center
+            case .right: return .right
+            }
+        }()
+
+        let trailingPad = max(cellHorizontalPadding, activeCellTrailingReserve)
+        let cellClipLeft = tableRect.minX + (CGFloat(colIdx) * equalColWidth) + cellHorizontalPadding
+        let cellClipWidth = max(10, equalColWidth - cellHorizontalPadding - trailingPad)
+
+        let paraStyle = NSMutableParagraphStyle()
+        paraStyle.alignment = nsAlignment
+        paraStyle.lineBreakMode = .byWordWrapping
+
+        let attr = NSAttributedString(
+            string: cell.text,
+            attributes: [
+                .font: table.headerFont,
+                .paragraphStyle: paraStyle
+            ]
+        )
+
+        let lineHeight = ceil(table.headerFont.ascender - table.headerFont.descender)
+        let textBounds = attr.boundingRect(
+            with: NSSize(width: cellClipWidth, height: CGFloat.greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading]
+        )
+        let textHeight = max(lineHeight, ceil(textBounds.height))
+        let drawY = tableRect.minY + max(0, (headerBandHeight - textHeight) / 2.0)
+
+        let localPoint = NSPoint(
+            x: max(0, min(point.x - cellClipLeft, cellClipWidth)),
+            y: max(0, min(point.y - drawY, textHeight))
+        )
+
+        let helper = makeWrappedCellLayoutHelper(attributedText: attr, containerWidth: cellClipWidth)
+        var fraction: CGFloat = 0
+        let charIdx = helper.layoutManager.characterIndex(
+            for: localPoint,
+            in: helper.textContainer,
+            fractionOfDistanceBetweenInsertionPoints: &fraction
+        )
+        let clampedOffset = max(0, min(charIdx + (fraction >= 0.5 ? 1 : 0), nsCellText.length))
+        return cell.contentRange.location + clampedOffset
+    }
+
     private static func characterOffset(
         forPointX pointX: CGFloat,
         in cell: MarkdownTableBlock.CellSpan,
-        isHeader: Bool,
         table: MarkdownTableBlock,
         tableRect: NSRect,
         equalColWidth: CGFloat,
@@ -594,7 +679,7 @@ extension TableRenderer {
         let nsCellText = cell.text as NSString
         guard nsCellText.length > 0 else { return cell.contentRange.location }
 
-        let font = isHeader ? table.headerFont : table.regularFont
+        let font = table.regularFont
         let rawAttrs: [NSAttributedString.Key: Any] = [.font: font]
         let fullRawWidth = nsCellText.size(withAttributes: rawAttrs).width
         let colIdx = cell.columnIndex
@@ -632,19 +717,20 @@ extension TableRenderer {
             : (cellClipLeft - scrollX)
 
         // Auto-défilement doux lorsque le pointeur approche ou dépasse les bords gauche/droit de la cellule
-                if fullRawWidth > cellClipWidth {
-                    let edgeZone: CGFloat = 10
-                    if pointX > cellClipRight - edgeZone && prevRawOffset < nsCellText.length {
-                        let overshoot = max(0, pointX - (cellClipRight - edgeZone))
-                        let step = min(nsCellText.length - prevRawOffset, min(2, max(1, Int(overshoot / 42.0) + 1)))
-                        return cell.contentRange.location + prevRawOffset + step
-                    }
-                    if pointX < cellClipLeft + edgeZone && prevRawOffset > 0 {
-                        let overshoot = max(0, (cellClipLeft + edgeZone) - pointX)
-                        let step = min(prevRawOffset, min(2, max(1, Int(overshoot / 42.0) + 1)))
-                        return cell.contentRange.location + prevRawOffset - step
-                    }
-                }
+        if fullRawWidth > cellClipWidth {
+            let edgeZone: CGFloat = 10
+            if pointX > cellClipRight - edgeZone && prevRawOffset < nsCellText.length {
+                let overshoot = max(0, pointX - (cellClipRight - edgeZone))
+                let step = min(nsCellText.length - prevRawOffset, min(2, max(1, Int(overshoot / 42.0) + 1)))
+                return cell.contentRange.location + prevRawOffset + step
+            }
+            if pointX < cellClipLeft + edgeZone && prevRawOffset > 0 {
+                let overshoot = max(0, (cellClipLeft + edgeZone) - pointX)
+                let step = min(prevRawOffset, min(2, max(1, Int(overshoot / 42.0) + 1)))
+                return cell.contentRange.location + prevRawOffset - step
+            }
+        }
+
         let clickOffsetX = pointX - baseDrawX
         if clickOffsetX <= 0 { return cell.contentRange.location }
         if clickOffsetX >= fullRawWidth { return NSMaxRange(cell.contentRange) }
