@@ -6,11 +6,34 @@ extension ValentineTextView {
     // MARK: - Collage et glisser-déposer d'images (JPG / PNG)
 
     override func paste(_ sender: Any?) {
-        if handleImagesFromPasteboard(NSPasteboard.general, at: selectedRange()) {
-            return
+            let sel = selectedRange()
+            if sel.length > 0 {
+                let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
+                if effectiveRange != sel {
+                    setSelectedRange(effectiveRange)
+                }
+            } else {
+                let adjustedLoc = HeadingRenderer.adjustedPasteLocation(for: sel, in: self)
+                if adjustedLoc != sel.location, let storage = textStorage {
+                    let nsText = storage.string as NSString
+                    if adjustedLoc == nsText.length && nsText.length > 0 && nsText.character(at: nsText.length - 1) != 10 {
+                        let targetRange = NSRange(location: adjustedLoc, length: 0)
+                        if shouldChangeText(in: targetRange, replacementString: "\n") {
+                            storage.replaceCharacters(in: targetRange, with: "\n")
+                            didChangeText()
+                        }
+                        setSelectedRange(NSRange(location: storage.length, length: 0))
+                    } else {
+                        setSelectedRange(NSRange(location: adjustedLoc, length: 0))
+                    }
+                }
+            }
+
+            if handleImagesFromPasteboard(NSPasteboard.general, at: selectedRange()) {
+                return
+            }
+            super.paste(sender)
         }
-        super.paste(sender)
-    }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         if canReadImageFromPasteboard(sender.draggingPasteboard) {
@@ -254,104 +277,66 @@ extension ValentineTextView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        let point = convert(event.locationInWindow, from: nil)
-        let clickedImage = ImageRenderer.renderedImage(at: point, in: self)
-        if let clickedImage {
-            window?.makeFirstResponder(self)
-            setSelectedRange(clickedImage.lineRange)
-            updateImageResizeHandles()
-            needsDisplay = true
-        }
-
-        guard let menu = super.menu(for: event) else { return nil }
-
-        menu.allowsContextMenuPlugIns = false
-
-        let blockedActions: Set<Selector> = [
-            #selector(NSFontManager.orderFrontFontPanel(_:)),
-            #selector(NSFontManager.addFontTrait(_:)),
-            #selector(NSFontManager.modifyFont(_:)),
-            #selector(NSTextView.orderFrontSubstitutionsPanel(_:)),
-            #selector(NSTextView.toggleSmartInsertDelete(_:)),
-            #selector(NSTextView.toggleAutomaticQuoteSubstitution(_:)),
-            #selector(NSTextView.toggleAutomaticDashSubstitution(_:)),
-            #selector(NSTextView.toggleAutomaticLinkDetection(_:)),
-            #selector(NSTextView.toggleAutomaticDataDetection(_:)),
-            #selector(NSTextView.toggleAutomaticTextReplacement(_:)),
-            #selector(NSResponder.uppercaseWord(_:)),
-            #selector(NSResponder.lowercaseWord(_:)),
-            #selector(NSResponder.capitalizeWord(_:)),
-            #selector(NSMenu.submenuAction(_:))
-        ]
-
-        menu.items.removeAll { item in
-            if let action = item.action, blockedActions.contains(action) {
-                return true
+            let point = convert(event.locationInWindow, from: nil)
+            let clickedImage = ImageRenderer.renderedImage(at: point, in: self)
+            if let clickedImage {
+                window?.makeFirstResponder(self)
+                setSelectedRange(clickedImage.lineRange)
+                updateImageResizeHandles()
+                needsDisplay = true
             }
-            if let submenu = item.submenu {
-                return submenu.items.contains { subItem in
-                    guard let subAction = subItem.action else { return false }
-                    return blockedActions.contains(subAction)
-                }
+
+            let menu = NSMenu(title: "")
+            menu.allowsContextMenuPlugIns = false
+
+            if let clickedImage {
+                let captionItem = NSMenuItem(
+                    title: "Modifier la légende…",
+                    action: #selector(editContextImageCaption(_:)),
+                    keyEquivalent: ""
+                )
+                captionItem.target = self
+
+                let resetSizeItem = NSMenuItem(
+                    title: "Taille par défaut",
+                    action: #selector(resetContextImageSize(_:)),
+                    keyEquivalent: ""
+                )
+                resetSizeItem.target = self
+                resetSizeItem.isEnabled = ValentineImageStore.shared.customDisplayWidth(for: clickedImage.rawPath) != nil
+
+                let copyImageItem = NSMenuItem(
+                    title: "Copier l'image",
+                    action: #selector(copyContextImage(_:)),
+                    keyEquivalent: ""
+                )
+                copyImageItem.target = self
+                copyImageItem.representedObject = clickedImage.resolvedURL
+
+                let revealItem = NSMenuItem(
+                    title: "Révéler dans le Finder",
+                    action: #selector(revealContextImageInFinder(_:)),
+                    keyEquivalent: ""
+                )
+                revealItem.target = self
+                revealItem.representedObject = clickedImage.resolvedURL
+
+                menu.addItem(captionItem)
+                menu.addItem(resetSizeItem)
+                menu.addItem(copyImageItem)
+                menu.addItem(revealItem)
+                menu.addItem(NSMenuItem.separator())
             }
-            return false
+
+            let cutItem = NSMenuItem(title: "Couper", action: #selector(cut(_:)), keyEquivalent: "")
+            let copyItem = NSMenuItem(title: "Copier", action: #selector(copy(_:)), keyEquivalent: "")
+            let pasteItem = NSMenuItem(title: "Coller", action: #selector(paste(_:)), keyEquivalent: "")
+            menu.addItem(cutItem)
+            menu.addItem(copyItem)
+            menu.addItem(pasteItem)
+
+            return menu
         }
-
-        if let clickedImage {
-            let captionItem = NSMenuItem(
-                title: "Modifier la légende…",
-                action: #selector(editContextImageCaption(_:)),
-                keyEquivalent: ""
-            )
-            captionItem.target = self
-
-            let resetSizeItem = NSMenuItem(
-                title: "Taille par défaut",
-                action: #selector(resetContextImageSize(_:)),
-                keyEquivalent: ""
-            )
-            resetSizeItem.target = self
-            resetSizeItem.isEnabled = ValentineImageStore.shared.customDisplayWidth(for: clickedImage.rawPath) != nil
-
-            let copyImageItem = NSMenuItem(
-                title: "Copier l'image",
-                action: #selector(copyContextImage(_:)),
-                keyEquivalent: ""
-            )
-            copyImageItem.target = self
-            copyImageItem.representedObject = clickedImage.resolvedURL
-
-            let revealItem = NSMenuItem(
-                title: "Révéler dans le Finder",
-                action: #selector(revealContextImageInFinder(_:)),
-                keyEquivalent: ""
-            )
-            revealItem.target = self
-            revealItem.representedObject = clickedImage.resolvedURL
-
-            menu.insertItem(NSMenuItem.separator(), at: 0)
-            menu.insertItem(revealItem, at: 0)
-            menu.insertItem(copyImageItem, at: 0)
-            menu.insertItem(resetSizeItem, at: 0)
-            menu.insertItem(captionItem, at: 0)
-        }
-
-        var index = 0
-        while index < menu.items.count {
-            let isCurrentSeparator = menu.items[index].isSeparatorItem
-            let isPrevSeparator = index > 0 && menu.items[index - 1].isSeparatorItem
-            if isCurrentSeparator && (index == 0 || isPrevSeparator) {
-                menu.removeItem(at: index)
-            } else {
-                index += 1
-            }
-        }
-        while menu.items.last?.isSeparatorItem == true {
-            menu.removeItem(at: menu.items.count - 1)
-        }
-
-        return menu
-    }
 
     // MARK: - Raccourcis clavier d'édition (⌥↑ / ⌥↓, ⌘/ et auto-fermeture)
 
