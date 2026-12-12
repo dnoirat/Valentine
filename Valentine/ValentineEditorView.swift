@@ -970,37 +970,44 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 }
             }
 
-            if isSmartEmDashEnabled, replacementString == " " {
-                let fullText = textStorage.string
-                let nsText = fullText as NSString
-                let loc = affectedCharRange.location
+            if isSmartEmDashEnabled, (replacementString == " " || replacementString == "\n") {
+                            let fullText = textStorage.string
+                            let nsText = fullText as NSString
+                            let loc = affectedCharRange.location
 
-                var hyphenCount = 0
-                while loc - hyphenCount > 0 && nsText.character(at: (loc - hyphenCount) - 1) == 45 {
-                    hyphenCount += 1
-                }
+                            var hyphenCount = 0
+                            while loc - hyphenCount > 0 && nsText.character(at: (loc - hyphenCount) - 1) == 45 {
+                                hyphenCount += 1
+                            }
 
-                if (2...4).contains(hyphenCount),
-                   !isLocationInsideCode(loc, in: fullText, nsText: nsText),
-                   !isTableLine(at: loc, in: nsText) {
-                    let replacement: String
-                    switch hyphenCount {
-                    case 2:
-                        replacement = "– "
-                    case 3:
-                        replacement = "— "
-                    default: // 4
-                        replacement = "---- \n"
-                    }
+                            if (2...4).contains(hyphenCount),
+                               !isLocationInsideCode(loc, in: fullText, nsText: nsText),
+                               !isTableLine(at: loc, in: nsText) {
+                                if hyphenCount == 4 {
+                                    let lineRange = nsText.lineRange(for: NSRange(location: loc, length: 0))
+                                    let prefixBeforeHyphens = nsText.substring(
+                                        with: NSRange(location: lineRange.location, length: (loc - hyphenCount) - lineRange.location)
+                                    )
+                                    let isValidRulePrefix = prefixBeforeHyphens.allSatisfy { $0 == " " || $0 == "\t" || $0 == ">" }
+                                    guard isValidRulePrefix else { return true }
 
-                    let targetRange = NSRange(
-                        location: loc - hyphenCount,
-                        length: affectedCharRange.length + hyphenCount
-                    )
-                    applyTypographicReplacement(replacement, to: targetRange, in: textView, textStorage: textStorage)
-                    return false
-                }
-            }
+                                    let targetRange = NSRange(
+                                        location: loc - hyphenCount,
+                                        length: affectedCharRange.length + hyphenCount
+                                    )
+                                    applyTypographicReplacement("----\n\n", to: targetRange, in: textView, textStorage: textStorage)
+                                    return false
+                                } else if replacementString == " " {
+                                    let replacement = (hyphenCount == 2) ? "– " : "— "
+                                    let targetRange = NSRange(
+                                        location: loc - hyphenCount,
+                                        length: affectedCharRange.length + hyphenCount
+                                    )
+                                    applyTypographicReplacement(replacement, to: targetRange, in: textView, textStorage: textStorage)
+                                    return false
+                                }
+                            }
+                        }
 
             if isTypographicApostropheEnabled && replacementString == "'" {
                 let fullText = textStorage.string
