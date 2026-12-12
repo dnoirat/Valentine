@@ -822,6 +822,84 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         if TableRenderer.handleHorizontalArrow(direction: 1, extendSelection: true, in: self) { return }
         super.moveRightAndModifySelection(sender)
     }
+    
+    override func copy(_ sender: Any?) {
+            let sel = selectedRange()
+            guard sel.length > 0, let storage = textStorage else {
+                super.copy(sender)
+                return
+            }
+
+            let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
+            let nsText = storage.string as NSString
+            guard effectiveRange.location >= 0, NSMaxRange(effectiveRange) <= nsText.length else {
+                super.copy(sender)
+                return
+            }
+
+            let markdownBlock = nsText.substring(with: effectiveRange)
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(markdownBlock, forType: .string)
+        }
+
+        override func cut(_ sender: Any?) {
+            let sel = selectedRange()
+            guard sel.length > 0, let storage = textStorage else {
+                super.cut(sender)
+                return
+            }
+
+            let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
+            let nsText = storage.string as NSString
+            guard effectiveRange.location >= 0, NSMaxRange(effectiveRange) <= nsText.length else {
+                super.cut(sender)
+                return
+            }
+
+            let markdownBlock = nsText.substring(with: effectiveRange)
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(markdownBlock, forType: .string)
+
+            if shouldChangeText(in: effectiveRange, replacementString: "") {
+                HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
+                storage.replaceCharacters(in: effectiveRange, with: "")
+                didChangeText()
+            }
+        }
+
+        override func deleteBackward(_ sender: Any?) {
+            let sel = selectedRange()
+            if sel.length > 0 {
+                let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
+                if effectiveRange != sel, let storage = textStorage {
+                    if shouldChangeText(in: effectiveRange, replacementString: "") {
+                        HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
+                        storage.replaceCharacters(in: effectiveRange, with: "")
+                        didChangeText()
+                    }
+                    return
+                }
+            }
+            super.deleteBackward(sender)
+        }
+
+        override func deleteForward(_ sender: Any?) {
+            let sel = selectedRange()
+            if sel.length > 0 {
+                let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
+                if effectiveRange != sel, let storage = textStorage {
+                    if shouldChangeText(in: effectiveRange, replacementString: "") {
+                        HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
+                        storage.replaceCharacters(in: effectiveRange, with: "")
+                        didChangeText()
+                    }
+                    return
+                }
+            }
+            super.deleteForward(sender)
+        }
 
     private static let taskListContinuationRegex = try! NSRegularExpression(
         pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+])[ \t]+\[([ xX])\][ \t]+(.*)$"#

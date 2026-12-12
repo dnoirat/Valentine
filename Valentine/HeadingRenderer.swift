@@ -153,6 +153,77 @@ enum HeadingRenderer {
         collapsedHeadingOffsets[id]?.subtract(toUnfold)
         return true
     }
+    
+    /// Étend une sélection non vide pour englober l'intégralité des sections de titres repliés qu'elle touche.
+        static func expandedSelectionRange(for selection: NSRange, in textView: NSTextView) -> NSRange {
+            guard selection.length > 0,
+                  let textStorage = textView.textStorage else {
+                return selection
+            }
+
+            let id = ObjectIdentifier(textView)
+            guard let offsets = collapsedHeadingOffsets[id], !offsets.isEmpty else {
+                return selection
+            }
+
+            let nsText = textStorage.string as NSString
+            guard nsText.length > 0 else { return selection }
+
+            let allHeadings = scanHeadings(in: nsText)
+            var effectiveStart = selection.location
+            var effectiveEnd = NSMaxRange(selection)
+
+            for (index, item) in allHeadings.enumerated() where offsets.contains(item.lineRange.location) {
+                let sectionEnd = fullSectionEnd(forHeadingAt: index, in: allHeadings, textLength: nsText.length)
+                let headingSectionRange = NSRange(
+                    location: item.lineRange.location,
+                    length: max(item.fullLineRange.length, sectionEnd - item.lineRange.location)
+                )
+
+                // Si la sélection touche la ligne du titre replié (ou son contenu masqué), englober toute la section
+                if NSIntersectionRange(selection, headingSectionRange).length > 0 {
+                    effectiveStart = min(effectiveStart, headingSectionRange.location)
+                    effectiveEnd = max(effectiveEnd, NSMaxRange(headingSectionRange))
+                }
+            }
+
+            return NSRange(location: effectiveStart, length: max(0, effectiveEnd - effectiveStart))
+        }
+
+        /// Si le curseur est placé sur un titre replié (ex. en fin de ligne), redirige l'insertion après toute la section repliée.
+        static func adjustedPasteLocation(for selection: NSRange, in textView: NSTextView) -> Int {
+            guard let textStorage = textView.textStorage else { return selection.location }
+            let id = ObjectIdentifier(textView)
+            guard let offsets = collapsedHeadingOffsets[id], !offsets.isEmpty else {
+                return selection.location
+            }
+
+            let nsText = textStorage.string as NSString
+            guard nsText.length > 0 else { return selection.location }
+
+            let allHeadings = scanHeadings(in: nsText)
+            for (index, item) in allHeadings.enumerated() where offsets.contains(item.lineRange.location) {
+                let sectionEnd = fullSectionEnd(forHeadingAt: index, in: allHeadings, textLength: nsText.length)
+                // Curseur au milieu ou à la fin de la ligne du titre replié -> coller après le bloc replié complet
+                if selection.location > item.lineRange.location && selection.location <= sectionEnd {
+                    return sectionEnd
+                }
+            }
+            return selection.location
+        }
+
+        private static func fullSectionEnd(forHeadingAt idx: Int, in headings: [ScannedHeading], textLength: Int) -> Int {
+            guard idx >= 0, idx < headings.count else { return textLength }
+            let current = headings[idx]
+            if idx + 1 < headings.count {
+                for nextIdx in (idx + 1)..<headings.count {
+                    if headings[nextIdx].level <= current.level {
+                        return headings[nextIdx].lineRange.location
+                    }
+                }
+            }
+            return textLength
+        }
 
     /// Retourne le rectangle cliquable du triangle d'un titre donné.
     static func badgeRect(for heading: ValentineRenderedHeading, in textView: NSTextView) -> NSRect? {
