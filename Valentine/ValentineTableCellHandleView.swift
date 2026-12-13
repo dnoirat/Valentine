@@ -14,11 +14,15 @@ enum ValentineFloatingHandlePalette {
         isActive: Bool
     ) -> Colors {
         let isHighlighted = isHovered || isActive
-        let ivory = NSColor(calibratedRed: 0.969, green: 0.953, blue: 0.910, alpha: 0.95)
+        let surface = ValentinePalette.dynamicNSColor(
+            light: NSColor(srgbRed: 236.0 / 255.0, green: 227.0 / 255.0, blue: 204.0 / 255.0, alpha: 0.96),
+            dark: NSColor(srgbRed: 24.0 / 255.0, green: 73.0 / 255.0, blue: 86.0 / 255.0, alpha: 0.96)
+        )
+        let onAccent = ValentinePalette.backgroundNS
         if isHighlighted {
-            return Colors(fill: accent, border: accent, icon: .white, glassTint: accent)
+            return Colors(fill: accent, border: accent, icon: onAccent, glassTint: accent)
         } else {
-            return Colors(fill: ivory, border: accent.withAlphaComponent(0.45), icon: accent, glassTint: ivory)
+            return Colors(fill: surface, border: accent.withAlphaComponent(0.45), icon: accent, glassTint: surface)
         }
     }
 }

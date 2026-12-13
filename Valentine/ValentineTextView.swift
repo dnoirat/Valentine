@@ -825,7 +825,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             if let heading = storage.attribute(.valentineHeading, at: probeIndex, effectiveRange: &effectiveHeadingRange) as? ValentineRenderedHeading {
                 var attrs = storage.attributes(at: effectiveHeadingRange.location, effectiveRange: nil)
                 attrs[.font] = HeadingRenderer.headingFont(for: heading.level, snapshot: snapshot)
-                attrs[.foregroundColor] = snapshot.textColor
+                attrs[.foregroundColor] = ValentinePalette.headingNS(for: heading.level)
                 attrs.removeValue(forKey: .valentineHeading)
                 attrs.removeValue(forKey: .valentineFolded)
                 typingAttributes = attrs
