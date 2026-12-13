@@ -53,6 +53,39 @@ enum ValentinePalette {
         light: NSColor(calibratedRed: 0.141, green: 0.141, blue: 0.133, alpha: 1.0),
         dark: NSColor(calibratedRed: 0.902, green: 0.894, blue: 0.871, alpha: 1.0)
     )
+    
+    // MARK: - Atténuation de l'éblouissement (Mode clair)
+
+        // Papier albâtre standard (#FAF9F6) -> Papier chaud anti-éblouissement (#EDE9DF)
+        static func lightPaperNS(glareReduction: Double) -> NSColor {
+            let t = CGFloat(min(max(glareReduction, 0.0), 1.0))
+            let r = 0.980 + (0.929 - 0.980) * t
+            let g = 0.976 + (0.914 - 0.976) * t
+            let b = 0.965 + (0.875 - 0.965) * t
+            return NSColor(calibratedRed: r, green: g, blue: b, alpha: 1.0)
+        }
+
+        static func lightPaperHex(glareReduction: Double) -> String {
+            let t = min(max(glareReduction, 0.0), 1.0)
+            let r = Int(round((0.980 + (0.929 - 0.980) * t) * 255))
+            let g = Int(round((0.976 + (0.914 - 0.976) * t) * 255))
+            let b = Int(round((0.965 + (0.875 - 0.965) * t) * 255))
+            return String(format: "#%02X%02X%02X", r, g, b)
+        }
+
+        static func backgroundNS(glareReduction: Double) -> NSColor {
+            dynamicNSColor(
+                light: lightPaperNS(glareReduction: glareReduction),
+                dark: NSColor(calibratedRed: 0.078, green: 0.078, blue: 0.075, alpha: 1.0)
+            )
+        }
+
+        static func floatingBarBackground(glareReduction: Double) -> Color {
+            dynamicColor(
+                light: lightPaperNS(glareReduction: glareReduction),
+                dark: NSColor(calibratedRed: 0.118, green: 0.118, blue: 0.114, alpha: 1.0)
+            )
+        }
 
     // MARK: - Blocs, surlignages & filets
 

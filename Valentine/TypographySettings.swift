@@ -90,6 +90,24 @@ enum ValentineColumnWidthPreset: Int, CaseIterable, Identifiable {
     }
 }
 
+enum ValentineWhiteGlarePreset: Int, CaseIterable, Identifiable {
+    case off = 0
+    case subtle = 25
+    case medium = 50
+    case warm = 75
+    case high = 100
+
+    var id: Int { rawValue }
+
+    var label: String {
+        rawValue == 0 ? "Standard" : "-\(rawValue) %"
+    }
+
+    var factor: Double {
+        Double(rawValue) / 100.0
+    }
+}
+
 enum ValentineFontFamily: String, CaseIterable, Identifiable {
     case courierPrime = "courierPrime"
 
@@ -163,6 +181,7 @@ struct ValentineTypographySnapshot: Equatable {
     let firstLineIndentPoints: CGFloat
     let maxColumnWidth: CGFloat
     let alwaysUseLightTheme: Bool
+    let whiteGlareReduction: Double
     let isFormattingBarVisible: Bool
     let isTypewriterScrollingEnabled: Bool
     let isTaskAutoSortEnabled: Bool
@@ -191,13 +210,16 @@ struct ValentineTypographySnapshot: Equatable {
         alwaysUseLightTheme ? .light : nil
     }
 
-    var backgroundColor: NSColor { ValentinePalette.backgroundNS }
+    var backgroundColor: NSColor {
+        ValentinePalette.backgroundNS(glareReduction: whiteGlareReduction)
+    }
+
     var textColor: NSColor { ValentinePalette.textNS }
     var secondaryTextColor: NSColor { ValentinePalette.secondaryTextNS }
     var syntaxColor: NSColor { ValentinePalette.syntaxNS }
     var codeFillColor: NSColor { ValentinePalette.codeFillNS }
     var accentColor: NSColor { ValentinePalette.accentNS }
-    var insertionPointColor: NSColor { ValentinePalette.accentNS }
+    var insertionPointColor: NSColor { ValentinePalette.olivettiRedNS }
     var highlightFillColor: NSColor { ValentinePalette.highlightFillNS }
     var highlightTextColor: NSColor { ValentinePalette.accentNS }
     var borderColor: NSColor { ValentinePalette.borderNS }
@@ -205,7 +227,11 @@ struct ValentineTypographySnapshot: Equatable {
     var tableHeaderFillColor: NSColor { ValentinePalette.tableHeaderFillNS }
     var tableAlternatingRowColor: NSColor { ValentinePalette.tableAlternatingRowNS }
     var tableInnerGridColor: NSColor { ValentinePalette.tableInnerGridNS }
-    var floatingBarBackgroundColor: Color { ValentinePalette.floatingBarBackground }
+
+    var floatingBarBackgroundColor: Color {
+        ValentinePalette.floatingBarBackground(glareReduction: whiteGlareReduction)
+    }
+
     var floatingBarBorderColor: Color { ValentinePalette.floatingBarBorder }
 
     var accentHexString: String {
@@ -226,7 +252,7 @@ struct ValentineTypographySnapshot: Equatable {
         let font = ValentineFontFamily.courierPrime.makeFont(size: size)
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
         let spacing = max(0, round(lineHeight * (ValentineLineSpacingPreset.oneHalf.multiplier - 1.0)))
-        let pSpacing = round(size * ValentineParagraphSpacingPreset.half.multiplier)
+        let pSpacing = round(size * ValentineParagraphSpacingPreset.none.multiplier)
         let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
         let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
         return ValentineTypographySnapshot(
@@ -238,6 +264,7 @@ struct ValentineTypographySnapshot: Equatable {
             firstLineIndentPoints: 0,
             maxColumnWidth: columnWidth,
             alwaysUseLightTheme: false,
+            whiteGlareReduction: 0.0,
             isFormattingBarVisible: false,
             isTypewriterScrollingEnabled: false,
             isTaskAutoSortEnabled: false,
@@ -262,6 +289,7 @@ final class ValentineTypographySettings: ObservableObject {
         static let firstLineIndentPreset = "valentine.typography.firstLineIndentPreset"
         static let columnWidthPreset = "valentine.typography.columnWidthPreset"
         static let alwaysUseLightTheme = "valentine.typography.alwaysUseLightTheme"
+        static let whiteGlarePreset = "valentine.typography.whiteGlarePreset"
         static let formattingBarVisible = "valentine.typography.formattingBarVisible"
         static let typewriterScrolling = "valentine.typography.typewriterScrolling"
         static let taskAutoSort = "valentine.typography.taskAutoSort"
@@ -305,6 +333,12 @@ final class ValentineTypographySettings: ObservableObject {
     @Published var alwaysUseLightTheme: Bool {
         didSet {
             UserDefaults.standard.set(alwaysUseLightTheme, forKey: Keys.alwaysUseLightTheme)
+        }
+    }
+
+    @Published var whiteGlarePreset: ValentineWhiteGlarePreset {
+        didSet {
+            UserDefaults.standard.set(whiteGlarePreset.rawValue, forKey: Keys.whiteGlarePreset)
         }
     }
 
@@ -372,9 +406,8 @@ final class ValentineTypographySettings: ObservableObject {
            let savedParagraphSpacing = ValentineParagraphSpacingPreset(rawValue: rawParagraphSpacing) {
             self.paragraphSpacingPreset = savedParagraphSpacing
         } else {
-            self.paragraphSpacingPreset = .half
+            self.paragraphSpacingPreset = .none
         }
-
         if defaults.object(forKey: Keys.firstLineIndentPreset) != nil,
            let savedIndent = ValentineFirstLineIndentPreset(rawValue: defaults.integer(forKey: Keys.firstLineIndentPreset)) {
             self.firstLineIndentPreset = savedIndent
@@ -390,6 +423,14 @@ final class ValentineTypographySettings: ObservableObject {
         }
 
         self.alwaysUseLightTheme = defaults.bool(forKey: Keys.alwaysUseLightTheme)
+
+        if defaults.object(forKey: Keys.whiteGlarePreset) != nil,
+           let savedGlare = ValentineWhiteGlarePreset(rawValue: defaults.integer(forKey: Keys.whiteGlarePreset)) {
+            self.whiteGlarePreset = savedGlare
+        } else {
+            self.whiteGlarePreset = .off
+        }
+
         self.isFormattingBarVisible = defaults.bool(forKey: Keys.formattingBarVisible)
         self.isTypewriterScrollingEnabled = defaults.bool(forKey: Keys.typewriterScrolling)
         self.isTaskAutoSortEnabled = defaults.bool(forKey: Keys.taskAutoSort)
@@ -442,6 +483,7 @@ final class ValentineTypographySettings: ObservableObject {
             firstLineIndentPoints: indentPoints,
             maxColumnWidth: columnWidth,
             alwaysUseLightTheme: alwaysUseLightTheme,
+            whiteGlareReduction: whiteGlarePreset.factor,
             isFormattingBarVisible: isFormattingBarVisible,
             isTypewriterScrollingEnabled: isTypewriterScrollingEnabled,
             isTaskAutoSortEnabled: isTaskAutoSortEnabled,
@@ -473,10 +515,11 @@ final class ValentineTypographySettings: ObservableObject {
     func resetAppearanceToDefaults() {
         sizePreset = .m
         lineSpacingPreset = .oneHalf
-        paragraphSpacingPreset = .half
+        paragraphSpacingPreset = .none
         firstLineIndentPreset = .none
         columnWidthPreset = .sixtyFour
         alwaysUseLightTheme = false
+        whiteGlarePreset = .off
     }
 
     func resetWritingToDefaults() {

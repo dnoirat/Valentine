@@ -71,7 +71,6 @@ struct ValentineSettingsView: View {
         return ValentinePalette.accent(for: effectiveColorScheme)
     }
 
-
     private var effectiveColorScheme: ColorScheme {
         _ = systemAppearanceTick
         if let explicitScheme = typography.effectiveColorScheme {
@@ -83,7 +82,7 @@ struct ValentineSettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Barre d'onglets personnalisée avec accent rouge Valentine
+            // Barre d'onglets personnalisée
             HStack(spacing: 8) {
                 ForEach(ValentineSettingsTab.allCases, id: \.self) { tab in
                     let isSelected = navigation.selectedTab == tab
@@ -194,6 +193,7 @@ private struct ValentineAppearanceSettingsTab: View {
 
     private let inactiveLabelColor = Color.secondary.opacity(0.6)
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
+    private let whiteGlarePresets = ValentineWhiteGlarePreset.allCases
     private let sizePresets = ValentineFontSizePreset.allCases
     private let spacingPresets = ValentineLineSpacingPreset.allCases
     private let columnWidthPresets = ValentineColumnWidthPreset.allCases
@@ -203,10 +203,31 @@ private struct ValentineAppearanceSettingsTab: View {
     private var isDefaultAppearance: Bool {
         typography.sizePreset == .m
             && typography.lineSpacingPreset == .oneHalf
-            && typography.paragraphSpacingPreset == .half
+            && typography.paragraphSpacingPreset == .none
             && typography.columnWidthPreset == .sixtyFour
             && typography.firstLineIndentPreset == .none
             && !typography.alwaysUseLightTheme
+            && typography.whiteGlarePreset == .off
+    }
+
+    private var whiteGlareIndex: Int {
+        whiteGlarePresets.firstIndex(of: typography.whiteGlarePreset) ?? 0
+    }
+
+    private var whiteGlareIndexBinding: Binding<Double> {
+        Binding(
+            get: { Double(whiteGlareIndex) },
+            set: { newValue in
+                let index = min(max(Int(newValue.rounded()), 0), whiteGlarePresets.count - 1)
+                let targetPreset = whiteGlarePresets[index]
+                guard targetPreset != typography.whiteGlarePreset else { return }
+                DispatchQueue.main.async {
+                    withAnimation(tactileSpring) {
+                        typography.whiteGlarePreset = targetPreset
+                    }
+                }
+            }
+        )
     }
 
     private var paragraphSpacingIndex: Int {
@@ -331,6 +352,25 @@ private struct ValentineAppearanceSettingsTab: View {
                         .toggleStyle(.switch)
                         .controlSize(.small)
                         .tint(accentColor)
+                }
+
+                Divider()
+                    .opacity(0.45)
+
+                settingBlock(
+                    title: "Atténuation du blanc",
+                    value: typography.whiteGlarePreset.label
+                ) {
+                    tickSlider(
+                        value: whiteGlareIndexBinding,
+                        labels: whiteGlarePresets.map { $0 == .off ? "0 %" : "-\($0.rawValue) %" },
+                        selectedIndex: whiteGlareIndex,
+                        onSelect: { index in
+                            withAnimation(tactileSpring) {
+                                typography.whiteGlarePreset = whiteGlarePresets[index]
+                            }
+                        }
+                    )
                 }
             }
 
