@@ -14,7 +14,21 @@ final class ValentineLockableClipView: NSClipView {
 }
 
 final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
-    var activeDocumentURL: URL?
+    var activeDocumentURL: URL? {
+        didSet {
+            guard oldValue != activeDocumentURL else { return }
+            hoveredImagePath = nil
+            activeResizeSession = nil
+            hoveredTableCellContext = nil
+            if let lockableClip = enclosingScrollView?.contentView as? ValentineLockableClipView {
+                lockableClip.lockedOriginY = nil
+            }
+            updateImageResizeHandles()
+            updateTableCellHandle()
+            needsDisplay = true
+        }
+    }
+
     var onRequestImageLayoutRefresh: ((NSRange) -> Void)?
     var onToggleHeadingFold: ((NSPoint) -> Bool)?
 
@@ -46,7 +60,6 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
         }
     }
-
     private let minimumHorizontalInset: CGFloat = 52
     private let defaultVerticalInset: CGFloat = 28
     private var columnOriginX: CGFloat = 52
@@ -765,6 +778,40 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         super.didChangeText()
         syncHeadingTypingAttributesIfNeeded()
     }
+    
+    func applyOpenedDocument(
+            text: String,
+            documentURL: URL?,
+            highlighter: MarkdownHighlighter
+        ) {
+            activeDocumentURL = documentURL
+            let columnWidth = textContainer?.size.width ?? maxColumnWidth
+
+            if let storage = textStorage {
+                storage.beginEditing()
+                storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
+                storage.endEditing()
+
+                setSelectedRange(NSRange(location: 0, length: 0))
+                highlighter.highlight(
+                    storage,
+                    editedRange: nil,
+                    selectedRange: NSRange(location: 0, length: 0),
+                    editorColumnWidth: columnWidth,
+                    documentURL: documentURL,
+                    in: self
+                )
+            } else {
+                string = text
+            }
+
+            updateCenteredColumnInset()
+            updateNativeInsertionIndicatorVisibility()
+            updateImageResizeHandles()
+            updateTableCellHandle()
+            scrollToBeginningOfDocument(nil)
+            needsDisplay = true
+        }
 
     func syncHeadingTypingAttributesIfNeeded() {
         guard let storage = textStorage, storage.length > 0 else { return }

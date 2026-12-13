@@ -373,114 +373,132 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
-        let fileChanged = context.coordinator.fileURL?.standardizedFileURL != fileURL?.standardizedFileURL
-        let previewJustClosed = context.coordinator.wasPreviewModeEnabled && !isPreviewModeEnabled
-        context.coordinator.wasPreviewModeEnabled = isPreviewModeEnabled
-        context.coordinator.parent = self
-        context.coordinator.updateFileURL(fileURL)
-        guard let textView = nsView.documentView as? ValentineTextView else { return }
-        textView.activeDocumentURL = fileURL
-        findController.textView = textView
+            let fileChanged = context.coordinator.fileURL?.standardizedFileURL != fileURL?.standardizedFileURL
+            let previewJustClosed = context.coordinator.wasPreviewModeEnabled && !isPreviewModeEnabled
+            context.coordinator.wasPreviewModeEnabled = isPreviewModeEnabled
+            context.coordinator.parent = self
+            context.coordinator.updateFileURL(fileURL)
+            guard let textView = nsView.documentView as? ValentineTextView else { return }
+            textView.activeDocumentURL = fileURL
+            findController.textView = textView
 
-        if textView.hasMarkedText() {
-            return
-        }
-
-        let currentTypography = typography.snapshot
-        context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
-        context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
-        context.coordinator.isSmartEllipsisEnabled = currentTypography.isSmartEllipsisEnabled
-        context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
-
-        let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
-        let appearanceChanged = textView.appearance?.name != currentTypography.appearance?.name
-            || nsView.appearance?.name != currentTypography.appearance?.name
-
-        let textChanged: Bool
-        if !fileChanged,
-           let emitted = context.coordinator.lastEditorEmittedText,
-           emitted == text {
-            textChanged = false
-        } else {
-            textChanged = textView.string != text
-        }
-        context.coordinator.lastEditorEmittedText = nil
-
-        if previewJustClosed {
-            context.coordinator.applyScrollProgress(scrollProgress, to: textView)
-            textView.window?.makeFirstResponder(textView)
-        }
-
-        textView.linkTextAttributes = [
-            .foregroundColor: currentTypography.accentColor,
-            .underlineStyle: NSUnderlineStyle.single.rawValue,
-            .cursor: NSCursor.pointingHand
-        ]
-
-        guard typographyChanged || appearanceChanged || textChanged else { return }
-
-        context.coordinator.isUpdatingFromSwiftUI = true
-        defer { context.coordinator.isUpdatingFromSwiftUI = false }
-
-        if fileChanged {
-            HeadingRenderer.clearCollapsedState(in: textView)
-        }
-
-        if typographyChanged || appearanceChanged {
-            applyTypography(currentTypography, to: textView, in: nsView)
-            if let storage = textView.textStorage, storage.length > 0 {
-                context.coordinator.highlighter.highlight(
-                    storage,
-                    selectedRange: textView.selectedRange(),
-                    editorColumnWidth: currentTypography.maxColumnWidth,
-                    documentURL: fileURL,
-                    in: textView,
-                    onAsyncImageReady: { [weak textView] in
-                        textView?.needsDisplay = true
-                        textView?.updateImageResizeHandles()
-                    }
-                )
+            if !fileChanged && textView.hasMarkedText() {
+                return
             }
-            scheduleWindowAppearanceUpdate(currentTypography, for: textView)
-        }
 
-        if textChanged {
-            let currentSelection = textView.selectedRange()
-            textView.string = text
+            let currentTypography = typography.snapshot
+            context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
+            context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
+            context.coordinator.isSmartEllipsisEnabled = currentTypography.isSmartEllipsisEnabled
+            context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
 
-            let nsLen = (textView.string as NSString).length
-            let safeLocation = fileChanged ? 0 : min(currentSelection.location, nsLen)
-            let safeRange = NSRange(location: safeLocation, length: 0)
-            textView.setSelectedRange(safeRange)
+            let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
+            let appearanceChanged = textView.appearance?.name != currentTypography.appearance?.name
+                || nsView.appearance?.name != currentTypography.appearance?.name
 
-            if let storage = textView.textStorage {
-                let visibleCap = NSRange(location: 0, length: min(nsLen, 6_000))
-                context.coordinator.highlighter.highlight(
-                    storage,
-                    editedRange: visibleCap,
-                    selectedRange: safeRange,
-                    editorColumnWidth: currentTypography.maxColumnWidth,
-                    documentURL: fileURL,
-                    in: textView,
-                    onAsyncImageReady: { [weak textView] in
-                        textView?.needsDisplay = true
-                    }
-                )
+            let textChanged: Bool
+            if !fileChanged,
+               let emitted = context.coordinator.lastEditorEmittedText,
+               emitted == text {
+                textChanged = false
+            } else {
+                textChanged = textView.string != text
             }
+            context.coordinator.lastEditorEmittedText = nil
+
+            if previewJustClosed {
+                context.coordinator.applyScrollProgress(scrollProgress, to: textView)
+                textView.window?.makeFirstResponder(textView)
+            }
+
+            textView.linkTextAttributes = [
+                .foregroundColor: currentTypography.accentColor,
+                .underlineStyle: NSUnderlineStyle.single.rawValue,
+                .cursor: NSCursor.pointingHand
+            ]
+
+            guard fileChanged || typographyChanged || appearanceChanged || textChanged else { return }
+
+            context.coordinator.isUpdatingFromSwiftUI = true
+            defer { context.coordinator.isUpdatingFromSwiftUI = false }
 
             if fileChanged {
-                textView.scrollRangeToVisible(safeRange)
+                HeadingRenderer.clearCollapsedState(in: textView)
+                context.coordinator.resetForOpenedDocument()
             }
-            textView.centerCurrentLineIfNeeded(animated: false)
-            textView.needsDisplay = true
-        }
 
-        DispatchQueue.main.async { [weak textView] in
-            guard let textView else { return }
-            context.coordinator.updateTitlebarGlass(for: textView)
-            context.coordinator.updateActiveFormats(for: textView)
+            if typographyChanged || appearanceChanged {
+                applyTypography(currentTypography, to: textView, in: nsView)
+                if let storage = textView.textStorage, storage.length > 0 {
+                    context.coordinator.highlighter.highlight(
+                        storage,
+                        selectedRange: textView.selectedRange(),
+                        editorColumnWidth: currentTypography.maxColumnWidth,
+                        documentURL: fileURL,
+                        in: textView,
+                        onAsyncImageReady: { [weak textView] in
+                            textView?.needsDisplay = true
+                            textView?.updateImageResizeHandles()
+                        }
+                    )
+                }
+                scheduleWindowAppearanceUpdate(currentTypography, for: textView)
+            }
+
+            if fileChanged || textChanged {
+                let currentSelection = textView.selectedRange()
+                if textView.string != text {
+                    textView.string = text
+                }
+
+                let nsLen = (textView.string as NSString).length
+                let safeLocation = fileChanged ? 0 : min(currentSelection.location, nsLen)
+                let safeRange = NSRange(location: safeLocation, length: 0)
+                textView.setSelectedRange(safeRange)
+
+                if let storage = textView.textStorage, storage.length > 0 {
+                    let visibleCap = NSRange(location: 0, length: min(nsLen, 6_000))
+                    context.coordinator.highlighter.highlight(
+                        storage,
+                        editedRange: visibleCap,
+                        selectedRange: safeRange,
+                        editorColumnWidth: currentTypography.maxColumnWidth,
+                        documentURL: fileURL,
+                        in: textView,
+                        onAsyncImageReady: { [weak textView] in
+                            textView?.needsDisplay = true
+                            textView?.updateImageResizeHandles()
+                        }
+                    )
+                }
+
+                if let layoutManager = textView.layoutManager, let textContainer = textView.textContainer {
+                    let origin = textView.textContainerOrigin
+                    let visibleRect = textView.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)
+                    layoutManager.ensureLayout(forBoundingRect: visibleRect, in: textContainer)
+                }
+
+                textView.updateCenteredColumnInset()
+                textView.updateNativeInsertionIndicatorVisibility()
+                textView.updateImageResizeHandles()
+                textView.updateTableCellHandle()
+
+                if fileChanged {
+                    textView.scrollRangeToVisible(safeRange)
+                    textView.window?.makeFirstResponder(textView)
+                }
+                textView.centerCurrentLineIfNeeded(animated: false)
+                textView.needsLayout = true
+                textView.needsDisplay = true
+                context.coordinator.notifyDocumentReloaded(for: textView)
+            }
+
+            DispatchQueue.main.async { [weak textView] in
+                guard let textView else { return }
+                context.coordinator.updateTitlebarGlass(for: textView)
+                context.coordinator.updateActiveFormats(for: textView)
+            }
         }
-    }
 
     class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ValentineEditorRepresentable
@@ -796,6 +814,15 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 }
             }
         }
+        
+        func resetForOpenedDocument() {
+                    previousCaretLineRange = nil
+                    lastEditorEmittedText = nil
+                }
+
+        func notifyDocumentReloaded(for textView: NSTextView) {
+                    postSelectionChangeImmediately(for: textView)
+                }
 
         private func publishScrollProgress(for textView: NSTextView) {
             guard !parent.isPreviewModeEnabled,

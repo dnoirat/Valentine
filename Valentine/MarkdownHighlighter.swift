@@ -126,8 +126,8 @@ final class MarkdownHighlighter {
         options: [.anchorsMatchLines, .caseInsensitive]
     )
     private static let inlineTagRegex = try! NSRegularExpression(
-        pattern: #"(?:^|(?<=[\s(\[«]))#(?=[\p{L}\p{N}_/-]*\p{L})[\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_-]+)*"#
-    )
+            pattern: #"(?:^|(?<=[\s(\[«]))#(?:[\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*(?:/[\p{L}\p{N}_-]+)*|\d{1,4}(?:/\d{1,4})+)"#
+        )
 
     private struct TypographyMetrics {
         let baseFont: NSFont

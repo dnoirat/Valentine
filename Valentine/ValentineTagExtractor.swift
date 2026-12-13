@@ -10,7 +10,7 @@ struct ValentineDocumentTag: Identifiable, Equatable {
 
 enum ValentineTagExtractor {
     private static let inlineTagRegex = try! NSRegularExpression(
-        pattern: #"(?:^|(?<=[\s(\[«]))#(?=[\p{L}\p{N}_/-]*\p{L})[\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_-]+)*"#
+        pattern: #"(?:^|(?<=[\s(\[«]))#(?:[\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*(?:/[\p{L}\p{N}_-]+)*|\d{1,4}(?:/\d{1,4})+)"#
     )
     private static let inlineCodeRegex = try! NSRegularExpression(
         pattern: #"(?<!`|\\)`([^`\n]+)`(?!`)"#,
