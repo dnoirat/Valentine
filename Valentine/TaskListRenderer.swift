@@ -186,10 +186,51 @@ enum TaskListRenderer {
                 return false
             }
 
+            let scrollView = textView.enclosingScrollView
+            let clipView = scrollView?.contentView
+            let savedScrollOrigin = clipView?.bounds.origin
+            let lockableClip = clipView as? ValentineLockableClipView
+
+            // Verrouiller la position verticale pendant la réécriture de la case et le re-highlighting
+            if let savedScrollOrigin {
+                lockableClip?.lockedOriginY = savedScrollOrigin.y
+            }
+
+            // Si le curseur était resté en haut (ex. à 0 après ouverture), le placer en fin de contenu de la tâche cochée
+            // pour éviter qu'un scrollRangeToVisible ultérieur ne ramène la vue en haut du document.
+            let currentSel = textView.selectedRange()
+            let isSelectionVisible: Bool = {
+                guard let layoutManager = textView.layoutManager,
+                      let clipView else { return false }
+                let safeLoc = min(currentSel.location, max(0, storage.length - 1))
+                let glyphIndex = layoutManager.glyphIndexForCharacter(at: safeLoc)
+                let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil, withoutAdditionalLayout: true)
+                let viewY = lineRect.midY + textView.textContainerOrigin.y
+                return clipView.bounds.contains(NSPoint(x: clipView.bounds.midX, y: viewY))
+            }()
+
             storage.beginEditing()
             storage.replaceCharacters(in: item.checkboxRange, with: replacement)
             storage.endEditing()
+
+            if !isSelectionVisible {
+                let targetCursor = min(NSMaxRange(item.contentRange), storage.length)
+                textView.setSelectedRange(NSRange(location: targetCursor, length: 0))
+            }
+
             textView.didChangeText()
+
+            // Restaurer et déverrouiller le scroll après le cycle courant
+            DispatchQueue.main.async {
+                lockableClip?.lockedOriginY = nil
+                if let scrollView, let clipView, let savedScrollOrigin {
+                    let minScrollY = -clipView.contentInsets.top
+                    let maxScrollY = max(minScrollY, textView.bounds.height - clipView.bounds.height + clipView.contentInsets.bottom)
+                    let clampedY = min(max(savedScrollOrigin.y, minScrollY), maxScrollY)
+                    clipView.setBoundsOrigin(NSPoint(x: savedScrollOrigin.x, y: clampedY))
+                    scrollView.reflectScrolledClipView(clipView)
+                }
+            }
             textView.needsDisplay = true
 
             guard ValentineTypographySettings.shared.isTaskAutoSortEnabled else {
@@ -198,27 +239,37 @@ enum TaskListRenderer {
 
             let anchorLocation = item.lineRange.location
 
-            // Court délai (160 ms) pour voir la case se cocher en rouge avant le glissement
+            // Court délai (280 ms) pour voir la case se cocher en rouge avant le glissement
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak textView] in
                 guard let textView, let storage = textView.textStorage, storage.length > 0 else { return }
 
                 let clipView = textView.enclosingScrollView?.contentView
                 let savedScrollOrigin = clipView?.bounds.origin
+                let lockableClip = clipView as? ValentineLockableClipView
+                if let savedScrollOrigin {
+                    lockableClip?.lockedOriginY = savedScrollOrigin.y
+                }
 
                 if let movedRange = sortTaskListBlock(containingLineAt: anchorLocation, in: textView) {
                     textView.didChangeText()
 
-                    if let scrollView = textView.enclosingScrollView, let clipView, let savedScrollOrigin {
-                        let maxScrollY = max(
-                            -clipView.contentInsets.top,
-                            textView.bounds.height - clipView.bounds.height + clipView.contentInsets.bottom
-                        )
-                        let clampedY = min(max(savedScrollOrigin.y, -clipView.contentInsets.top), maxScrollY)
-                        clipView.setBoundsOrigin(NSPoint(x: savedScrollOrigin.x, y: clampedY))
-                        scrollView.reflectScrolledClipView(clipView)
+                    DispatchQueue.main.async {
+                        lockableClip?.lockedOriginY = nil
+                        if let scrollView = textView.enclosingScrollView, let clipView, let savedScrollOrigin {
+                            let minScrollY = -clipView.contentInsets.top
+                            let maxScrollY = max(
+                                minScrollY,
+                                textView.bounds.height - clipView.bounds.height + clipView.contentInsets.bottom
+                            )
+                            let clampedY = min(max(savedScrollOrigin.y, minScrollY), maxScrollY)
+                            clipView.setBoundsOrigin(NSPoint(x: savedScrollOrigin.x, y: clampedY))
+                            scrollView.reflectScrolledClipView(clipView)
+                        }
                     }
 
                     (textView as? ValentineTextView)?.flashMovedTaskGroup(at: movedRange)
+                } else {
+                    lockableClip?.lockedOriginY = nil
                 }
             }
 
