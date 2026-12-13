@@ -794,7 +794,6 @@ private struct ValentineFindCommands: Commands {
                 Button("Rechercher la sélection") {
                     NotificationCenter.default.post(name: .valentineUseSelectionForFind, object: nil)
                 }
-                .keyboardShortcut("e", modifiers: [.command, .shift])
             }
         }
     }

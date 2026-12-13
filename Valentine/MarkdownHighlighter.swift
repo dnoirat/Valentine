@@ -633,11 +633,10 @@ final class MarkdownHighlighter {
                 ], range: styledRange)
             }
 
-            self.hideRange(markerRange, in: textStorage)
             if quotePrefixRange.length > 0 {
-                          self.hideRange(quotePrefixRange, in: textStorage)
-                      }
-                      self.hideRange(markerRange, in: textStorage)
+                self.hideRange(quotePrefixRange, in: textStorage)
+            }
+            self.hideRange(markerRange, in: textStorage)
         }
 
         // 5. Règles horizontales (---- , ***, ___, y compris dans une citation)

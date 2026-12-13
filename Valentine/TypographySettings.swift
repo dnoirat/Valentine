@@ -182,18 +182,11 @@ struct ValentineTypographySnapshot: Equatable {
     let isTypographicApostropheEnabled: Bool
     let isSmartEllipsisEnabled: Bool
     let isSmartEmDashEnabled: Bool
-
+    
     private static var isSystemDark: Bool {
-        let match = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
-        return match == .darkAqua
-    }
-
-    private static func dynamicColor(light: NSColor, dark: NSColor) -> NSColor {
-        NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return isDark ? dark : light
+            let match = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
+            return match == .darkAqua
         }
-    }
 
     var appearance: NSAppearance? {
         alwaysUseLightTheme ? NSAppearance(named: .aqua) : nil

@@ -50,7 +50,6 @@ enum ImageRenderer {
     static let minDisplayWidth: CGFloat = 120
     static let maxDisplayHeight: CGFloat = 460
     static let handleSize: CGFloat = 24
-    static let borderColor = NSColor.labelColor.withAlphaComponent(0.16)
     static let selectionBorderColor = ValentinePalette.olivettiRedNS
 
     private static let standaloneImageRegex = try! NSRegularExpression(
