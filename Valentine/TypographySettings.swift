@@ -109,36 +109,29 @@ enum ValentineWhiteGlarePreset: Int, CaseIterable, Identifiable {
 }
 
 enum ValentineFontFamily: String, CaseIterable, Identifiable {
-    case courierPrime = "courierPrime"
+    case ptMono = "ptMono"
 
     var id: String { rawValue }
 
     var title: String {
-        "Courier Prime"
+        "PT Mono"
     }
 
     func makeFont(size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
         let isBold = weight.rawValue >= NSFont.Weight.semibold.rawValue
-        let postScriptName: String
-        switch (isBold, italic) {
-        case (false, false): postScriptName = "CourierPrime-Regular"
-        case (true, false):  postScriptName = "CourierPrime-Bold"
-        case (false, true):  postScriptName = "CourierPrime-Italic"
-        case (true, true):   postScriptName = "CourierPrime-BoldItalic"
-        }
-        if let customFont = NSFont(name: postScriptName, size: size) {
-            return customFont
-        }
-        let fallback = NSFont(name: "Courier Prime", size: size)
+        let postScriptName = isBold ? "PTMono-Bold" : "PTMono-Regular"
+
+        var base = NSFont(name: postScriptName, size: size)
+            ?? NSFont(name: "PT Mono", size: size)
             ?? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
-        var styled = fallback
-        if isBold {
-            styled = NSFontManager.shared.convert(styled, toHaveTrait: .boldFontMask)
+
+        if isBold && !base.fontDescriptor.symbolicTraits.contains(.bold) {
+            base = NSFontManager.shared.convert(base, toHaveTrait: .boldFontMask)
         }
         if italic {
-            styled = NSFontManager.shared.convert(styled, toHaveTrait: .italicFontMask)
+            base = NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask)
         }
-        return styled
+        return base
     }
 }
 
@@ -249,14 +242,14 @@ struct ValentineTypographySnapshot: Equatable {
 
     static let `default`: ValentineTypographySnapshot = {
         let size = ValentineFontSizePreset.m.points
-        let font = ValentineFontFamily.courierPrime.makeFont(size: size)
+        let font = ValentineFontFamily.ptMono.makeFont(size: size)
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
         let spacing = max(0, round(lineHeight * (ValentineLineSpacingPreset.oneHalf.multiplier - 1.0)))
         let pSpacing = round(size * ValentineParagraphSpacingPreset.none.multiplier)
         let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
         let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
         return ValentineTypographySnapshot(
-            fontFamily: .courierPrime,
+            fontFamily: .ptMono,
             headingFontFamily: .newYork,
             fontSize: size,
             lineSpacing: spacing,
@@ -279,7 +272,7 @@ struct ValentineTypographySnapshot: Equatable {
 final class ValentineTypographySettings: ObservableObject {
     static let shared = ValentineTypographySettings()
 
-    let fontFamily: ValentineFontFamily = .courierPrime
+    let fontFamily: ValentineFontFamily = .ptMono
     let headingFontFamily: ValentineHeadingFontFamily = .newYork
 
     private enum Keys {

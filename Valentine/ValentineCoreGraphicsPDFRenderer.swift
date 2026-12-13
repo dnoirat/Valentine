@@ -40,6 +40,9 @@ enum ValentineCoreGraphicsPDFRenderer {
     private static let inlineStrikeRegex = try! NSRegularExpression(pattern: #"~~([^~\n]+?)~~"#)
     private static let inlineUnderlineRegex = try! NSRegularExpression(pattern: #"(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#)
     private static let inlineHighlightRegex = try! NSRegularExpression(pattern: #"==([^=\n]+?)=="#)
+    private static let inlineTagRegex = try! NSRegularExpression(
+            pattern: #"(?:^|(?<=[\s(\[«]))#(?:[\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*(?:/[\p{L}\p{N}_-]+)*|\d{1,4}(?:/\d{1,4})+)"#
+        )
     private static let htmlKbdRegex = try! NSRegularExpression(pattern: #"<kbd>([^<\n]+)</kbd>"#, options: [.caseInsensitive])
     private static let htmlMarkRegex = try! NSRegularExpression(pattern: #"<mark>([^<\n]+)</mark>"#, options: [.caseInsensitive])
     private static let htmlSubRegex = try! NSRegularExpression(pattern: #"<sub>([^<\n]+)</sub>"#, options: [.caseInsensitive])
@@ -120,7 +123,7 @@ enum ValentineCoreGraphicsPDFRenderer {
         let boldFont = makePDFFont(size: baseSize, weight: .bold)
         let italicFont = makePDFFont(size: baseSize, weight: .regular, italic: true)
         let boldItalicFont = makePDFFont(size: baseSize, weight: .bold, italic: true)
-        let codeFont = ValentineFontFamily.courierPrime.makeFont(size: 9.5, weight: .regular)
+        let codeFont = ValentineFontFamily.ptMono.makeFont(size: 9.5, weight: .regular)
 
         let cursor = ValentinePDFPageCursor(
             context: ctx,
@@ -1184,6 +1187,19 @@ enum ValentineCoreGraphicsPDFRenderer {
                 mutable.replaceCharacters(in: match.range, with: inner)
             }
         }
+            
+            if workingText.contains("#") {
+                        let tagFont = ValentineFontFamily.ptMono.makeFont(size: max(8.0, baseFont.pointSize - 1.0), weight: .bold)
+                        applyRegex(inlineTagRegex) { match, mutable in
+                            let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range))
+                            inner.addAttributes([
+                                .font: tagFont,
+                                .foregroundColor: accentColor,
+                                .backgroundColor: inlineCodeFill
+                            ], range: NSRange(location: 0, length: inner.length))
+                            mutable.replaceCharacters(in: match.range, with: inner)
+                        }
+                    }
 
         for (tokenIndex, replacement) in protectedTokens.enumerated() {
             let token = "\u{E000}\(tokenIndex)\u{E001}"

@@ -24,8 +24,8 @@ enum ValentineMarkdownHTMLConverter {
         options: [.caseInsensitive]
     )
     private static let inlineTagRegex = try! NSRegularExpression(
-        pattern: #"(?:^|(?<=[\s(\[«]))#(?=[\p{L}\p{N}_/-]*\p{L})[\p{L}\p{N}_-]+(?:/[\p{L}\p{N}_-]+)*"#
-    )
+            pattern: #"(?:^|(?<=[\s(\[«]))#(?:[\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*(?:/[\p{L}\p{N}_-]+)*|\d{1,4}(?:/\d{1,4})+)"#
+        )
 
     static func convert(
         markdown: String,
@@ -1253,28 +1253,28 @@ enum ValentineMarkdownHTMLConverter {
           del, s {
             color: var(--secondary);
           }
-          kbd {
-            font-family: "Source Code Pro", "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
-            font-size: 0.84em;
-            color: var(--text);
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-bottom-width: 2px;
-            border-radius: 4px;
-            padding: 1px 6px;
-          }
+        kbd {
+                    font-family: "PT Mono", "SF Mono", Menlo, ui-monospace, monospace;
+                    font-size: 0.84em;
+                    color: var(--text);
+                    background: var(--surface);
+                    border: 1px solid var(--border);
+                    border-bottom-width: 2px;
+                    border-radius: 4px;
+                    padding: 1px 6px;
+                  }
           sub, sup {
             font-size: 0.76em;
             line-height: 0;
           }
-          code {
-            font-family: "Source Code Pro", "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
-            font-size: 0.90em;
-            color: var(--accent);
-            background: var(--code-bg);
-            padding: 2px 5px;
-            border-radius: 4px;
-          }
+        code {
+                    font-family: "PT Mono", "SF Mono", Menlo, ui-monospace, monospace;
+                    font-size: 0.90em;
+                    color: var(--accent);
+                    background: var(--code-bg);
+                    padding: 2px 5px;
+                    border-radius: 4px;
+                  }
           pre {
             background: var(--surface);
             border: 1px solid var(--border);
