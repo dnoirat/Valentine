@@ -121,9 +121,9 @@ private struct ValentineFloatingChromeStyle {
         self.textColor = Color(nsColor: snapshot.textColor)
         self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
         self.hoverFillColor = accent
-        self.hoverIconColor = .white
+        self.hoverIconColor = Color(nsColor: snapshot.backgroundColor)
         self.activeFillColor = accent
-        self.activeIconColor = .white
+        self.activeIconColor = Color(nsColor: snapshot.backgroundColor)
         self.dividerOpacity = 0.38
         self.shadowOpacity = 0.12
     }
@@ -142,7 +142,7 @@ struct ValentineEmptyEditorView: View {
             Text("VALENTINE")
                 .font(Font(snapshot.fontFamily.makeFont(size: 40, weight: .bold)))
                 .tracking(6)
-                .foregroundStyle(ValentinePalette.accent)
+                .foregroundStyle(ValentinePalette.olivettiRed)
                 .accessibilityLabel("Valentine")
         }
         .preferredColorScheme(snapshot.colorScheme)

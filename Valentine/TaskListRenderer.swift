@@ -96,7 +96,7 @@ enum TaskListRenderer {
         guard !items.isEmpty else { return }
 
         let snapshot = ValentineTypographySettings.shared.snapshot
-        let checkedFillColor = snapshot.accentColor
+        let checkedFillColor = ValentinePalette.olivettiRedNS
         let checkmarkStrokeColor: NSColor = .white
 
         let boxSize: CGFloat = max(13, round(snapshot.fontSize * 0.86))
@@ -177,41 +177,53 @@ enum TaskListRenderer {
     }
 
     @discardableResult
-    static func toggleTaskItem(_ item: ValentineTaskItem, in textView: NSTextView) -> Bool {
-        guard let storage = textView.textStorage,
-              NSMaxRange(item.checkboxRange) <= storage.length else { return false }
+        static func toggleTaskItem(_ item: ValentineTaskItem, in textView: NSTextView) -> Bool {
+            guard let storage = textView.textStorage,
+                  NSMaxRange(item.checkboxRange) <= storage.length else { return false }
 
-        let replacement = item.isChecked ? "[ ]" : "[x]"
-        guard textView.shouldChangeText(in: item.checkboxRange, replacementString: replacement) else {
-            return false
+            let replacement = item.isChecked ? "[ ]" : "[x]"
+            guard textView.shouldChangeText(in: item.checkboxRange, replacementString: replacement) else {
+                return false
+            }
+
+            storage.beginEditing()
+            storage.replaceCharacters(in: item.checkboxRange, with: replacement)
+            storage.endEditing()
+            textView.didChangeText()
+            textView.needsDisplay = true
+
+            guard ValentineTypographySettings.shared.isTaskAutoSortEnabled else {
+                return true
+            }
+
+            let anchorLocation = item.lineRange.location
+
+            // Court délai (160 ms) pour voir la case se cocher en rouge avant le glissement
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak textView] in
+                guard let textView, let storage = textView.textStorage, storage.length > 0 else { return }
+
+                let clipView = textView.enclosingScrollView?.contentView
+                let savedScrollOrigin = clipView?.bounds.origin
+
+                if let movedRange = sortTaskListBlock(containingLineAt: anchorLocation, in: textView) {
+                    textView.didChangeText()
+
+                    if let scrollView = textView.enclosingScrollView, let clipView, let savedScrollOrigin {
+                        let maxScrollY = max(
+                            -clipView.contentInsets.top,
+                            textView.bounds.height - clipView.bounds.height + clipView.contentInsets.bottom
+                        )
+                        let clampedY = min(max(savedScrollOrigin.y, -clipView.contentInsets.top), maxScrollY)
+                        clipView.setBoundsOrigin(NSPoint(x: savedScrollOrigin.x, y: clampedY))
+                        scrollView.reflectScrolledClipView(clipView)
+                    }
+
+                    (textView as? ValentineTextView)?.flashMovedTaskGroup(at: movedRange)
+                }
+            }
+
+            return true
         }
-
-        let clipView = textView.enclosingScrollView?.contentView
-        let savedScrollOrigin = clipView?.bounds.origin
-
-        storage.beginEditing()
-        storage.replaceCharacters(in: item.checkboxRange, with: replacement)
-        storage.endEditing()
-
-        if ValentineTypographySettings.shared.isTaskAutoSortEnabled {
-            sortTaskListBlock(containingLineAt: item.lineRange.location, in: textView)
-        }
-
-        textView.didChangeText()
-
-        if let scrollView = textView.enclosingScrollView, let clipView, let savedScrollOrigin {
-            let maxScrollY = max(
-                -clipView.contentInsets.top,
-                textView.bounds.height - clipView.bounds.height + clipView.contentInsets.bottom
-            )
-            let clampedY = min(max(savedScrollOrigin.y, -clipView.contentInsets.top), maxScrollY)
-            clipView.setBoundsOrigin(NSPoint(x: savedScrollOrigin.x, y: clampedY))
-            scrollView.reflectScrolledClipView(clipView)
-        }
-
-        textView.needsDisplay = true
-        return true
-    }
 
     // MARK: - Tri automatique des listes de tâches
 
@@ -232,120 +244,146 @@ enum TaskListRenderer {
     }
 
     /// Trie le bloc contigu de tâches autour de `anchorLocation` :
-    /// les tâches non cochées remontent en haut, les tâches cochées descendent en bas,
-    /// en conservant leur ordre relatif et leurs éventuelles sous-lignes indentées.
-    static func sortTaskListBlock(containingLineAt anchorLocation: Int, in textView: NSTextView) {
-        guard let storage = textView.textStorage, storage.length > 0 else { return }
-        let nsText = storage.string as NSString
-        let clampedLoc = min(max(0, anchorLocation), nsText.length - 1)
-        let anchorLineRange = nsText.lineRange(for: NSRange(location: clampedLoc, length: 0))
+        /// les tâches non cochées remontent en haut, les tâches cochées descendent en bas,
+        /// en conservant leur ordre relatif et leurs éventuelles sous-lignes indentées.
+        /// Retourne la nouvelle plage `NSRange` du groupe contenant `anchorLocation` s'il a été déplacé.
+        @discardableResult
+        static func sortTaskListBlock(containingLineAt anchorLocation: Int, in textView: NSTextView) -> NSRange? {
+            guard let storage = textView.textStorage, storage.length > 0 else { return nil }
+            let nsText = storage.string as NSString
+            let clampedLoc = min(max(0, anchorLocation), nsText.length - 1)
+            let anchorLineRange = nsText.lineRange(for: NSRange(location: clampedLoc, length: 0))
 
-        guard let anchorParsed = parseLine(anchorLineRange, in: nsText), anchorParsed.isTask else {
-            return
-        }
-
-        let targetQuoteDepth = anchorParsed.quoteDepth
-        let targetIndent = anchorParsed.indentColumns
-
-        // 1. Remonter jusqu'au début du bloc de tâches du même niveau
-        var blockStart = anchorLineRange.location
-        var scanBackPos = anchorLineRange.location
-        while scanBackPos > 0 {
-            let prevRange = nsText.lineRange(for: NSRange(location: scanBackPos - 1, length: 0))
-            guard let prev = parseLine(prevRange, in: nsText) else { break }
-            if prev.isBlank || prev.quoteDepth != targetQuoteDepth || prev.indentColumns < targetIndent {
-                break
-            }
-            if prev.indentColumns == targetIndent && !prev.isTask {
-                break
-            }
-            blockStart = prevRange.location
-            scanBackPos = prevRange.location
-        }
-
-        // 2. Descendre jusqu'à la fin du bloc (en incluant les sous-lignes indentées de la dernière tâche)
-        var blockEnd = NSMaxRange(anchorLineRange)
-        var scanForwardPos = blockEnd
-        while scanForwardPos < nsText.length {
-            let nextRange = nsText.lineRange(for: NSRange(location: scanForwardPos, length: 0))
-            guard let next = parseLine(nextRange, in: nsText) else { break }
-            if next.isBlank || next.quoteDepth != targetQuoteDepth || next.indentColumns < targetIndent {
-                break
-            }
-            if next.indentColumns == targetIndent && !next.isTask {
-                break
-            }
-            blockEnd = NSMaxRange(nextRange)
-            scanForwardPos = blockEnd
-        }
-
-        let blockRange = NSRange(location: blockStart, length: blockEnd - blockStart)
-        guard blockRange.length > 0 else { return }
-
-        // 3. Découper le bloc en groupes (tâche principale + ses sous-lignes éventuelles)
-        var allLines: [ParsedTaskLine] = []
-        var pos = blockStart
-        while pos < blockEnd {
-            let lr = nsText.lineRange(for: NSRange(location: pos, length: 0))
-            if let parsed = parseLine(lr, in: nsText) {
-                allLines.append(parsed)
-            }
-            pos = NSMaxRange(lr)
-        }
-
-        var groups: [TaskEntryGroup] = []
-        var idx = 0
-        while idx < allLines.count {
-            let current = allLines[idx]
-            guard current.isTask && current.indentColumns == targetIndent else {
-                return
+            guard let anchorParsed = parseLine(anchorLineRange, in: nsText), anchorParsed.isTask else {
+                return nil
             }
 
-            var groupLines = [current]
-            var subIdx = idx + 1
-            while subIdx < allLines.count && allLines[subIdx].indentColumns > targetIndent {
-                groupLines.append(allLines[subIdx])
-                subIdx += 1
+            let targetQuoteDepth = anchorParsed.quoteDepth
+            let targetIndent = anchorParsed.indentColumns
+
+            // 1. Remonter jusqu'au début du bloc de tâches du même niveau
+            var blockStart = anchorLineRange.location
+            var scanBackPos = anchorLineRange.location
+            while scanBackPos > 0 {
+                let prevRange = nsText.lineRange(for: NSRange(location: scanBackPos - 1, length: 0))
+                guard let prev = parseLine(prevRange, in: nsText) else { break }
+                if prev.isBlank || prev.quoteDepth != targetQuoteDepth || prev.indentColumns < targetIndent {
+                    break
+                }
+                if prev.indentColumns == targetIndent && !prev.isTask {
+                    break
+                }
+                blockStart = prevRange.location
+                scanBackPos = prevRange.location
             }
 
-            groups.append(TaskEntryGroup(isChecked: current.isChecked, lines: groupLines))
-            idx = subIdx
+            // 2. Descendre jusqu'à la fin du bloc (en incluant les sous-lignes indentées de la dernière tâche)
+            var blockEnd = NSMaxRange(anchorLineRange)
+            var scanForwardPos = blockEnd
+            while scanForwardPos < nsText.length {
+                let nextRange = nsText.lineRange(for: NSRange(location: scanForwardPos, length: 0))
+                guard let next = parseLine(nextRange, in: nsText) else { break }
+                if next.isBlank || next.quoteDepth != targetQuoteDepth || next.indentColumns < targetIndent {
+                    break
+                }
+                if next.indentColumns == targetIndent && !next.isTask {
+                    break
+                }
+                blockEnd = NSMaxRange(nextRange)
+                scanForwardPos = blockEnd
+            }
+
+            let blockRange = NSRange(location: blockStart, length: blockEnd - blockStart)
+            guard blockRange.length > 0 else { return nil }
+
+            // 3. Découper le bloc en groupes (tâche principale + ses sous-lignes éventuelles)
+            var allLines: [ParsedTaskLine] = []
+            var pos = blockStart
+            while pos < blockEnd {
+                let lr = nsText.lineRange(for: NSRange(location: pos, length: 0))
+                if let parsed = parseLine(lr, in: nsText) {
+                    allLines.append(parsed)
+                }
+                pos = NSMaxRange(lr)
+            }
+
+            var groups: [TaskEntryGroup] = []
+            var idx = 0
+            while idx < allLines.count {
+                let current = allLines[idx]
+                guard current.isTask && current.indentColumns == targetIndent else {
+                    return nil
+                }
+
+                var groupLines = [current]
+                var subIdx = idx + 1
+                while subIdx < allLines.count && allLines[subIdx].indentColumns > targetIndent {
+                    groupLines.append(allLines[subIdx])
+                    subIdx += 1
+                }
+
+                groups.append(TaskEntryGroup(isChecked: current.isChecked, lines: groupLines))
+                idx = subIdx
+            }
+
+            guard groups.count > 1 else { return nil }
+
+            let uncheckedGroups = groups.filter { !$0.isChecked }
+            let checkedGroups = groups.filter { $0.isChecked }
+            let sortedGroups = uncheckedGroups + checkedGroups
+
+            let orderChanged = zip(groups, sortedGroups).contains { lhs, rhs in
+                lhs.lines.first?.fullLineRange.location != rhs.lines.first?.fullLineRange.location
+            }
+            guard orderChanged else { return nil }
+
+            let originalSuffixes = allLines.map(\.newlineSuffix)
+            let flattenedLines = sortedGroups.flatMap(\.lines)
+            guard flattenedLines.count == originalSuffixes.count else { return nil }
+
+            // 4. Reconstruire le bloc trié en calculant la nouvelle plage exacte du groupe déplacé
+            var sortedBlockString = ""
+            var currentUTF16Offset = 0
+            var movedGroupRange: NSRange?
+            var lineCursor = 0
+
+            for group in sortedGroups {
+                let groupStartOffset = currentUTF16Offset
+                let containsAnchor = group.lines.contains { $0.fullLineRange.location == anchorLineRange.location }
+                var lastSuffixLength = 0
+
+                for line in group.lines {
+                    let suffix = originalSuffixes[lineCursor]
+                    let renderedLine = line.contentText + suffix
+                    sortedBlockString += renderedLine
+                    currentUTF16Offset += (renderedLine as NSString).length
+                    lastSuffixLength = (suffix as NSString).length
+                    lineCursor += 1
+                }
+
+                if containsAnchor {
+                    let rawGroupLength = currentUTF16Offset - groupStartOffset
+                    let trimmedLength = max(1, rawGroupLength - lastSuffixLength)
+                    movedGroupRange = NSRange(location: blockStart + groupStartOffset, length: trimmedLength)
+                }
+            }
+
+            let previousSelection = textView.selectedRange()
+            guard textView.shouldChangeText(in: blockRange, replacementString: sortedBlockString) else {
+                return nil
+            }
+
+            storage.beginEditing()
+            storage.replaceCharacters(in: blockRange, with: sortedBlockString)
+            storage.endEditing()
+
+            if NSLocationInRange(previousSelection.location, blockRange) || previousSelection.location == NSMaxRange(blockRange) {
+                let safeCursor = min(previousSelection.location, storage.length)
+                textView.setSelectedRange(NSRange(location: safeCursor, length: 0))
+            }
+
+            return movedGroupRange
         }
-
-        guard groups.count > 1 else { return }
-
-        let uncheckedGroups = groups.filter { !$0.isChecked }
-        let checkedGroups = groups.filter { $0.isChecked }
-        let sortedGroups = uncheckedGroups + checkedGroups
-
-        let orderChanged = zip(groups, sortedGroups).contains { lhs, rhs in
-            lhs.lines.first?.fullLineRange.location != rhs.lines.first?.fullLineRange.location
-        }
-        guard orderChanged else { return }
-
-        let originalSuffixes = allLines.map(\.newlineSuffix)
-        let flattenedLines = sortedGroups.flatMap(\.lines)
-        guard flattenedLines.count == originalSuffixes.count else { return }
-
-        let sortedBlockString = zip(flattenedLines, originalSuffixes)
-            .map { line, suffix in line.contentText + suffix }
-            .joined()
-
-        let previousSelection = textView.selectedRange()
-        guard textView.shouldChangeText(in: blockRange, replacementString: sortedBlockString) else {
-            return
-        }
-
-        storage.beginEditing()
-        storage.replaceCharacters(in: blockRange, with: sortedBlockString)
-        storage.endEditing()
-
-        if NSLocationInRange(previousSelection.location, blockRange) || previousSelection.location == NSMaxRange(blockRange) {
-            let safeCursor = min(previousSelection.location, storage.length)
-            textView.setSelectedRange(NSRange(location: safeCursor, length: 0))
-        }
-    }
-
     private static func parseLine(_ lineRange: NSRange, in nsText: NSString) -> ParsedTaskLine? {
         guard lineRange.length > 0, NSMaxRange(lineRange) <= nsText.length else { return nil }
         let rawLine = nsText.substring(with: lineRange) as NSString

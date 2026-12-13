@@ -41,6 +41,35 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     private var cachedDefaultSelectedTextAttributes: [NSAttributedString.Key: Any]?
     var quickLookImageURL: URL?
 
+    // Pulsation douce d'une tâche déplacée après tri automatique
+        private var pulsedTaskRange: NSRange?
+        private var pulsedTaskStartTime: CFTimeInterval = 0
+        private var pulsedTaskTimer: Timer?
+        private let pulsedTaskDuration: CFTimeInterval = 0.75 
+
+        func flashMovedTaskGroup(at range: NSRange) {
+            pulsedTaskTimer?.invalidate()
+            pulsedTaskRange = range
+            pulsedTaskStartTime = CACurrentMediaTime()
+            needsDisplay = true
+
+            let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] t in
+                guard let self else {
+                    t.invalidate()
+                    return
+                }
+                let elapsed = CACurrentMediaTime() - self.pulsedTaskStartTime
+                if elapsed >= self.pulsedTaskDuration {
+                    t.invalidate()
+                    self.pulsedTaskTimer = nil
+                    self.pulsedTaskRange = nil
+                }
+                self.needsDisplay = true
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            pulsedTaskTimer = timer
+        }
+    
     // Pulsation lumineuse temporaire d'une étiquette ciblée depuis l'inspecteur
     private var pulsedTagRange: NSRange?
     private var pulsedTagStartTime: CFTimeInterval = 0
@@ -147,10 +176,12 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
 
     deinit {
         pulsedTagTimer?.invalidate()
+        pulsedTaskTimer?.invalidate()
         tableMouseDragAutoScrollTimer?.invalidate()
     }
 
     private func configureImageDragAndDrop() {
+        insertionPointColor = ValentinePalette.olivettiRedNS
         registerForDraggedTypes([
             .fileURL,
             .png,
@@ -679,36 +710,71 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
 
     override func draw(_ dirtyRect: NSRect) {
-        editorBackgroundColor.setFill()
-        dirtyRect.fill()
-        
-        if let cgContext = NSGraphicsContext.current?.cgContext {
-            cgContext.setAllowsAntialiasing(true)
-            cgContext.setShouldAntialias(true)
-            cgContext.setAllowsFontSmoothing(true)
-            cgContext.setShouldSmoothFonts(true)
-            cgContext.setAllowsFontSubpixelPositioning(true)
-            cgContext.setShouldSubpixelPositionFonts(true)
+            editorBackgroundColor.setFill()
+            dirtyRect.fill()
+            
+            if let cgContext = NSGraphicsContext.current?.cgContext {
+                cgContext.setAllowsAntialiasing(true)
+                cgContext.setShouldAntialias(true)
+                cgContext.setAllowsFontSmoothing(true)
+                cgContext.setShouldSmoothFonts(true)
+                cgContext.setAllowsFontSubpixelPositioning(true)
+                cgContext.setShouldSubpixelPositionFonts(true)
+            }
+            
+            CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
+            BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
+            HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
+            HeadingRenderer.drawBadges(in: self, dirtyRect: dirtyRect)
+            TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
+            
+            let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
+                (rawPath: $0.baseRendered.rawPath, size: $0.currentSize)
+            }
+            ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
+            
+            drawMovedTaskHighlight(in: dirtyRect)
+            drawTagPills(in: dirtyRect)
+            drawSearchHighlights(in: dirtyRect)
+            super.draw(dirtyRect)
+            TaskListRenderer.drawCheckboxes(in: self, dirtyRect: dirtyRect)
+            
+            HeadingRenderer.drawRevealOverlays(in: self, dirtyRect: dirtyRect)
         }
-        
-        CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
-        BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
-        HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
-        HeadingRenderer.drawBadges(in: self, dirtyRect: dirtyRect)
-        TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
-        
-        let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
-            (rawPath: $0.baseRendered.rawPath, size: $0.currentSize)
+    
+    private func drawMovedTaskHighlight(in dirtyRect: NSRect) {
+            guard let range = pulsedTaskRange,
+                  let storage = textStorage,
+                  let layoutManager,
+                  let textContainer,
+                  range.location >= 0,
+                  NSMaxRange(range) <= storage.length else {
+                return
+            }
+
+            let elapsed = CACurrentMediaTime() - pulsedTaskStartTime
+            let progress = min(max(elapsed / pulsedTaskDuration, 0), 1)
+            // Courbe ease-out rapide : apparaît net puis s'estompe en douceur
+            let alpha = (1.0 - progress) * (1.0 - progress)
+
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            guard glyphRange.length > 0 else { return }
+
+            let boundingRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+            let origin = textContainerOrigin
+            let highlightRect = boundingRect
+                .offsetBy(dx: origin.x, dy: origin.y)
+                .insetBy(dx: -8, dy: -2)
+
+            guard highlightRect.intersects(dirtyRect) else { return }
+
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+
+            let path = NSBezierPath(roundedRect: highlightRect, xRadius: 6, yRadius: 6)
+            ValentinePalette.olivettiRedNS.withAlphaComponent(0.11 * alpha).setFill()
+            path.fill()
         }
-        ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
-        
-        drawTagPills(in: dirtyRect)
-        drawSearchHighlights(in: dirtyRect)
-        super.draw(dirtyRect)
-        TaskListRenderer.drawCheckboxes(in: self, dirtyRect: dirtyRect)
-        
-        HeadingRenderer.drawRevealOverlays(in: self, dirtyRect: dirtyRect)
-    }
 
     override func clicked(onLink link: Any, at charIndex: Int) {
         window?.makeFirstResponder(self)
@@ -1104,9 +1170,8 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         if TableRenderer.isLocationInsideTable(selectedRange().location, in: self) {
             return
         }
-        super.drawInsertionPoint(in: rect, color: color, turnedOn: flag)
+        super.drawInsertionPoint(in: rect, color: ValentinePalette.olivettiRedNS, turnedOn: flag)
     }
-
     func updateNativeInsertionIndicatorVisibility() {
             let isInTable = TableRenderer.isLocationInsideTable(selectedRange().location, in: self)
             for subview in subviews where String(describing: type(of: subview)).contains("InsertionIndicator") {
