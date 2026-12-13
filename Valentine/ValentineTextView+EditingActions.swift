@@ -32,7 +32,7 @@ extension ValentineTextView {
             if handleImagesFromPasteboard(NSPasteboard.general, at: selectedRange()) {
                 return
             }
-            super.paste(sender)
+            pasteAsPlainText(sender)
         }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

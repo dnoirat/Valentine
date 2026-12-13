@@ -1165,7 +1165,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             super.cut(sender)
             return
         }
-
+        
         let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
         let nsText = storage.string as NSString
         guard effectiveRange.location >= 0, NSMaxRange(effectiveRange) <= nsText.length else {
