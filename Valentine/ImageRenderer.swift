@@ -51,7 +51,7 @@ enum ImageRenderer {
     static let maxDisplayHeight: CGFloat = 460
     static let handleSize: CGFloat = 24
     static let borderColor = NSColor.labelColor.withAlphaComponent(0.16)
-    static let selectionBorderColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.90)
+    static let selectionBorderColor = ValentinePalette.olivettiRedNS
 
     private static let standaloneImageRegex = try! NSRegularExpression(
         pattern: #"^[ \t]*!\[([^\]]*)\]\(([^)\r\n]+)\)[ \t]*\r?$"#,
@@ -59,10 +59,14 @@ enum ImageRenderer {
     )
 
     private static var captionFont: NSFont {
-            ValentineTypographySettings.shared.snapshot.fontFamily.makeFont(size: 12, weight: .regular, italic: true)
-        }
+        ValentineTypographySettings.shared.snapshot.fontFamily.makeFont(size: 12, weight: .regular, italic: true)
+    }
 
-    /// Détecte les images Markdown autonomes `![alt](chemin)` dont le fichier JPG/PNG existe sur le disque.
+    static func normalizedStoreKey(for rawPath: String) -> String {
+        rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Détecte les images Markdown autonomes `![alt](chemin)` dont le fichier image existe sur le disque.
     static func findImages(
         in text: String,
         excluding excludedRanges: [NSRange],
@@ -79,7 +83,6 @@ enum ImageRenderer {
         standaloneImageRegex.enumerateMatches(in: text, options: [], range: fullRange) { match, _, _ in
             guard let match else { return }
             let rawLineRange = match.range(at: 0)
-            // Exclure un éventuel \r final tout en couvrant le texte visible de la ligne
             let trimmedLineStr = nsText.substring(with: rawLineRange).trimmingCharacters(in: .newlines)
             let lineRange = NSRange(location: rawLineRange.location, length: (trimmedLineStr as NSString).length)
             guard lineRange.length > 0 else { return }
@@ -90,7 +93,7 @@ enum ImageRenderer {
             let altRange = match.range(at: 1)
             let pathRange = match.range(at: 2)
             let altText = nsText.substring(with: altRange).trimmingCharacters(in: .whitespacesAndNewlines)
-            let rawPath = nsText.substring(with: pathRange).trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawPath = normalizedStoreKey(for: nsText.substring(with: pathRange))
 
             guard let resolvedURL = ValentineImageStore.shared.resolveImageURL(from: rawPath, relativeTo: documentURL),
                   FileManager.default.fileExists(atPath: resolvedURL.path) else {
@@ -143,16 +146,46 @@ enum ImageRenderer {
     }
 
     static func makeParagraphStyle(
-            for image: ValentineRenderedImage,
-            lineSpacing: CGFloat,
-            paragraphSpacing: CGFloat = 0
-        ) -> NSParagraphStyle {
-            let style = NSMutableParagraphStyle()
-            style.lineSpacing = lineSpacing
-            style.lineBreakMode = .byWordWrapping
-            style.paragraphSpacing = image.totalBlockHeight + paragraphSpacing
-            return style
+        for image: ValentineRenderedImage,
+        lineSpacing: CGFloat,
+        paragraphSpacing: CGFloat = 0
+    ) -> NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = lineSpacing
+        style.lineBreakMode = .byWordWrapping
+        style.paragraphSpacing = image.totalBlockHeight + paragraphSpacing
+        return style
+    }
+
+    /// Applique immédiatement la nouvelle taille d'une image dans le textStorage et invalide sa mise en page.
+    static func applyUpdatedImage(_ updated: ValentineRenderedImage, in textView: NSTextView) {
+        guard let storage = textView.textStorage,
+              let layoutManager = textView.layoutManager else {
+            return
         }
+
+        let range = NSIntersectionRange(updated.lineRange, NSRange(location: 0, length: storage.length))
+        guard range.length > 0 else { return }
+
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let paragraphStyle = makeParagraphStyle(
+            for: updated,
+            lineSpacing: snapshot.lineSpacing,
+            paragraphSpacing: snapshot.paragraphSpacing
+        )
+
+        storage.beginEditing()
+        storage.addAttributes([
+            .valentineImage: updated,
+            .paragraphStyle: paragraphStyle
+        ], range: range)
+        storage.endEditing()
+
+        let invalidationRange = NSRange(location: range.location, length: storage.length - range.location)
+        layoutManager.invalidateLayout(forCharacterRange: invalidationRange, actualCharacterRange: nil)
+        layoutManager.ensureLayout(forCharacterRange: range)
+        layoutManager.invalidateDisplay(forCharacterRange: invalidationRange)
+    }
 
     /// Calcule la coordonnée Y du haut du bloc image (la syntaxe brute de l'image restant masquée en permanence).
     private static func blockTopY(for lineRect: NSRect, originY: CGFloat) -> CGFloat {
@@ -230,7 +263,7 @@ enum ImageRenderer {
         let snapshot = ValentineTypographySettings.shared.snapshot
         let captionColor = snapshot.secondaryTextColor
         let imageBorderColor = snapshot.borderColor
-        let activeSelectionBorderColor = snapshot.accentColor.withAlphaComponent(0.90)
+        let activeSelectionBorderColor = selectionBorderColor
 
         textView.effectiveAppearance.performAsCurrentDrawingAppearance {
             textStorage.enumerateAttribute(.valentineImage, in: fullRange, options: []) { value, attrRange, _ in
@@ -378,4 +411,3 @@ enum ImageRenderer {
         return image.size
     }
 }
-
