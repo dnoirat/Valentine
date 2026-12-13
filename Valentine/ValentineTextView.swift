@@ -814,24 +814,34 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
 
     func syncHeadingTypingAttributesIfNeeded() {
-        guard let storage = textStorage, storage.length > 0 else { return }
-        let sel = selectedRange()
-        guard sel.length == 0 else { return }
+            guard let storage = textStorage, storage.length > 0 else { return }
+            let sel = selectedRange()
+            guard sel.length == 0 else { return }
 
-        let probeIndex = sel.location > 0 ? min(sel.location - 1, storage.length - 1) : 0
-        var effectiveHeadingRange = NSRange(location: 0, length: 0)
-        guard let heading = storage.attribute(.valentineHeading, at: probeIndex, effectiveRange: &effectiveHeadingRange) as? ValentineRenderedHeading else {
-            return
+            let probeIndex = sel.location > 0 ? min(sel.location - 1, storage.length - 1) : 0
+            let snapshot = ValentineTypographySettings.shared.snapshot
+
+            var effectiveHeadingRange = NSRange(location: 0, length: 0)
+            if let heading = storage.attribute(.valentineHeading, at: probeIndex, effectiveRange: &effectiveHeadingRange) as? ValentineRenderedHeading {
+                var attrs = storage.attributes(at: effectiveHeadingRange.location, effectiveRange: nil)
+                attrs[.font] = HeadingRenderer.headingFont(for: heading.level, snapshot: snapshot)
+                attrs[.foregroundColor] = snapshot.textColor
+                attrs.removeValue(forKey: .valentineHeading)
+                attrs.removeValue(forKey: .valentineFolded)
+                typingAttributes = attrs
+                return
+            }
+
+            // Si le curseur suit un marqueur masqué (ex. `> ` dans une citation) dont la police vaut 0.01 pt,
+            // restaurer immédiatement la police normale du corps de citation pour que le curseur garde sa pleine hauteur.
+            if let currentFont = storage.attribute(.font, at: probeIndex, effectiveRange: nil) as? NSFont,
+               currentFont.pointSize < 1.0 {
+                var attrs = storage.attributes(at: probeIndex, effectiveRange: nil)
+                attrs[.font] = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+                attrs[.foregroundColor] = snapshot.secondaryTextColor
+                typingAttributes = attrs
+            }
         }
-
-        let snapshot = ValentineTypographySettings.shared.snapshot
-        var attrs = storage.attributes(at: effectiveHeadingRange.location, effectiveRange: nil)
-        attrs[.font] = HeadingRenderer.headingFont(for: heading.level, snapshot: snapshot)
-        attrs[.foregroundColor] = snapshot.textColor
-        attrs.removeValue(forKey: .valentineHeading)
-        attrs.removeValue(forKey: .valentineFolded)
-        typingAttributes = attrs
-    }
 
     override func draw(_ dirtyRect: NSRect) {
         editorBackgroundColor.setFill()
@@ -992,6 +1002,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             return
         }
 
+
         if event.clickCount == 2,
            let wordRange = TableRenderer.selectionRange(forDoubleClickAt: point, in: self) {
             window?.makeFirstResponder(self)
@@ -1036,7 +1047,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         super.mouseUp(with: event)
     }
-
+    
     private func updateTableCellMouseDragSelection() {
         guard let anchorLocation = tableMouseDragAnchorLocation,
               let windowPoint = tableMouseDragLastWindowPoint else {
@@ -1290,11 +1301,23 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
-        if TableRenderer.isLocationInsideTable(selectedRange().location, in: self) {
-            return
+            if TableRenderer.isLocationInsideTable(selectedRange().location, in: self) {
+                return
+            }
+
+            var adjustedRect = rect
+            if adjustedRect.height < 6.0 {
+                let snapshot = ValentineTypographySettings.shared.snapshot
+                let referenceFont = (typingAttributes[.font] as? NSFont)
+                    ?? snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+                let expectedHeight = ceil(referenceFont.ascender - referenceFont.descender)
+                let delta = expectedHeight - adjustedRect.height
+                adjustedRect.origin.y -= delta
+                adjustedRect.size.height = expectedHeight
+            }
+
+            super.drawInsertionPoint(in: adjustedRect, color: ValentinePalette.olivettiRedNS, turnedOn: flag)
         }
-        super.drawInsertionPoint(in: rect, color: ValentinePalette.olivettiRedNS, turnedOn: flag)
-    }
 
     func updateNativeInsertionIndicatorVisibility() {
         let isInTable = TableRenderer.isLocationInsideTable(selectedRange().location, in: self)

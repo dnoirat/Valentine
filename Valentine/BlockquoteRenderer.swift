@@ -9,7 +9,6 @@ enum BlockquoteRenderer {
     nonisolated static let barInsetFromMargin: CGFloat = 2
     nonisolated static let indentPerLevel: CGFloat = 16
     nonisolated static let verticalPadding: CGFloat = 1
-    
 
     /// Dessine les barres verticales accentuées pour chaque niveau d'imbrication des citations visibles.
     static func drawBars(in textView: NSTextView, dirtyRect: NSRect) {
@@ -24,7 +23,11 @@ enum BlockquoteRenderer {
         let nsString = textStorage.string as NSString
         let origin = textView.textContainerOrigin
         let insetX = origin.x
-        let baseBarColor = ValentineTypographySettings.shared.snapshot.syntaxColor
+
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let baseBarColor = snapshot.syntaxColor
+        let referenceFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+        let minimumLineHeight = ceil(referenceFont.ascender - referenceFont.descender + referenceFont.leading) + snapshot.lineSpacing
 
         // Regroupe les plages contiguës appartenant au même niveau minimum de citation
         var leveledRanges: [(range: NSRange, depth: Int)] = []
@@ -70,6 +73,10 @@ enum BlockquoteRenderer {
             }
 
             guard minY < maxY else { continue }
+
+            if (maxY - minY) < minimumLineHeight {
+                maxY = minY + minimumLineHeight
+            }
 
             let clampedDepth = min(max(1, item.depth), 6)
             for level in 0..<clampedDepth {

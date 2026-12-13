@@ -486,25 +486,24 @@ final class MarkdownHighlighter {
         let structuralExcluded = codeBlockRanges + renderedTableRanges + renderedImageRanges
 
         // 3. Citations (> texte, >> imbriquée, >>> etc.)
-        applyRegex(Self.blockquoteRegex, in: text, searchRange: targetRange, excluding: structuralExcluded) { match in
-            let markerRange = match.range(at: 1)
-            let contentRange = match.range(at: 2)
-            let markerString = nsText.substring(with: markerRange)
-            let depth = max(1, min(markerString.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }, 6))
-            let quoteStyle = self.blockquoteParagraphStyle(forDepth: depth)
+                applyRegex(Self.blockquoteRegex, in: text, searchRange: targetRange, excluding: structuralExcluded) { match in
+                    let markerRange = match.range(at: 1)
+                    let contentRange = match.range(at: 2)
+                    let markerString = nsText.substring(with: markerRange)
+                    let depth = max(1, min(markerString.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }, 6))
+                    let quoteStyle = self.blockquoteParagraphStyle(forDepth: depth)
 
-            textStorage.addAttributes([
-                .valentineBlockquote: depth,
-                .paragraphStyle: quoteStyle,
-                .font: m.baseFont
-            ], range: match.range)
+                    textStorage.addAttributes([
+                        .valentineBlockquote: depth,
+                        .paragraphStyle: quoteStyle,
+                        .font: m.baseFont
+                    ], range: match.range)
 
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: markerRange)
-            if contentRange.length > 0 {
-                textStorage.addAttribute(.foregroundColor, value: m.secondaryColor, range: contentRange)
-            }
-        }
-
+                    self.hideRange(markerRange, in: textStorage)
+                    if contentRange.length > 0 {
+                        textStorage.addAttribute(.foregroundColor, value: m.secondaryColor, range: contentRange)
+                    }
+                }
         // 3 bis. Blocs de code clôturés à l'intérieur d'une citation (> ```swift ... > ``` ou > ~~~)
         var quotedCodeRangesOnly: [NSRange] = []
         for item in quotedCodeBlockRanges {
@@ -560,23 +559,17 @@ final class MarkdownHighlighter {
             }
 
             var scanPos = NSMaxRange(openLineRange)
-            let scanEnd = closeLineRange.location
-            while scanPos < scanEnd {
-                let lineR = nsText.lineRange(for: NSRange(location: scanPos, length: 0))
-                let lineStr = nsText.substring(with: lineR) as NSString
-                if let qMatch = Self.blockquoteRegex.firstMatch(in: lineStr as String, range: NSRange(location: 0, length: lineStr.length)) {
-                    let prefixRange = NSRange(location: lineR.location + qMatch.range(at: 1).location, length: qMatch.range(at: 1).length)
-                    let isCaretOnLine = self.isSelectionOnLine(lineR, selectedRange: selectedRange, textLength: nsText.length)
-
-                    textStorage.addAttribute(.backgroundColor, value: NSColor.clear, range: prefixRange)
-                    if isCaretOnLine {
-                        textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: prefixRange)
-                    } else {
-                        hideRange(prefixRange, in: textStorage)
-                    }
-                }
-                scanPos = NSMaxRange(lineR)
-            }
+                      let scanEnd = closeLineRange.location
+                      while scanPos < scanEnd {
+                          let lineR = nsText.lineRange(for: NSRange(location: scanPos, length: 0))
+                          let lineStr = nsText.substring(with: lineR) as NSString
+                          if let qMatch = Self.blockquoteRegex.firstMatch(in: lineStr as String, range: NSRange(location: 0, length: lineStr.length)) {
+                              let prefixRange = NSRange(location: lineR.location + qMatch.range(at: 1).location, length: qMatch.range(at: 1).length)
+                              textStorage.addAttribute(.backgroundColor, value: NSColor.clear, range: prefixRange)
+                              hideRange(prefixRange, in: textStorage)
+                          }
+                          scanPos = NSMaxRange(lineR)
+                      }
         }
 
         let excludedRanges = structuralExcluded + quotedCodeRangesOnly
@@ -641,6 +634,10 @@ final class MarkdownHighlighter {
             }
 
             self.hideRange(markerRange, in: textStorage)
+            if quotePrefixRange.length > 0 {
+                          self.hideRange(quotePrefixRange, in: textStorage)
+                      }
+                      self.hideRange(markerRange, in: textStorage)
         }
 
         // 5. Règles horizontales (---- , ***, ___, y compris dans une citation)
@@ -680,6 +677,9 @@ final class MarkdownHighlighter {
 
             textStorage.addAttribute(.paragraphStyle, value: listStyle, range: match.range)
             textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: match.range(at: 3))
+            if quoteDepth > 0 {
+                          self.hideRange(match.range(at: 1), in: textStorage)
+                      }
         }
 
         // 6 bis. Listes de tâches (- [ ] / - [x], y compris imbriquées et dans une citation)
@@ -705,6 +705,9 @@ final class MarkdownHighlighter {
                     .foregroundColor: m.secondaryColor
                 ], range: contentRange)
             }
+            if quoteDepth > 0 {
+                          self.hideRange(match.range(at: 1), in: textStorage)
+                      }
         }
 
         // 7. Listes numérotées (1. , y compris imbriquées et dans une citation)
@@ -719,6 +722,10 @@ final class MarkdownHighlighter {
 
             textStorage.addAttribute(.paragraphStyle, value: listStyle, range: match.range)
             textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: match.range(at: 3))
+            
+            if quoteDepth > 0 {
+                          self.hideRange(match.range(at: 1), in: textStorage)
+                      }
         }
 
         // 8. Définitions de notes de bas de page ([^1]: note) et lignes de continuation indentées
@@ -1285,18 +1292,21 @@ final class MarkdownHighlighter {
     }
 
     private func blockquoteParagraphStyle(forDepth depth: Int) -> NSParagraphStyle {
-        if let cached = blockquoteStyleCache[depth] {
-            return cached
+            if let cached = blockquoteStyleCache[depth] {
+                return cached
+            }
+            let indent = CGFloat(depth) * BlockquoteRenderer.indentPerLevel
+            let style = NSMutableParagraphStyle()
+            let lineHeight = ceil(metrics.baseFont.ascender - metrics.baseFont.descender + metrics.baseFont.leading)
+            style.minimumLineHeight = lineHeight
+            style.lineSpacing = typography.lineSpacing
+            style.paragraphSpacing = typography.paragraphSpacing
+            style.firstLineHeadIndent = indent
+            style.headIndent = indent
+            style.lineBreakMode = .byWordWrapping
+            blockquoteStyleCache[depth] = style
+            return style
         }
-        let indent = CGFloat(depth) * BlockquoteRenderer.indentPerLevel
-        let style = Self.buildParagraphStyle(
-            lineSpacing: typography.lineSpacing,
-            paragraphSpacing: typography.paragraphSpacing,
-            headIndent: indent
-        )
-        blockquoteStyleCache[depth] = style
-        return style
-    }
 
     private func rangesOverlapOrTouch(_ lhs: NSRange, _ rhs: NSRange) -> Bool {
         if NSIntersectionRange(lhs, rhs).length > 0 {
