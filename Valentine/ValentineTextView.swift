@@ -818,32 +818,47 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     func syncHeadingTypingAttributesIfNeeded() {
-        guard let storage = textStorage, storage.length > 0 else { return }
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let verticalOffset = round(snapshot.lineSpacing * 0.25)
+        
+        guard let storage = textStorage, storage.length > 0 else {
+            typingAttributes[.baselineOffset] = verticalOffset
+            return
+        }
+        
         let sel = selectedRange()
         guard sel.length == 0 else { return }
-
+        
         let probeIndex = sel.location > 0 ? min(sel.location - 1, storage.length - 1) : 0
-        let snapshot = ValentineTypographySettings.shared.snapshot
-
+        
+        if storage.attribute(.valentineTable, at: probeIndex, effectiveRange: nil) != nil {
+            typingAttributes[.baselineOffset] = 0
+            return
+        }
+        
         var effectiveHeadingRange = NSRange(location: 0, length: 0)
         if let heading = storage.attribute(.valentineHeading, at: probeIndex, effectiveRange: &effectiveHeadingRange) as? ValentineRenderedHeading {
             var attrs = storage.attributes(at: effectiveHeadingRange.location, effectiveRange: nil)
             attrs[.font] = HeadingRenderer.headingFont(for: heading.level, snapshot: snapshot)
             attrs[.foregroundColor] = ValentinePalette.headingNS(for: heading.level)
+            attrs[.baselineOffset] = verticalOffset
             attrs.removeValue(forKey: .valentineHeading)
             attrs.removeValue(forKey: .valentineFolded)
             typingAttributes = attrs
             return
         }
-
+        
         if let currentFont = storage.attribute(.font, at: probeIndex, effectiveRange: nil) as? NSFont,
            currentFont.pointSize < 1.0 {
             var attrs = storage.attributes(at: probeIndex, effectiveRange: nil)
             attrs[.font] = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
             attrs[.foregroundColor] = snapshot.secondaryTextColor
+            attrs[.baselineOffset] = verticalOffset
             typingAttributes = attrs
+            return
         }
     }
+    
 
     override func draw(_ dirtyRect: NSRect) {
         editorBackgroundColor.setFill()

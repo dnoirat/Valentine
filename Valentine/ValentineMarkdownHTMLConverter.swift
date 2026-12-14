@@ -972,20 +972,18 @@ enum ValentineMarkdownHTMLConverter {
     }
     
     private static func formatInlineTags(_ text: String) -> String {
-        let ns = text as NSString
-        let matches = inlineTagRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
-        guard !matches.isEmpty else { return text }
-        
-        let mutable = NSMutableString(string: text)
-        for match in matches.reversed() {
-            let tagText = ns.substring(with: match.range)
-            mutable.replaceCharacters(
-                in: match.range,
-                with: #"<span class="valentine-tag">\#(tagText)</span>"#
-            )
+            let ns = text as NSString
+            let matches = inlineTagRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            guard !matches.isEmpty else { return text }
+            
+            let mutable = NSMutableString(string: text)
+            for match in matches.reversed() {
+                let tagText = ns.substring(with: match.range)
+                let strippedTag = tagText.hasPrefix("#") ? String(tagText.dropFirst()) : tagText
+                mutable.replaceCharacters(in: match.range, with: strippedTag)
+            }
+            return mutable as String
         }
-        return mutable as String
-    }
     
     private static func sanitizeURL(_ rawURL: String) -> String {
         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1243,20 +1241,6 @@ enum ValentineMarkdownHTMLConverter {
                 color: var(--mark-text);
                 padding: 1px 4px;
                 border-radius: 3px;
-              }
-              .valentine-tag {
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                padding: 0.05em 0.55em;
-                border-radius: 999px;
-                font-size: 0.90em;
-                font-weight: 500;
-                line-height: 1.2;
-                color: var(--accent);
-                background: color-mix(in srgb, var(--accent) 10%, transparent);
-                border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
-                vertical-align: 0.04em;
               }
               u, ins {
                 text-decoration: underline;

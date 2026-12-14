@@ -1189,15 +1189,11 @@ enum ValentineCoreGraphicsPDFRenderer {
         }
             
             if workingText.contains("#") {
-                        let tagFont = ValentineFontFamily.ptMono.makeFont(size: max(8.0, baseFont.pointSize - 1.0), weight: .bold)
                         applyRegex(inlineTagRegex) { match, mutable in
-                            let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range))
-                            inner.addAttributes([
-                                .font: tagFont,
-                                .foregroundColor: accentColor,
-                                .backgroundColor: inlineCodeFill
-                            ], range: NSRange(location: 0, length: inner.length))
-                            mutable.replaceCharacters(in: match.range, with: inner)
+                            let rawTag = (mutable.string as NSString).substring(with: match.range)
+                            guard rawTag.hasPrefix("#"), match.range.length > 1 else { return }
+                            let hashRange = NSRange(location: match.range.location, length: 1)
+                            mutable.replaceCharacters(in: hashRange, with: "")
                         }
                     }
 
