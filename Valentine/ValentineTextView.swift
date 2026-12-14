@@ -1341,8 +1341,9 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
 
         let snapshot = ValentineTypographySettings.shared.snapshot
         let accent = snapshot.accentColor
-        let fillColor = accent.withAlphaComponent(0.10)
-        let strokeColor = accent.withAlphaComponent(0.34)
+        let tagAccent = ValentinePalette.tagTextNS
+        let fillColor = ValentinePalette.tagFillNS
+        let strokeColor = ValentinePalette.tagBorderNS
         let origin = textContainerOrigin
 
         let visibleGlyphRange = layoutManager.glyphRange(
@@ -1406,7 +1407,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                     let progress = min(max((CACurrentMediaTime() - pulsedTagStartTime) / pulsedTagDuration, 0), 1)
                     let envelope = sin(progress * .pi) * (1.0 - progress * 0.35)
 
-                    accent.withAlphaComponent(0.26 * envelope).setFill()
+                    tagAccent.withAlphaComponent(0.26 * envelope).setFill()
                     path.fill()
 
                     let expand = 3.5 * CGFloat(progress)

@@ -2,171 +2,242 @@ import SwiftUI
 import AppKit
 
 enum ValentinePalette {
-    // MARK: - Helpers dynamiques Light / Dark
+    // MARK: - Paire chromatique unifiée (AppKit + SwiftUI + CSS auto-généré)
 
-    static func dynamicNSColor(light: NSColor, dark: NSColor) -> NSColor {
-        NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return isDark ? dark : light
+    struct ColorPair {
+        let light: NSColor
+        let dark: NSColor
+
+        init(
+            light: (r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat),
+            dark: (r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat)
+        ) {
+            self.light = NSColor(srgbRed: light.r / 255.0, green: light.g / 255.0, blue: light.b / 255.0, alpha: light.a)
+            self.dark = NSColor(srgbRed: dark.r / 255.0, green: dark.g / 255.0, blue: dark.b / 255.0, alpha: dark.a)
+        }
+
+        init(light: NSColor, dark: NSColor) {
+            self.light = light
+            self.dark = dark
+        }
+
+        var nsColor: NSColor {
+            NSColor(name: nil) { appearance in
+                switch ValentineTypographySettings.shared.themeMode {
+                case .light:
+                    return light
+                case .dark:
+                    return dark
+                case .automatic:
+                    let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                    return isDark ? dark : light
+                }
+            }
+        }
+
+        var color: Color {
+            Color(nsColor: nsColor)
+        }
+
+        var cssLight: String { Self.cssString(from: light) }
+        var cssDark: String { Self.cssString(from: dark) }
+
+        func css(isDark: Bool) -> String {
+            isDark ? cssDark : cssLight
+        }
+
+        private static func cssString(from nsColor: NSColor) -> String {
+            let srgb = nsColor.usingColorSpace(.sRGB) ?? nsColor
+            let r = Int(round(srgb.redComponent * 255.0))
+            let g = Int(round(srgb.greenComponent * 255.0))
+            let b = Int(round(srgb.blueComponent * 255.0))
+            let a = srgb.alphaComponent
+            if a >= 0.999 {
+                return String(format: "#%02X%02X%02X", r, g, b)
+            }
+            return String(format: "rgba(%d, %d, %d, %.2f)", r, g, b, a)
         }
     }
 
+    // MARK: - Helpers rétrocompatibles
+
+    static func dynamicNSColor(light: NSColor, dark: NSColor) -> NSColor {
+        ColorPair(light: light, dark: dark).nsColor
+    }
+
     static func dynamicColor(light: NSColor, dark: NSColor) -> Color {
-        Color(nsColor: dynamicNSColor(light: light, dark: dark))
+        ColorPair(light: light, dark: dark).color
     }
 
     // MARK: - Couleurs fondamentales Selenized (Light #FBF3DB / Dark #103C48)
 
-    // bg_0 : #FBF3DB (251, 243, 219) en clair / #103C48 (16, 60, 72) en sombre
-    static let backgroundNS = dynamicNSColor(
-        light: NSColor(srgbRed: 251.0 / 255.0, green: 243.0 / 255.0, blue: 219.0 / 255.0, alpha: 1.0),
-        dark: NSColor(srgbRed: 16.0 / 255.0, green: 60.0 / 255.0, blue: 72.0 / 255.0, alpha: 1.0)
+    // bg_0 : #FBF3DB en clair / #103C48 en sombre
+    static let backgroundPair = ColorPair(
+        light: (251, 243, 219, 1.0),
+        dark:  (16, 60, 72, 1.0)
     )
+    static var backgroundNS: NSColor { backgroundPair.nsColor }
 
-    // Signature Rouge Olivetti / Selenized red (#D2212D en clair / #FA5750 en sombre)
-    static let olivettiRedNS = dynamicNSColor(
-        light: NSColor(srgbRed: 210.0 / 255.0, green: 33.0 / 255.0, blue: 45.0 / 255.0, alpha: 1.0),
-        dark: NSColor(srgbRed: 250.0 / 255.0, green: 87.0 / 255.0, blue: 80.0 / 255.0, alpha: 1.0)
+    // Signature Rouge Olivetti / Selenized red (#D2212D / #FA5750)
+    static let olivettiRedPair = ColorPair(
+        light: (210, 33, 45, 1.0),
+        dark:  (250, 87, 80, 1.0)
     )
-    static let olivettiRed = Color(nsColor: olivettiRedNS)
+    static var olivettiRedNS: NSColor { olivettiRedPair.nsColor }
+    static var olivettiRed: Color { olivettiRedPair.color }
 
-    // fg_0 : #53676D (83, 103, 109) en clair / #ADBCBC (173, 188, 188) en sombre
-    static let textNS = dynamicNSColor(
-        light: NSColor(srgbRed: 83.0 / 255.0, green: 103.0 / 255.0, blue: 109.0 / 255.0, alpha: 1.0),
-        dark: NSColor(srgbRed: 173.0 / 255.0, green: 188.0 / 255.0, blue: 188.0 / 255.0, alpha: 1.0)
+    // fg_0 : #53676D en clair / #ADBCBC en sombre
+    static let textPair = ColorPair(
+        light: (83, 103, 109, 1.0),
+        dark:  (173, 188, 188, 1.0)
     )
+    static var textNS: NSColor { textPair.nsColor }
 
     // Encre secondaire calibrée entre fg_0 et dim_0
-    static let secondaryTextNS = dynamicNSColor(
-        light: NSColor(srgbRed: 112.0 / 255.0, green: 128.0 / 255.0, blue: 130.0 / 255.0, alpha: 1.0),
-        dark: NSColor(srgbRed: 142.0 / 255.0, green: 162.0 / 255.0, blue: 165.0 / 255.0, alpha: 1.0)
+    static let secondaryTextPair = ColorPair(
+        light: (112, 128, 130, 1.0),
+        dark:  (142, 162, 165, 1.0)
     )
+    static var secondaryTextNS: NSColor { secondaryTextPair.nsColor }
 
-    // dim_0 : #909995 (144, 153, 149) en clair / #72898F (114, 137, 143) en sombre
-    static let syntaxNS = dynamicNSColor(
-        light: NSColor(srgbRed: 144.0 / 255.0, green: 153.0 / 255.0, blue: 149.0 / 255.0, alpha: 1.0),
-        dark: NSColor(srgbRed: 114.0 / 255.0, green: 137.0 / 255.0, blue: 143.0 / 255.0, alpha: 1.0)
+    // dim_0 : #909995 en clair / #72898F en sombre
+    static let syntaxPair = ColorPair(
+        light: (144, 153, 149, 1.0),
+        dark:  (114, 137, 143, 1.0)
     )
+    static var syntaxNS: NSColor { syntaxPair.nsColor }
 
-    // fg_1 : #3A4D53 (58, 77, 83) en clair / #CAD8D9 (202, 216, 217) en sombre
-    static let accentNS = dynamicNSColor(
-        light: NSColor(srgbRed: 58.0 / 255.0, green: 77.0 / 255.0, blue: 83.0 / 255.0, alpha: 1.0),
-        dark: NSColor(srgbRed: 202.0 / 255.0, green: 216.0 / 255.0, blue: 217.0 / 255.0, alpha: 1.0)
+    // fg_1 : #3A4D53 en clair / #CAD8D9 en sombre
+    static let accentPair = ColorPair(
+        light: (58, 77, 83, 1.0),
+        dark:  (202, 216, 217, 1.0)
     )
+    static var accentNS: NSColor { accentPair.nsColor }
 
-    // MARK: - Blocs, surlignages & filets (bg_1 & bg_2)
+    // MARK: - Tokens sémantiques : Sélection, Surlignage & Étiquettes (#tag)
 
-    // bg_1 : #ECE3CC (236, 227, 204) / #184956 (24, 73, 86)
-    static let codeFillNS = dynamicNSColor(
-        light: NSColor(srgbRed: 236.0 / 255.0, green: 227.0 / 255.0, blue: 204.0 / 255.0, alpha: 0.72),
-        dark: NSColor(srgbRed: 24.0 / 255.0, green: 73.0 / 255.0, blue: 86.0 / 255.0, alpha: 0.85)
+    // Sélection de texte (contrastée sur #FBF3DB et #103C48)
+    static let selectionFillPair = ColorPair(
+        light: (0, 114, 212, 0.28),
+        dark:  (65, 199, 185, 0.38)
     )
+    static var selectionFillNS: NSColor { selectionFillPair.nsColor }
 
-    static let highlightFillNS = dynamicNSColor(
-        light: NSColor(srgbRed: 173.0 / 255.0, green: 137.0 / 255.0, blue: 0.0 / 255.0, alpha: 0.16),
-        dark: NSColor(srgbRed: 219.0 / 255.0, green: 179.0 / 255.0, blue: 45.0 / 255.0, alpha: 0.22)
+    // Surlignage ==texte== et <mark>
+    static let highlightFillPair = ColorPair(
+        light: (219, 179, 45, 0.38),
+        dark:  (219, 179, 45, 0.34)
     )
+    static var highlightFillNS: NSColor { highlightFillPair.nsColor }
 
-    // bg_2 : #D5CDB6 (213, 205, 182) / #2D5B69 (45, 91, 105)
-    static let borderNS = dynamicNSColor(
-        light: NSColor(srgbRed: 213.0 / 255.0, green: 205.0 / 255.0, blue: 182.0 / 255.0, alpha: 1.0),
-        dark: NSColor(srgbRed: 45.0 / 255.0, green: 91.0 / 255.0, blue: 105.0 / 255.0, alpha: 1.0)
+    static let highlightTextPair = ColorPair(
+        light: (42, 56, 61, 1.0),
+        dark:  (251, 243, 219, 1.0)
     )
+    static var highlightTextNS: NSColor { highlightTextPair.nsColor }
 
-    static var ruleNS: NSColor {
-        borderNS
-    }
+    // Étiquettes inline (#tag) : texte, fond de gélule et contour de gélule
+    static let tagTextPair = ColorPair(
+        light: (0, 132, 120, 1.0),
+        dark:  (78, 214, 200, 1.0)
+    )
+    static var tagTextNS: NSColor { tagTextPair.nsColor }
+
+    static let tagFillPair = ColorPair(
+        light: (0, 156, 143, 0.18),
+        dark:  (65, 199, 185, 0.22)
+    )
+    static var tagFillNS: NSColor { tagFillPair.nsColor }
+
+    static let tagBorderPair = ColorPair(
+        light: (0, 156, 143, 0.58),
+        dark:  (65, 199, 185, 0.62)
+    )
+    static var tagBorderNS: NSColor { tagBorderPair.nsColor }
+
+    // MARK: - Blocs, surfaces & filets (bg_1 & bg_2)
+
+    static let codeFillPair = ColorPair(
+            light: (230, 218, 190, 0.92),
+            dark:  (33, 94, 110, 0.95)
+        )
+        static var codeFillNS: NSColor { codeFillPair.nsColor }
+
+        static let codeTextPair = ColorPair(
+            light: (44, 62, 68, 1.0),
+            dark:  (232, 240, 240, 1.0)
+        )
+        static var codeTextNS: NSColor { codeTextPair.nsColor }
+    
+    static let borderPair = ColorPair(
+            light: (213, 205, 182, 1.0),
+            dark:  (45, 91, 105, 1.0)
+        )
+        static var borderNS: NSColor { borderPair.nsColor }
+        static var ruleNS: NSColor { borderPair.nsColor }
 
     // MARK: - Tableaux
 
-    static let tableHeaderFillNS = dynamicNSColor(
-        light: NSColor(srgbRed: 236.0 / 255.0, green: 227.0 / 255.0, blue: 204.0 / 255.0, alpha: 0.85),
-        dark: NSColor(srgbRed: 24.0 / 255.0, green: 73.0 / 255.0, blue: 86.0 / 255.0, alpha: 0.90)
+    static let tableHeaderFillPair = ColorPair(
+        light: (236, 227, 204, 0.85),
+        dark:  (24, 73, 86, 0.90)
     )
+    static var tableHeaderFillNS: NSColor { tableHeaderFillPair.nsColor }
 
-    static let tableAlternatingRowNS = dynamicNSColor(
-        light: NSColor(srgbRed: 236.0 / 255.0, green: 227.0 / 255.0, blue: 204.0 / 255.0, alpha: 0.35),
-        dark: NSColor(srgbRed: 24.0 / 255.0, green: 73.0 / 255.0, blue: 86.0 / 255.0, alpha: 0.40)
+    static let tableAlternatingRowPair = ColorPair(
+        light: (236, 227, 204, 0.42),
+        dark:  (24, 73, 86, 0.45)
     )
+    static var tableAlternatingRowNS: NSColor { tableAlternatingRowPair.nsColor }
 
-    static let tableInnerGridNS = dynamicNSColor(
-        light: NSColor(srgbRed: 213.0 / 255.0, green: 205.0 / 255.0, blue: 182.0 / 255.0, alpha: 0.85),
-        dark: NSColor(srgbRed: 45.0 / 255.0, green: 91.0 / 255.0, blue: 105.0 / 255.0, alpha: 0.85)
+    static let tableInnerGridPair = ColorPair(
+        light: (213, 205, 182, 0.85),
+        dark:  (45, 91, 105, 0.85)
     )
+    static var tableInnerGridNS: NSColor { tableInnerGridPair.nsColor }
 
     // MARK: - Coloration syntaxique Selenized (accents CIELAB équilibrés)
 
-    // orange : #C25D1E / #ED8649
-    static let codeAttributeNS = dynamicNSColor(
-        light: NSColor(srgbRed: 194.0 / 255.0, green: 93.0 / 255.0, blue: 30.0 / 255.0, alpha: 1.0),
-        dark: NSColor(srgbRed: 237.0 / 255.0, green: 134.0 / 255.0, blue: 73.0 / 255.0, alpha: 1.0)
-    )
+    static let codeAttributePair = ColorPair(light: (194, 93, 30, 1.0),  dark: (237, 134, 73, 1.0))  // Orange
+    static let codeStringPair    = ColorPair(light: (72, 145, 0, 1.0),   dark: (117, 185, 56, 1.0))  // Green
+    static let codeNumberPair    = ColorPair(light: (202, 72, 152, 1.0), dark: (242, 117, 190, 1.0)) // Magenta
+    static let codeTypePair      = ColorPair(light: (173, 137, 0, 1.0),  dark: (219, 179, 45, 1.0))  // Yellow
+    static let codeCallPair      = ColorPair(light: (0, 114, 212, 1.0),  dark: (70, 149, 247, 1.0))  // Blue
+    static let codePropertyPair  = ColorPair(light: (0, 156, 143, 1.0),  dark: (65, 199, 185, 1.0))  // Cyan
 
-    // green : #489100 / #75B938
-    static let codeStringNS = dynamicNSColor(
-        light: NSColor(srgbRed: 72.0 / 255.0, green: 145.0 / 255.0, blue: 0.0 / 255.0, alpha: 1.0),
-        dark: NSColor(srgbRed: 117.0 / 255.0, green: 185.0 / 255.0, blue: 56.0 / 255.0, alpha: 1.0)
-    )
+    static var codeAttributeNS: NSColor { codeAttributePair.nsColor }
+    static var codeStringNS: NSColor    { codeStringPair.nsColor }
+    static var codeNumberNS: NSColor    { codeNumberPair.nsColor }
+    static var codeTypeNS: NSColor      { codeTypePair.nsColor }
+    static var codeCallNS: NSColor      { codeCallPair.nsColor }
+    static var codePropertyNS: NSColor  { codePropertyPair.nsColor }
 
-    // magenta : #CA4898 / #F275BE
-    static let codeNumberNS = dynamicNSColor(
-        light: NSColor(srgbRed: 202.0 / 255.0, green: 72.0 / 255.0, blue: 152.0 / 255.0, alpha: 1.0),
-        dark: NSColor(srgbRed: 242.0 / 255.0, green: 117.0 / 255.0, blue: 190.0 / 255.0, alpha: 1.0)
-    )
+    // MARK: - Couleurs des titres H1 à H6
 
-    // yellow : #AD8900 / #DBB32D
-    static let codeTypeNS = dynamicNSColor(
-        light: NSColor(srgbRed: 173.0 / 255.0, green: 137.0 / 255.0, blue: 0.0 / 255.0, alpha: 1.0),
-        dark: NSColor(srgbRed: 219.0 / 255.0, green: 179.0 / 255.0, blue: 45.0 / 255.0, alpha: 1.0)
-    )
-
-    // blue : #0072D4 / #4695F7
-    static let codeCallNS = dynamicNSColor(
-        light: NSColor(srgbRed: 0.0 / 255.0, green: 114.0 / 255.0, blue: 212.0 / 255.0, alpha: 1.0),
-        dark: NSColor(srgbRed: 70.0 / 255.0, green: 149.0 / 255.0, blue: 247.0 / 255.0, alpha: 1.0)
-    )
-
-    // cyan : #009C8F / #41C7B9
-    static let codePropertyNS = dynamicNSColor(
-        light: NSColor(srgbRed: 0.0 / 255.0, green: 156.0 / 255.0, blue: 143.0 / 255.0, alpha: 1.0),
-        dark: NSColor(srgbRed: 65.0 / 255.0, green: 199.0 / 255.0, blue: 185.0 / 255.0, alpha: 1.0)
-    )
-
-    // MARK: - Couleurs des titres H1 à H6 (6 accents Selenized calibrés en CIELAB)
-
-    static func headingNS(for level: Int) -> NSColor {
+    static func headingPair(for level: Int) -> ColorPair {
         switch level {
-        case 1: return olivettiRedNS      // Red    : #D2212D / #FA5750
-        case 2: return codeAttributeNS    // Orange : #C25D1E / #ED8649
-        case 3: return codeTypeNS         // Yellow : #AD8900 / #DBB32D
-        case 4: return codeStringNS       // Green  : #489100 / #75B938
-        case 5: return codePropertyNS     // Cyan   : #009C8F / #41C7B9
-        default: return codeCallNS        // Blue   : #0072D4 / #4695F7
+        case 1: return olivettiRedPair
+        case 2: return codeAttributePair
+        case 3: return codeTypePair
+        case 4: return codeStringPair
+        case 5: return codePropertyPair
+        default: return codeCallPair
         }
     }
 
+    static func headingNS(for level: Int) -> NSColor {
+        headingPair(for: level).nsColor
+    }
+
     static func headingHex(for level: Int, isDark: Bool) -> String {
-        switch (level, isDark) {
-        case (1, false): return "#D2212D"
-        case (1, true):  return "#FA5750"
-        case (2, false): return "#C25D1E"
-        case (2, true):  return "#ED8649"
-        case (3, false): return "#AD8900"
-        case (3, true):  return "#DBB32D"
-        case (4, false): return "#489100"
-        case (4, true):  return "#75B938"
-        case (5, false): return "#009C8F"
-        case (5, true):  return "#41C7B9"
-        case (_, false): return "#0072D4"
-        case (_, true):  return "#4695F7"
-        }
+        headingPair(for: level).css(isDark: isDark)
     }
 
     // MARK: - Interfaces SwiftUI (barre flottante, réglages, inspecteurs)
 
-    static let accent = Color(nsColor: accentNS)
-    static let accentLight = Color(red: 58.0 / 255.0, green: 77.0 / 255.0, blue: 83.0 / 255.0)
-    static let accentDark = Color(red: 202.0 / 255.0, green: 216.0 / 255.0, blue: 217.0 / 255.0)
+    static var accent: Color { accentPair.color }
+    static let accentLight = Color(nsColor: accentPair.light)
+    static let accentDark = Color(nsColor: accentPair.dark)
 
     static func accent(for scheme: ColorScheme) -> Color {
         scheme == .dark ? accentDark : accentLight
@@ -177,43 +248,36 @@ enum ValentinePalette {
         dark: NSColor(srgbRed: 24.0 / 255.0, green: 73.0 / 255.0, blue: 86.0 / 255.0, alpha: 0.96)
     )
 
-    // Liseré signature rouge Olivetti / Selenized red
     static let floatingBarBorder = dynamicColor(
         light: NSColor(srgbRed: 210.0 / 255.0, green: 33.0 / 255.0, blue: 45.0 / 255.0, alpha: 0.55),
         dark: NSColor(srgbRed: 250.0 / 255.0, green: 87.0 / 255.0, blue: 80.0 / 255.0, alpha: 0.60)
     )
 
-    // MARK: - Valeurs Hexadécimales & RGBA (Aperçu WKWebView & Export HTML)
+    // MARK: - Propriétés CSS dérivées automatiquement (Aperçu WKWebView & Export HTML)
 
-    static let backgroundHexLight = "#FBF3DB"
-    static let backgroundHexDark = "#103C48"
-
-    static let textHexLight = "#53676D"
-    static let textHexDark = "#ADBCBC"
-
-    static let secondaryTextHexLight = "#708082"
-    static let secondaryTextHexDark = "#8EA2A5"
-
-    static let accentHexLight = "#3A4D53"
-    static let accentHexDark = "#CAD8D9"
-
-    static let borderCSSLight = "#D5CDB6"
-    static let borderCSSDark = "#2D5B69"
-
-    static let surfaceCSSLight = "#ECE3CC"
-    static let surfaceCSSDark = "#184956"
-
-    static let tableHeaderCSSLight = "#ECE3CC"
-    static let tableHeaderCSSDark = "#184956"
-
-    static let tableEvenRowCSSLight = "rgba(236, 227, 204, 0.45)"
-    static let tableEvenRowCSSDark = "rgba(24, 73, 86, 0.45)"
-
-    static let highlightFillCSSLight = "rgba(173, 137, 0, 0.16)"
-    static let highlightFillCSSDark = "rgba(219, 179, 45, 0.22)"
+    static var backgroundHexLight: String      { backgroundPair.cssLight }
+    static var backgroundHexDark: String       { backgroundPair.cssDark }
+    static var textHexLight: String            { textPair.cssLight }
+    static var textHexDark: String             { textPair.cssDark }
+    static var secondaryTextHexLight: String   { secondaryTextPair.cssLight }
+    static var secondaryTextHexDark: String    { secondaryTextPair.cssDark }
+    static var accentHexLight: String          { accentPair.cssLight }
+    static var accentHexDark: String           { accentPair.cssDark }
+    static var borderCSSLight: String          { borderPair.cssLight }
+    static var borderCSSDark: String           { borderPair.cssDark }
+    static var surfaceCSSLight: String         { codeFillPair.cssLight }
+    static var surfaceCSSDark: String          { codeFillPair.cssDark }
+    static var tableHeaderCSSLight: String     { tableHeaderFillPair.cssLight }
+    static var tableHeaderCSSDark: String      { tableHeaderFillPair.cssDark }
+    static var tableEvenRowCSSLight: String    { tableAlternatingRowPair.cssLight }
+    static var tableEvenRowCSSDark: String     { tableAlternatingRowPair.cssDark }
+    static var highlightFillCSSLight: String   { highlightFillPair.cssLight }
+    static var highlightFillCSSDark: String    { highlightFillPair.cssDark }
+    static var highlightTextCSSLight: String   { highlightTextPair.cssLight }
+    static var highlightTextCSSDark: String    { highlightTextPair.cssDark }
 
     static func accentHex(isDark: Bool) -> String {
-        isDark ? accentHexDark : accentHexLight
+        accentPair.css(isDark: isDark)
     }
 
     // MARK: - Palette d'impression (Export PDF A4)

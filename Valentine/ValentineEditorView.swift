@@ -232,6 +232,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         textView.editorBackgroundColor = snapshot.backgroundColor
         textView.defaultParagraphStyle = paragraphStyle
         textView.insertionPointColor = snapshot.insertionPointColor
+        if !TableRenderer.isLocationInsideTable(textView.selectedRange().location, in: textView) {
+            textView.selectedTextAttributes = [.backgroundColor: ValentinePalette.selectionFillNS]
+        }
         textView.linkTextAttributes = [
             .foregroundColor: snapshot.accentColor,
             .underlineStyle: NSUnderlineStyle.single.rawValue,
@@ -297,7 +300,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         textView.wantsLayer = false
 
         let currentTypography = typography.snapshot
-        let accentColor = currentTypography.accentColor
         context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
         context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
         context.coordinator.isSmartEllipsisEnabled = currentTypography.isSmartEllipsisEnabled
@@ -336,7 +338,8 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         textView.textContainerInset = NSSize(width: 0, height: 28)
-        textView.insertionPointColor = accentColor
+        textView.insertionPointColor = currentTypography.insertionPointColor
+        textView.selectedTextAttributes = [.backgroundColor: ValentinePalette.selectionFillNS]
         textView.drawsBackground = false
         textView.backgroundColor = .clear
 

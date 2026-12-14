@@ -1130,7 +1130,7 @@ enum ValentineMarkdownHTMLConverter {
                 --table-header: \(ValentinePalette.tableHeaderCSSLight);
                 --table-even: \(ValentinePalette.tableEvenRowCSSLight);
                 --mark-bg: \(ValentinePalette.highlightFillCSSLight);
-                --mark-text: \(ValentinePalette.accentHexLight);
+                --mark-text: \(ValentinePalette.highlightTextCSSLight);
                 --h1: \(ValentinePalette.headingHex(for: 1, isDark: false));
                 --h2: \(ValentinePalette.headingHex(for: 2, isDark: false));
                 --h3: \(ValentinePalette.headingHex(for: 3, isDark: false));
@@ -1150,7 +1150,7 @@ enum ValentineMarkdownHTMLConverter {
                   --table-header: \(ValentinePalette.tableHeaderCSSDark);
                   --table-even: \(ValentinePalette.tableEvenRowCSSDark);
                   --mark-bg: \(ValentinePalette.highlightFillCSSDark);
-                  --mark-text: \(ValentinePalette.accentHexDark);
+                  --mark-text: \(ValentinePalette.highlightTextCSSDark);
                   --h1: \(ValentinePalette.headingHex(for: 1, isDark: true));
                   --h2: \(ValentinePalette.headingHex(for: 2, isDark: true));
                   --h3: \(ValentinePalette.headingHex(for: 3, isDark: true));

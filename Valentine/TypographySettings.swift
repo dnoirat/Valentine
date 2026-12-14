@@ -217,7 +217,7 @@ struct ValentineTypographySnapshot: Equatable {
     var accentColor: NSColor { ValentinePalette.accentNS }
     var insertionPointColor: NSColor { ValentinePalette.olivettiRedNS }
     var highlightFillColor: NSColor { ValentinePalette.highlightFillNS }
-    var highlightTextColor: NSColor { ValentinePalette.accentNS }
+    var highlightTextColor: NSColor { ValentinePalette.highlightTextNS }
     var borderColor: NSColor { ValentinePalette.borderNS }
     var ruleColor: NSColor { ValentinePalette.ruleNS }
     var tableHeaderFillColor: NSColor { ValentinePalette.tableHeaderFillNS }

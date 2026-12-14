@@ -991,7 +991,7 @@ final class MarkdownHighlighter {
         applyRegex(Self.inlineCodeRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let fullCodeRange = match.range(at: 0)
             inlineCodeRanges.append(fullCodeRange)
-            textStorage.addAttribute(.foregroundColor, value: m.accentColor, range: fullCodeRange)
+            textStorage.addAttribute(.foregroundColor, value: ValentinePalette.codeTextNS, range: fullCodeRange)
             textStorage.addAttribute(.backgroundColor, value: m.codeFillColor, range: fullCodeRange)
         }
 
@@ -1005,7 +1005,7 @@ final class MarkdownHighlighter {
             guard !isLink, !isHeading else { return }
 
             textStorage.addAttributes([
-                .foregroundColor: m.accentColor,
+                .foregroundColor: ValentinePalette.tagTextNS,
                 .font: m.tagFont,
                 .valentineTag: true
             ], range: tagRange)
