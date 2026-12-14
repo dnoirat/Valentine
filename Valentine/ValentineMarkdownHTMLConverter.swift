@@ -1124,6 +1124,7 @@ enum ValentineMarkdownHTMLConverter {
                 --text: \(ValentinePalette.textHexLight);
                 --secondary: \(ValentinePalette.secondaryTextHexLight);
                 --accent: \(ValentinePalette.accentHexLight);
+                --link: \(ValentinePalette.linkCSSLight);
                 --border: \(ValentinePalette.borderCSSLight);
                 --surface: \(ValentinePalette.surfaceCSSLight);
                 --code-bg: \(ValentinePalette.surfaceCSSLight);
@@ -1144,6 +1145,7 @@ enum ValentineMarkdownHTMLConverter {
                   --text: \(ValentinePalette.textHexDark);
                   --secondary: \(ValentinePalette.secondaryTextHexDark);
                   --accent: \(ValentinePalette.accentHexDark);
+                  --link: \(ValentinePalette.linkCSSDark);
                   --border: \(ValentinePalette.borderCSSDark);
                   --surface: \(ValentinePalette.surfaceCSSDark);
                   --code-bg: \(ValentinePalette.surfaceCSSDark);
@@ -1232,7 +1234,7 @@ enum ValentineMarkdownHTMLConverter {
                 text-indent: 0;
               }
               a {
-                color: var(--accent);
+                color: var(--link, var(--accent));
                 text-decoration: underline;
                 text-underline-offset: 2px;
               }

@@ -154,6 +154,10 @@ enum ValentinePalette {
         dark:  (65, 199, 185, 0.62)
     )
     static var tagBorderNS: NSColor { tagBorderPair.nsColor }
+    
+    // Liens Markdown (bleu Selenized identique au H6)
+        static let linkPair = codeCallPair
+        static var linkNS: NSColor { linkPair.nsColor }
 
     // MARK: - Blocs, surfaces & filets (bg_1 & bg_2)
 
@@ -275,6 +279,8 @@ enum ValentinePalette {
     static var highlightFillCSSDark: String    { highlightFillPair.cssDark }
     static var highlightTextCSSLight: String   { highlightTextPair.cssLight }
     static var highlightTextCSSDark: String    { highlightTextPair.cssDark }
+    static var linkCSSLight: String            { linkPair.cssLight }
+    static var linkCSSDark: String             { linkPair.cssDark }
 
     static func accentHex(isDark: Bool) -> String {
         accentPair.css(isDark: isDark)

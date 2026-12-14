@@ -236,10 +236,10 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textView.selectedTextAttributes = [.backgroundColor: ValentinePalette.selectionFillNS]
         }
         textView.linkTextAttributes = [
-            .foregroundColor: snapshot.accentColor,
-            .underlineStyle: NSUnderlineStyle.single.rawValue,
-            .cursor: NSCursor.pointingHand
-        ]
+                    .foregroundColor: ValentinePalette.linkNS,
+                    .underlineStyle: NSUnderlineStyle.single.rawValue,
+                    .cursor: NSCursor.pointingHand
+                ]
 
         scrollView.appearance = snapshot.appearance
         scrollView.drawsBackground = true
@@ -414,11 +414,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         textView.linkTextAttributes = [
-            .foregroundColor: currentTypography.accentColor,
-            .underlineStyle: NSUnderlineStyle.single.rawValue,
-            .cursor: NSCursor.pointingHand
-        ]
-
+                    .foregroundColor: ValentinePalette.linkNS,
+                    .underlineStyle: NSUnderlineStyle.single.rawValue,
+                    .cursor: NSCursor.pointingHand
+                ]
+        
         guard fileChanged || typographyChanged || appearanceChanged || textChanged else { return }
 
         context.coordinator.isUpdatingFromSwiftUI = true

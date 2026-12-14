@@ -806,7 +806,7 @@ final class MarkdownHighlighter {
             let labelRange = match.range(at: 2)
             let urlString = nsText.substring(with: match.range(at: 4))
 
-            textStorage.addAttribute(.foregroundColor, value: m.accentColor, range: labelRange)
+            textStorage.addAttribute(.foregroundColor, value: ValentinePalette.linkNS, range: labelRange)
             textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
             textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: openBracket)
             textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: match.range(at: 3))

@@ -622,7 +622,7 @@ enum TableRenderer {
                         if linkValue == nil {
                             displayAttr.addAttribute(.foregroundColor, value: textColor, range: subRange)
                         } else {
-                            displayAttr.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: subRange)
+                            displayAttr.addAttribute(.foregroundColor, value: ValentinePalette.linkNS, range: subRange)
                         }
                     }
                 }
@@ -658,7 +658,7 @@ enum TableRenderer {
                                 height: rect.height
                             )
                             let path = NSBezierPath(roundedRect: highlightRect, xRadius: 3, yRadius: 3)
-                            NSColor.selectedTextBackgroundColor.setFill()
+                            ValentinePalette.selectionFillNS.setFill()
                             path.fill()
                         }
                     }
@@ -744,7 +744,7 @@ enum TableRenderer {
                             height: lineHeight
                         )
                         let highlightPath = NSBezierPath(roundedRect: highlightRect, xRadius: 3, yRadius: 3)
-                        NSColor.selectedTextBackgroundColor.setFill()
+                        ValentinePalette.selectionFillNS.setFill()
                         highlightPath.fill()
                     }
                 }
@@ -776,7 +776,7 @@ enum TableRenderer {
                     if linkValue == nil {
                         styledCell.addAttribute(.foregroundColor, value: textColor, range: subRange)
                     } else {
-                        styledCell.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: subRange)
+                        styledCell.addAttribute(.foregroundColor, value: ValentinePalette.linkNS, range: subRange)
                     }
                 }
 
