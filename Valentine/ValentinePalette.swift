@@ -135,7 +135,12 @@ enum ValentinePalette {
         dark:  (251, 243, 219, 1.0)
     )
     static var highlightTextNS: NSColor { highlightTextPair.nsColor }
-
+    
+    // Barres verticales de citation imbriquées (niveau 1 à 6 -> couleurs H1 à H6)
+        static func blockquoteBarNS(forLevel level: Int) -> NSColor {
+            headingNS(for: min(max(1, level), 6))
+        }
+    
     // Étiquettes inline (#tag) : texte, fond de gélule et contour de gélule
     static let tagTextPair = ColorPair(
         light: (0, 132, 120, 1.0),
@@ -147,6 +152,9 @@ enum ValentinePalette {
         light: (0, 156, 143, 0.18),
         dark:  (65, 199, 185, 0.22)
     )
+    static let blockquoteBarPair = syntaxPair
+    static var blockquoteBarNS: NSColor { blockquoteBarPair.nsColor }
+    
     static var tagFillNS: NSColor { tagFillPair.nsColor }
 
     static let tagBorderPair = ColorPair(
