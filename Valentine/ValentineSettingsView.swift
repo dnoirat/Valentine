@@ -133,7 +133,7 @@ struct ValentineSettingsView: View {
         }
         .tint(activeAccent)
         .preferredColorScheme(effectiveColorScheme)
-        .onChange(of: typography.alwaysUseLightTheme) { _, _ in
+        .onChange(of: typography.themeMode) { _, _ in
             syncSettingsWindowAppearance()
         }
         .onReceive(NSApp.publisher(for: \.effectiveAppearance)) { _ in
@@ -193,7 +193,6 @@ private struct ValentineAppearanceSettingsTab: View {
 
     private let inactiveLabelColor = Color.secondary.opacity(0.6)
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
-    private let whiteGlarePresets = ValentineWhiteGlarePreset.allCases
     private let sizePresets = ValentineFontSizePreset.allCases
     private let spacingPresets = ValentineLineSpacingPreset.allCases
     private let columnWidthPresets = ValentineColumnWidthPreset.allCases
@@ -206,32 +205,11 @@ private struct ValentineAppearanceSettingsTab: View {
             && typography.paragraphSpacingPreset == .none
             && typography.columnWidthPreset == .sixtyFour
             && typography.firstLineIndentPreset == .none
-            && !typography.alwaysUseLightTheme
-            && typography.whiteGlarePreset == .off
-    }
-
-    private var whiteGlareIndex: Int {
-        whiteGlarePresets.firstIndex(of: typography.whiteGlarePreset) ?? 0
-    }
-
-    private var whiteGlareIndexBinding: Binding<Double> {
-        Binding(
-            get: { Double(whiteGlareIndex) },
-            set: { newValue in
-                let index = min(max(Int(newValue.rounded()), 0), whiteGlarePresets.count - 1)
-                let targetPreset = whiteGlarePresets[index]
-                guard targetPreset != typography.whiteGlarePreset else { return }
-                DispatchQueue.main.async {
-                    withAnimation(tactileSpring) {
-                        typography.whiteGlarePreset = targetPreset
-                    }
-                }
-            }
-        )
+            && typography.themeMode == .automatic
     }
 
     private var paragraphSpacingIndex: Int {
-        paragraphSpacingPresets.firstIndex(of: typography.paragraphSpacingPreset) ?? 1
+        paragraphSpacingPresets.firstIndex(of: typography.paragraphSpacingPreset) ?? 0
     }
 
     private var paragraphSpacingIndexBinding: Binding<Double> {
@@ -334,44 +312,31 @@ private struct ValentineAppearanceSettingsTab: View {
         let indentCount = typography.firstLineIndentCharacters
 
         VStack(alignment: .leading, spacing: 14) {
-            ValentineSettingsCard(title: "COULEURS") {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Toujours afficher le thème clair")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.primary)
-                        Text("Ignorer le mode sombre de macOS")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
+            ValentineSettingsCard(title: "THÈME") {
+                HStack(spacing: 24) {
+                    ForEach(ValentineThemeMode.allCases) { mode in
+                        let isSelected = typography.themeMode == mode
 
-                    Spacer()
-
-                    Toggle("", isOn: $typography.alwaysUseLightTheme)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .tint(accentColor)
-                }
-
-                Divider()
-                    .opacity(0.45)
-
-                settingBlock(
-                    title: "Atténuation du blanc",
-                    value: typography.whiteGlarePreset.label
-                ) {
-                    tickSlider(
-                        value: whiteGlareIndexBinding,
-                        labels: whiteGlarePresets.map { $0 == .off ? "0 %" : "-\($0.rawValue) %" },
-                        selectedIndex: whiteGlareIndex,
-                        onSelect: { index in
+                        Button {
                             withAnimation(tactileSpring) {
-                                typography.whiteGlarePreset = whiteGlarePresets[index]
+                                typography.themeMode = mode
                             }
+                        } label: {
+                            VStack(spacing: 6) {
+                                themeSwatch(for: mode, isSelected: isSelected)
+
+                                Text(mode.label)
+                                    .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                                    .foregroundStyle(isSelected ? accentColor : .secondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
                         }
-                    )
+                        .buttonStyle(.plain)
+                    }
                 }
+                .padding(.vertical, 2)
+                .animation(tactileSpring, value: typography.themeMode)
             }
 
             ValentineSettingsCard(title: "TYPOGRAPHIE") {
@@ -480,6 +445,51 @@ private struct ValentineAppearanceSettingsTab: View {
             .padding(.top, 2)
         }
         .padding(20)
+    }
+
+    @ViewBuilder
+    private func themeSwatch(for mode: ValentineThemeMode, isSelected: Bool) -> some View {
+        let lightPaper = Color(red: 251.0 / 255.0, green: 243.0 / 255.0, blue: 219.0 / 255.0)
+        let darkSlate = Color(red: 16.0 / 255.0, green: 60.0 / 255.0, blue: 72.0 / 255.0)
+        let ringColor = isSelected ? ValentinePalette.olivettiRed : Color.primary.opacity(0.18)
+
+        ZStack {
+            Circle()
+                .strokeBorder(ringColor, lineWidth: isSelected ? 2.2 : 1.0)
+                .frame(width: 34, height: 34)
+
+            Group {
+                switch mode {
+                case .light:
+                    Circle()
+                        .fill(lightPaper)
+
+                case .dark:
+                    Circle()
+                        .fill(darkSlate)
+
+                case .automatic:
+                    GeometryReader { geo in
+                        HStack(spacing: 0) {
+                            Rectangle()
+                                .fill(lightPaper)
+                                .frame(width: geo.size.width / 2)
+                            Rectangle()
+                                .fill(darkSlate)
+                                .frame(width: geo.size.width / 2)
+                        }
+                    }
+                    .clipShape(Circle())
+                }
+            }
+            .frame(width: 26, height: 26)
+            .overlay(
+                Circle()
+                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 1.5, x: 0, y: 1)
+        }
+        .scaleEffect(isSelected ? 1.05 : 1.0)
     }
 
     @ViewBuilder

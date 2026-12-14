@@ -54,39 +54,6 @@ enum ValentinePalette {
         dark: NSColor(srgbRed: 202.0 / 255.0, green: 216.0 / 255.0, blue: 217.0 / 255.0, alpha: 1.0)
     )
 
-    // MARK: - Atténuation de l'éblouissement (Mode clair)
-
-    // Selenized bg_0 (#FBF3DB) -> Parchemin chaud atténué (#EFE5C5)
-    static func lightPaperNS(glareReduction: Double) -> NSColor {
-        let t = CGFloat(min(max(glareReduction, 0.0), 1.0))
-        let r = (251.0 + (239.0 - 251.0) * t) / 255.0
-        let g = (243.0 + (229.0 - 243.0) * t) / 255.0
-        let b = (219.0 + (197.0 - 219.0) * t) / 255.0
-        return NSColor(srgbRed: r, green: g, blue: b, alpha: 1.0)
-    }
-
-    static func lightPaperHex(glareReduction: Double) -> String {
-        let t = min(max(glareReduction, 0.0), 1.0)
-        let r = Int(round(251.0 + (239.0 - 251.0) * t))
-        let g = Int(round(243.0 + (229.0 - 243.0) * t))
-        let b = Int(round(219.0 + (197.0 - 219.0) * t))
-        return String(format: "#%02X%02X%02X", r, g, b)
-    }
-
-    static func backgroundNS(glareReduction: Double) -> NSColor {
-        dynamicNSColor(
-            light: lightPaperNS(glareReduction: glareReduction),
-            dark: NSColor(srgbRed: 16.0 / 255.0, green: 60.0 / 255.0, blue: 72.0 / 255.0, alpha: 1.0)
-        )
-    }
-
-    static func floatingBarBackground(glareReduction: Double) -> Color {
-        dynamicColor(
-            light: lightPaperNS(glareReduction: glareReduction),
-            dark: NSColor(srgbRed: 24.0 / 255.0, green: 73.0 / 255.0, blue: 86.0 / 255.0, alpha: 1.0)
-        )
-    }
-
     // MARK: - Blocs, surlignages & filets (bg_1 & bg_2)
 
     // bg_1 : #ECE3CC (236, 227, 204) / #184956 (24, 73, 86)

@@ -48,27 +48,54 @@ struct ValentineMarkdownPreviewView: View {
     }
     
     private func buildThemedHTML(from source: String) -> String {
-        let baseHTML = ValentineMarkdownHTMLConverter.convert(
-            markdown: source,
-            documentTitle: documentTitle,
-            sourceFileURL: sourceFileURL,
-            headingFontFamily: typography.headingFontFamily,
-            firstLineIndentCharacters: typography.firstLineIndentCharacters
-        )
-        
-        let colorSchemeCSS = typography.alwaysUseLightTheme ? "light" : "light dark"
-                let previewOverrideCSS = """
-                    <style>
-                      :root, html {
-                        color-scheme: \(colorSchemeCSS);
-                        background-color: var(--bg-color, transparent);
-                      }
-                      body { padding-top: 72px; }
-                    </style>
-                    """
-        
-        return baseHTML.replacingOccurrences(of: "</head>", with: "\(previewOverrideCSS)\n</head>")
-    }
+            let baseHTML = ValentineMarkdownHTMLConverter.convert(
+                markdown: source,
+                documentTitle: documentTitle,
+                sourceFileURL: sourceFileURL,
+                headingFontFamily: typography.headingFontFamily,
+                firstLineIndentCharacters: typography.firstLineIndentCharacters
+            )
+
+            let colorSchemeCSS: String
+            switch typography.themeMode {
+            case .light:     colorSchemeCSS = "light"
+            case .dark:      colorSchemeCSS = "dark"
+            case .automatic: colorSchemeCSS = "light dark"
+            }
+
+            let explicitDarkVars = typography.themeMode == .dark ? """
+                --bg: \(ValentinePalette.backgroundHexDark);
+                --text: \(ValentinePalette.textHexDark);
+                --secondary: \(ValentinePalette.secondaryTextHexDark);
+                --accent: \(ValentinePalette.accentHexDark);
+                --border: \(ValentinePalette.borderCSSDark);
+                --surface: \(ValentinePalette.surfaceCSSDark);
+                --code-bg: \(ValentinePalette.surfaceCSSDark);
+                --table-header: \(ValentinePalette.tableHeaderCSSDark);
+                --table-even: \(ValentinePalette.tableEvenRowCSSDark);
+                --mark-bg: \(ValentinePalette.highlightFillCSSDark);
+                --mark-text: \(ValentinePalette.accentHexDark);
+                --h1: \(ValentinePalette.headingHex(for: 1, isDark: true));
+                --h2: \(ValentinePalette.headingHex(for: 2, isDark: true));
+                --h3: \(ValentinePalette.headingHex(for: 3, isDark: true));
+                --h4: \(ValentinePalette.headingHex(for: 4, isDark: true));
+                --h5: \(ValentinePalette.headingHex(for: 5, isDark: true));
+                --h6: \(ValentinePalette.headingHex(for: 6, isDark: true));
+            """ : ""
+
+            let previewOverrideCSS = """
+                <style>
+                  :root, html {
+                    color-scheme: \(colorSchemeCSS);
+                    background-color: var(--bg, transparent);
+                    \(explicitDarkVars)
+                  }
+                  body { padding-top: 72px; }
+                </style>
+                """
+
+            return baseHTML.replacingOccurrences(of: "</head>", with: "\(previewOverrideCSS)\n</head>")
+        }
     
     // MARK: - Wrapper AppKit WKWebView
     

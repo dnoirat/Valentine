@@ -450,7 +450,7 @@ struct ValentineMainView: View {
             .onAppear {
                 applyWindowAppearance()
             }
-            .onChange(of: typography.alwaysUseLightTheme) { _, _ in
+            .onChange(of: typography.themeMode) { _, _ in
                 applyWindowAppearance()
             }
             .onChange(of: hostedWindow) { _, _ in
@@ -817,8 +817,11 @@ private struct ValentineViewCommands: Commands {
 
                 Divider()
 
-                Toggle("Toujours afficher le thème clair", isOn: $typography.alwaysUseLightTheme)
-                    .id("alwaysUseLightTheme-\(typography.alwaysUseLightTheme)")
+                Picker("Thème", selection: $typography.themeMode) {
+                    ForEach(ValentineThemeMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
 
                 Toggle("Barre de balisage flottante", isOn: $typography.isFormattingBarVisible)
                     .keyboardShortcut("b", modifiers: [.command, .option])

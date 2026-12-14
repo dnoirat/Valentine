@@ -60,11 +60,22 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
         }
     }
+
     private let minimumHorizontalInset: CGFloat = 52
     private let defaultVerticalInset: CGFloat = 28
     private var columnOriginX: CGFloat = 52
     private var cachedDefaultSelectedTextAttributes: [NSAttributedString.Key: Any]?
     var quickLookImageURL: URL?
+
+    // Calque dédié au curseur d'insertion (sans artefact système)
+    private lazy var customCaretLayer: CALayer = {
+        let layer = CALayer()
+        layer.cornerRadius = 1.0
+        layer.zPosition = 100
+        return layer
+    }()
+    private var caretBlinkTimer: Timer?
+    private var isCaretVisible: Bool = true
 
     // Pulsation douce d'une tâche déplacée après tri automatique
     private var pulsedTaskRange: NSRange?
@@ -216,22 +227,22 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             .tiff
         ])
     }
-    
+
     override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard let scrollView = enclosingScrollView,
-                  !(scrollView.contentView is ValentineLockableClipView) else {
-                return
-            }
-            let previousClipView = scrollView.contentView
-            let lockableClip = ValentineLockableClipView(frame: previousClipView.frame)
-            lockableClip.drawsBackground = previousClipView.drawsBackground
-            lockableClip.backgroundColor = previousClipView.backgroundColor
-            lockableClip.automaticallyAdjustsContentInsets = previousClipView.automaticallyAdjustsContentInsets
-            lockableClip.contentInsets = previousClipView.contentInsets
-            scrollView.contentView = lockableClip
-            scrollView.documentView = self
+        super.viewDidMoveToWindow()
+        guard let scrollView = enclosingScrollView,
+              !(scrollView.contentView is ValentineLockableClipView) else {
+            return
         }
+        let previousClipView = scrollView.contentView
+        let lockableClip = ValentineLockableClipView(frame: previousClipView.frame)
+        lockableClip.drawsBackground = previousClipView.drawsBackground
+        lockableClip.backgroundColor = previousClipView.backgroundColor
+        lockableClip.automaticallyAdjustsContentInsets = previousClipView.automaticallyAdjustsContentInsets
+        lockableClip.contentInsets = previousClipView.contentInsets
+        scrollView.contentView = lockableClip
+        scrollView.documentView = self
+    }
 
     override var textContainerOrigin: NSPoint {
         NSPoint(x: columnOriginX, y: textContainerInset.height)
@@ -333,44 +344,42 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     func updateCenteredColumnInset() {
-            let availableWidth = bounds.width
-            guard availableWidth > 0 else { return }
+        let availableWidth = bounds.width
+        guard availableWidth > 0 else { return }
 
-            let targetColumnWidth: CGFloat
-            let targetOriginX: CGFloat
+        let targetColumnWidth: CGFloat
+        let targetOriginX: CGFloat
 
-            if availableWidth > maxColumnWidth + (minimumHorizontalInset * 2) {
-                targetColumnWidth = maxColumnWidth
-                targetOriginX = floor((availableWidth - maxColumnWidth) / 2)
-            } else {
-                targetColumnWidth = max(120, availableWidth - (minimumHorizontalInset * 2))
-                targetOriginX = minimumHorizontalInset
-            }
-
-            let targetInsetY: CGFloat
-            if isTypewriterScrollingEnabled, let clipView = enclosingScrollView?.contentView {
-                let unobscuredHeight = max(0, clipView.bounds.height - clipView.contentInsets.top - clipView.contentInsets.bottom)
-                let fontLineHeight = (typingAttributes[.font] as? NSFont).map { ceil($0.ascender - $0.descender) } ?? 24
-                targetInsetY = max(defaultVerticalInset, floor((unobscuredHeight - fontLineHeight) / 2))
-            } else {
-                targetInsetY = defaultVerticalInset
-            }
-
-            if let container = textContainer, abs(container.size.width - targetColumnWidth) > 0.5 {
-                container.size = NSSize(width: targetColumnWidth, height: CGFloat.greatestFiniteMagnitude)
-            }
-
-            if abs(columnOriginX - targetOriginX) > 0.5 {
-                columnOriginX = targetOriginX
-                needsDisplay = true
-            }
-
-            // Ne pas modifier l'inset vertical tant qu'un redimensionnement d'image est en cours,
-            // afin d'éviter que le mode machine à écrire ne décale textContainerOrigin.y.
-            if abs(textContainerInset.height - targetInsetY) > 1.0, activeResizeSession == nil {
-                textContainerInset = NSSize(width: 0, height: targetInsetY)
-            }
+        if availableWidth > maxColumnWidth + (minimumHorizontalInset * 2) {
+            targetColumnWidth = maxColumnWidth
+            targetOriginX = floor((availableWidth - maxColumnWidth) / 2)
+        } else {
+            targetColumnWidth = max(120, availableWidth - (minimumHorizontalInset * 2))
+            targetOriginX = minimumHorizontalInset
         }
+
+        let targetInsetY: CGFloat
+        if isTypewriterScrollingEnabled, let clipView = enclosingScrollView?.contentView {
+            let unobscuredHeight = max(0, clipView.bounds.height - clipView.contentInsets.top - clipView.contentInsets.bottom)
+            let fontLineHeight = (typingAttributes[.font] as? NSFont).map { ceil($0.ascender - $0.descender) } ?? 24
+            targetInsetY = max(defaultVerticalInset, floor((unobscuredHeight - fontLineHeight) / 2))
+        } else {
+            targetInsetY = defaultVerticalInset
+        }
+
+        if let container = textContainer, abs(container.size.width - targetColumnWidth) > 0.5 {
+            container.size = NSSize(width: targetColumnWidth, height: CGFloat.greatestFiniteMagnitude)
+        }
+
+        if abs(columnOriginX - targetOriginX) > 0.5 {
+            columnOriginX = targetOriginX
+            needsDisplay = true
+        }
+
+        if abs(textContainerInset.height - targetInsetY) > 1.0, activeResizeSession == nil {
+            textContainerInset = NSSize(width: 0, height: targetInsetY)
+        }
+    }
 
     // MARK: - Poignée contextuelle de cellule de tableau
 
@@ -538,132 +547,127 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     private func beginImageResize(for rendered: ValentineRenderedImage, at windowPoint: NSPoint) {
-            window?.makeFirstResponder(self)
-            setSelectedRange(rendered.lineRange)
+        window?.makeFirstResponder(self)
+        setSelectedRange(rendered.lineRange)
 
-            let columnWidth = textContainer?.size.width ?? maxColumnWidth
-            let maxAllowedWidth = max(ImageRenderer.minDisplayWidth, columnWidth)
-            let ratio = rendered.naturalPixelSize.width > 0
-                ? (rendered.naturalPixelSize.height / rendered.naturalPixelSize.width)
-                : (rendered.imageSize.height / max(1, rendered.imageSize.width))
+        let columnWidth = textContainer?.size.width ?? maxColumnWidth
+        let maxAllowedWidth = max(ImageRenderer.minDisplayWidth, columnWidth)
+        let ratio = rendered.naturalPixelSize.width > 0
+            ? (rendered.naturalPixelSize.height / rendered.naturalPixelSize.width)
+            : (rendered.imageSize.height / max(1, rendered.imageSize.width))
 
-            let latestRendered: ValentineRenderedImage
-            if let storage = textStorage,
-               rendered.lineRange.location < storage.length,
-               let currentAttr = storage.attribute(.valentineImage, at: rendered.lineRange.location, effectiveRange: nil) as? ValentineRenderedImage {
-                latestRendered = currentAttr
-            } else {
-                latestRendered = rendered
-            }
+        let latestRendered: ValentineRenderedImage
+        if let storage = textStorage,
+           rendered.lineRange.location < storage.length,
+           let currentAttr = storage.attribute(.valentineImage, at: rendered.lineRange.location, effectiveRange: nil) as? ValentineRenderedImage {
+            latestRendered = currentAttr
+        } else {
+            latestRendered = rendered
+        }
 
-            let clipView = enclosingScrollView?.contentView
-            let initialBottomInset = clipView?.contentInsets.bottom ?? 0
-            let initialScrollY = round(clipView?.bounds.origin.y ?? 0)
-            let initialTopY = ImageRenderer.imageAndHandleRects(for: latestRendered, in: self)?.imageRect.minY ?? 0
+        let clipView = enclosingScrollView?.contentView
+        let initialBottomInset = clipView?.contentInsets.bottom ?? 0
+        let initialScrollY = round(clipView?.bounds.origin.y ?? 0)
+        let initialTopY = ImageRenderer.imageAndHandleRects(for: latestRendered, in: self)?.imageRect.minY ?? 0
 
+        if let lockableClip = clipView as? ValentineLockableClipView {
+            lockableClip.lockedOriginY = initialScrollY
+        }
+
+        activeResizeSession = ActiveImageResizeSession(
+            baseRendered: latestRendered,
+            startWindowPoint: windowPoint,
+            startSize: latestRendered.imageSize,
+            aspectRatio: ratio,
+            maxAllowedWidth: maxAllowedWidth,
+            currentSize: latestRendered.imageSize,
+            initialBottomContentInset: initialBottomInset,
+            initialImageTopY: initialTopY,
+            initialScrollOriginY: initialScrollY
+        )
+        updateImageResizeHandles()
+        needsDisplay = true
+    }
+
+    private func updateImageResize(at windowPoint: NSPoint) {
+        guard var session = activeResizeSession else { return }
+
+        let deltaX = windowPoint.x - session.startWindowPoint.x
+        let deltaY = session.startWindowPoint.y - windowPoint.y
+        let k = max(0.25, session.aspectRatio)
+        let projectedDeltaWidth = (deltaX + deltaY * k) / (1.0 + k * k)
+
+        let rawTargetWidth = session.startSize.width + projectedDeltaWidth
+        let updatedRendered = session.baseRendered.withUpdatedDisplayWidth(
+            rawTargetWidth,
+            maxAllowedWidth: session.maxAllowedWidth
+        )
+        let newSize = updatedRendered.imageSize
+        guard newSize != session.currentSize else { return }
+
+        session.currentSize = newSize
+        activeResizeSession = session
+
+        let heightDelta = session.startSize.height - newSize.height
+        if let clipView = enclosingScrollView?.contentView {
+            clipView.contentInsets.bottom = max(0, session.initialBottomContentInset + heightDelta)
+        }
+
+        ImageRenderer.applyUpdatedImage(updatedRendered, in: self)
+
+        if let scrollView = enclosingScrollView {
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
+
+        updateImageResizeHandles()
+        needsDisplay = true
+    }
+
+    private func endImageResize() {
+        guard let session = activeResizeSession else { return }
+        activeResizeSession = nil
+
+        let normalizedPath = ImageRenderer.normalizedStoreKey(for: session.baseRendered.rawPath)
+        ValentineImageStore.shared.setCustomDisplayWidth(
+            session.currentSize.width,
+            for: normalizedPath
+        )
+
+        let updatedRendered = session.baseRendered.withUpdatedDisplayWidth(
+            session.currentSize.width,
+            maxAllowedWidth: session.maxAllowedWidth
+        )
+        ImageRenderer.applyUpdatedImage(updatedRendered, in: self)
+
+        if let scrollView = enclosingScrollView {
+            let clipView = scrollView.contentView
             if let lockableClip = clipView as? ValentineLockableClipView {
-                lockableClip.lockedOriginY = initialScrollY
+                lockableClip.lockedOriginY = nil
             }
 
-            activeResizeSession = ActiveImageResizeSession(
-                baseRendered: latestRendered,
-                startWindowPoint: windowPoint,
-                startSize: latestRendered.imageSize,
-                aspectRatio: ratio,
-                maxAllowedWidth: maxAllowedWidth,
-                currentSize: latestRendered.imageSize,
-                initialBottomContentInset: initialBottomInset,
-                initialImageTopY: initialTopY,
-                initialScrollOriginY: initialScrollY
-            )
-            updateImageResizeHandles()
-            needsDisplay = true
+            let restoredBottom = session.initialBottomContentInset
+            let minScrollY = -clipView.contentInsets.top
+            let maxScrollY = max(minScrollY, bounds.height - clipView.bounds.height + restoredBottom)
+            let clampedY = min(max(clipView.bounds.origin.y, minScrollY), maxScrollY)
+
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.18
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                clipView.animator().contentInsets.bottom = restoredBottom
+                clipView.animator().setBoundsOrigin(NSPoint(x: clipView.bounds.origin.x, y: clampedY))
+            }, completionHandler: { [weak self] in
+                scrollView.reflectScrolledClipView(clipView)
+                self?.updateCenteredColumnInset()
+            })
+        } else {
+            updateCenteredColumnInset()
         }
 
-        private func updateImageResize(at windowPoint: NSPoint) {
-            guard var session = activeResizeSession else { return }
+        updateImageResizeHandles()
+        window?.invalidateCursorRects(for: self)
+        needsDisplay = true
+    }
 
-            // Projection orthogonale sur la diagonale (1, aspectRatio)
-            let deltaX = windowPoint.x - session.startWindowPoint.x
-            let deltaY = session.startWindowPoint.y - windowPoint.y
-            let k = max(0.25, session.aspectRatio)
-            let projectedDeltaWidth = (deltaX + deltaY * k) / (1.0 + k * k)
-
-            let rawTargetWidth = session.startSize.width + projectedDeltaWidth
-            let updatedRendered = session.baseRendered.withUpdatedDisplayWidth(
-                rawTargetWidth,
-                maxAllowedWidth: session.maxAllowedWidth
-            )
-            let newSize = updatedRendered.imageSize
-            guard newSize != session.currentSize else { return }
-
-            session.currentSize = newSize
-            activeResizeSession = session
-
-            // 1. Absorber la perte de hauteur en marge basse temporaire
-            let heightDelta = session.startSize.height - newSize.height
-            if let clipView = enclosingScrollView?.contentView {
-                clipView.contentInsets.bottom = max(0, session.initialBottomContentInset + heightDelta)
-            }
-
-            // 2. Mettre à jour l'image et déplacer uniquement le texte situé en dessous
-            ImageRenderer.applyUpdatedImage(updatedRendered, in: self)
-
-            // 3. Synchroniser les barres de défilement (constrainBoundsRect empêche tout décalage Y)
-            if let scrollView = enclosingScrollView {
-                scrollView.reflectScrolledClipView(scrollView.contentView)
-            }
-
-            updateImageResizeHandles()
-            needsDisplay = true
-        }
-
-        private func endImageResize() {
-            guard let session = activeResizeSession else { return }
-            activeResizeSession = nil
-
-            let normalizedPath = ImageRenderer.normalizedStoreKey(for: session.baseRendered.rawPath)
-            ValentineImageStore.shared.setCustomDisplayWidth(
-                session.currentSize.width,
-                for: normalizedPath
-            )
-
-            let updatedRendered = session.baseRendered.withUpdatedDisplayWidth(
-                session.currentSize.width,
-                maxAllowedWidth: session.maxAllowedWidth
-            )
-            ImageRenderer.applyUpdatedImage(updatedRendered, in: self)
-
-            // Relâcher le verrou de défilement avant de restaurer en douceur la marge basse normale
-            if let scrollView = enclosingScrollView {
-                let clipView = scrollView.contentView
-                if let lockableClip = clipView as? ValentineLockableClipView {
-                    lockableClip.lockedOriginY = nil
-                }
-
-                let restoredBottom = session.initialBottomContentInset
-                let minScrollY = -clipView.contentInsets.top
-                let maxScrollY = max(minScrollY, bounds.height - clipView.bounds.height + restoredBottom)
-                let clampedY = min(max(clipView.bounds.origin.y, minScrollY), maxScrollY)
-
-                NSAnimationContext.runAnimationGroup({ context in
-                    context.duration = 0.18
-                    context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                    clipView.animator().contentInsets.bottom = restoredBottom
-                    clipView.animator().setBoundsOrigin(NSPoint(x: clipView.bounds.origin.x, y: clampedY))
-                }, completionHandler: { [weak self] in
-                    scrollView.reflectScrolledClipView(clipView)
-                    self?.updateCenteredColumnInset()
-                })
-            } else {
-                updateCenteredColumnInset()
-            }
-
-            updateImageResizeHandles()
-            window?.invalidateCursorRects(for: self)
-            needsDisplay = true
-        }
-    
     func resetImageSize(for rendered: ValentineRenderedImage) {
         let normalizedPath = ImageRenderer.normalizedStoreKey(for: rendered.rawPath)
         ValentineImageStore.shared.setCustomDisplayWidth(nil, for: normalizedPath)
@@ -765,11 +769,11 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         let newRange = selectedRange()
 
         syncHeadingTypingAttributesIfNeeded()
+        updateNativeInsertionIndicatorVisibility()
 
         let wasInTable = TableRenderer.isLocationInsideTable(oldRange.location, in: self)
         let isInTable = TableRenderer.isLocationInsideTable(newRange.location, in: self)
         if wasInTable || isInTable {
-            updateNativeInsertionIndicatorVisibility()
             needsDisplay = true
         }
     }
@@ -778,70 +782,68 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         super.didChangeText()
         syncHeadingTypingAttributesIfNeeded()
     }
-    
+
     func applyOpenedDocument(
-            text: String,
-            documentURL: URL?,
-            highlighter: MarkdownHighlighter
-        ) {
-            activeDocumentURL = documentURL
-            let columnWidth = textContainer?.size.width ?? maxColumnWidth
+        text: String,
+        documentURL: URL?,
+        highlighter: MarkdownHighlighter
+    ) {
+        activeDocumentURL = documentURL
+        let columnWidth = textContainer?.size.width ?? maxColumnWidth
 
-            if let storage = textStorage {
-                storage.beginEditing()
-                storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
-                storage.endEditing()
+        if let storage = textStorage {
+            storage.beginEditing()
+            storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
+            storage.endEditing()
 
-                setSelectedRange(NSRange(location: 0, length: 0))
-                highlighter.highlight(
-                    storage,
-                    editedRange: nil,
-                    selectedRange: NSRange(location: 0, length: 0),
-                    editorColumnWidth: columnWidth,
-                    documentURL: documentURL,
-                    in: self
-                )
-            } else {
-                string = text
-            }
-
-            updateCenteredColumnInset()
-            updateNativeInsertionIndicatorVisibility()
-            updateImageResizeHandles()
-            updateTableCellHandle()
-            scrollToBeginningOfDocument(nil)
-            needsDisplay = true
+            setSelectedRange(NSRange(location: 0, length: 0))
+            highlighter.highlight(
+                storage,
+                editedRange: nil,
+                selectedRange: NSRange(location: 0, length: 0),
+                editorColumnWidth: columnWidth,
+                documentURL: documentURL,
+                in: self
+            )
+        } else {
+            string = text
         }
+
+        updateCenteredColumnInset()
+        updateNativeInsertionIndicatorVisibility()
+        updateImageResizeHandles()
+        updateTableCellHandle()
+        scrollToBeginningOfDocument(nil)
+        needsDisplay = true
+    }
 
     func syncHeadingTypingAttributesIfNeeded() {
-            guard let storage = textStorage, storage.length > 0 else { return }
-            let sel = selectedRange()
-            guard sel.length == 0 else { return }
+        guard let storage = textStorage, storage.length > 0 else { return }
+        let sel = selectedRange()
+        guard sel.length == 0 else { return }
 
-            let probeIndex = sel.location > 0 ? min(sel.location - 1, storage.length - 1) : 0
-            let snapshot = ValentineTypographySettings.shared.snapshot
+        let probeIndex = sel.location > 0 ? min(sel.location - 1, storage.length - 1) : 0
+        let snapshot = ValentineTypographySettings.shared.snapshot
 
-            var effectiveHeadingRange = NSRange(location: 0, length: 0)
-            if let heading = storage.attribute(.valentineHeading, at: probeIndex, effectiveRange: &effectiveHeadingRange) as? ValentineRenderedHeading {
-                var attrs = storage.attributes(at: effectiveHeadingRange.location, effectiveRange: nil)
-                attrs[.font] = HeadingRenderer.headingFont(for: heading.level, snapshot: snapshot)
-                attrs[.foregroundColor] = ValentinePalette.headingNS(for: heading.level)
-                attrs.removeValue(forKey: .valentineHeading)
-                attrs.removeValue(forKey: .valentineFolded)
-                typingAttributes = attrs
-                return
-            }
-
-            // Si le curseur suit un marqueur masqué (ex. `> ` dans une citation) dont la police vaut 0.01 pt,
-            // restaurer immédiatement la police normale du corps de citation pour que le curseur garde sa pleine hauteur.
-            if let currentFont = storage.attribute(.font, at: probeIndex, effectiveRange: nil) as? NSFont,
-               currentFont.pointSize < 1.0 {
-                var attrs = storage.attributes(at: probeIndex, effectiveRange: nil)
-                attrs[.font] = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
-                attrs[.foregroundColor] = snapshot.secondaryTextColor
-                typingAttributes = attrs
-            }
+        var effectiveHeadingRange = NSRange(location: 0, length: 0)
+        if let heading = storage.attribute(.valentineHeading, at: probeIndex, effectiveRange: &effectiveHeadingRange) as? ValentineRenderedHeading {
+            var attrs = storage.attributes(at: effectiveHeadingRange.location, effectiveRange: nil)
+            attrs[.font] = HeadingRenderer.headingFont(for: heading.level, snapshot: snapshot)
+            attrs[.foregroundColor] = ValentinePalette.headingNS(for: heading.level)
+            attrs.removeValue(forKey: .valentineHeading)
+            attrs.removeValue(forKey: .valentineFolded)
+            typingAttributes = attrs
+            return
         }
+
+        if let currentFont = storage.attribute(.font, at: probeIndex, effectiveRange: nil) as? NSFont,
+           currentFont.pointSize < 1.0 {
+            var attrs = storage.attributes(at: probeIndex, effectiveRange: nil)
+            attrs[.font] = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+            attrs[.foregroundColor] = snapshot.secondaryTextColor
+            typingAttributes = attrs
+        }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         editorBackgroundColor.setFill()
@@ -1002,7 +1004,6 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             return
         }
 
-
         if event.clickCount == 2,
            let wordRange = TableRenderer.selectionRange(forDoubleClickAt: point, in: self) {
             window?.makeFirstResponder(self)
@@ -1047,7 +1048,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         super.mouseUp(with: event)
     }
-    
+
     private func updateTableCellMouseDragSelection() {
         guard let anchorLocation = tableMouseDragAnchorLocation,
               let windowPoint = tableMouseDragLastWindowPoint else {
@@ -1078,7 +1079,6 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
 
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
-        // ⌥↑ / ⌥↓ : Déplacer la ligne ou la sélection vers le haut / bas
         if flags == [.option, .numericPad, .function] || flags == [.option, .function] || flags == [.option] {
             if event.keyCode == 126 {
                 if moveSelectedLines(direction: .up) {
@@ -1091,7 +1091,6 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
         }
 
-        // ⌘/ (AZERTY Shift+⌘+: ou clavier QWERTY ⌘/) : Commenter / décommenter (%% ... %%)
         if flags.contains(.command),
            !flags.contains(.option),
            !flags.contains(.control),
@@ -1101,7 +1100,6 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
         }
 
-        // Auto-fermeture intelligente des paires (, [, {, «, `
         if flags.subtracting([.shift, .option, .capsLock]).isEmpty,
            let typed = event.characters,
            typed.count == 1,
@@ -1176,7 +1174,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             super.cut(sender)
             return
         }
-        
+
         let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
         let nsText = storage.string as NSString
         guard effectiveRange.location >= 0, NSMaxRange(effectiveRange) <= nsText.length else {
@@ -1277,12 +1275,10 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         let taskBody = nsLine.substring(with: match.range(at: 5))
         let prefixLength = match.range(at: 5).location
 
-        // Si le curseur est placé avant le texte de la tâche (dans la case à cocher), laisser le saut de ligne standard
         guard sel.location >= contentLineRange.location + prefixLength else {
             return false
         }
 
-        // Deuxième appui sur Entrée sur une tâche vide : sortir de la liste
         if taskBody.trimmingCharacters(in: .whitespaces).isEmpty {
             if shouldChangeText(in: contentLineRange, replacementString: quotePrefix) {
                 replaceCharacters(in: contentLineRange, with: quotePrefix)
@@ -1291,7 +1287,6 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             return true
         }
 
-        // Continuer la liste avec une nouvelle case décochée
         let continuation = "\n\(quotePrefix)\(indent)\(bullet) [ ] "
         if shouldChangeText(in: sel, replacementString: continuation) {
             replaceCharacters(in: sel, with: continuation)
@@ -1300,45 +1295,26 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         return true
     }
 
-    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
-            if TableRenderer.isLocationInsideTable(selectedRange().location, in: self) {
-                return
-            }
-
-            var adjustedRect = rect
-            if adjustedRect.height < 6.0 {
-                let snapshot = ValentineTypographySettings.shared.snapshot
-                let referenceFont = (typingAttributes[.font] as? NSFont)
-                    ?? snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
-                let expectedHeight = ceil(referenceFont.ascender - referenceFont.descender)
-                let delta = expectedHeight - adjustedRect.height
-                adjustedRect.origin.y -= delta
-                adjustedRect.size.height = expectedHeight
-            }
-
-            super.drawInsertionPoint(in: adjustedRect, color: ValentinePalette.olivettiRedNS, turnedOn: flag)
-        }
-
     func updateNativeInsertionIndicatorVisibility() {
-        let isInTable = TableRenderer.isLocationInsideTable(selectedRange().location, in: self)
-        for subview in subviews where String(describing: type(of: subview)).contains("InsertionIndicator") {
-            subview.isHidden = isInTable
-        }
-
-        if isInTable {
-            if cachedDefaultSelectedTextAttributes == nil {
-                cachedDefaultSelectedTextAttributes = selectedTextAttributes
+            let isInTable = TableRenderer.isLocationInsideTable(selectedRange().location, in: self)
+            for subview in subviews where String(describing: type(of: subview)).contains("InsertionIndicator") {
+                subview.isHidden = isInTable
             }
-            if (selectedTextAttributes[.backgroundColor] as? NSColor) != .clear {
-                selectedTextAttributes = [.backgroundColor: NSColor.clear]
-            }
-        } else if let defaults = cachedDefaultSelectedTextAttributes {
-            selectedTextAttributes = defaults
-            cachedDefaultSelectedTextAttributes = nil
-        }
 
-        updateTableCellHandle()
-    }
+            if isInTable {
+                if cachedDefaultSelectedTextAttributes == nil {
+                    cachedDefaultSelectedTextAttributes = selectedTextAttributes
+                }
+                if (selectedTextAttributes[.backgroundColor] as? NSColor) != .clear {
+                    selectedTextAttributes = [.backgroundColor: NSColor.clear]
+                }
+            } else if let defaults = cachedDefaultSelectedTextAttributes {
+                selectedTextAttributes = defaults
+                cachedDefaultSelectedTextAttributes = nil
+            }
+
+            updateTableCellHandle()
+        }
 
     private func drawTagPills(in dirtyRect: NSRect) {
         guard let storage = textStorage,
@@ -1384,7 +1360,6 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                     glyphIndex: sampleGlyph
                 )
 
-                // Position Y de la ligne de base dans les coordonnées de NSTextView (flipped)
                 let baselineY = origin.y + lineFragment.minY + baselineOffset
                 let glyphTop = baselineY - font.ascender
                 let glyphBottom = baselineY - font.descender
@@ -1416,11 +1391,9 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                     let progress = min(max((CACurrentMediaTime() - pulsedTagStartTime) / pulsedTagDuration, 0), 1)
                     let envelope = sin(progress * .pi) * (1.0 - progress * 0.35)
 
-                    // 1. Renforcement interne de la gélule
                     accent.withAlphaComponent(0.26 * envelope).setFill()
                     path.fill()
 
-                    // 2. Halo extérieur qui s'élargit légèrement en s'estompant
                     let expand = 3.5 * CGFloat(progress)
                     let haloRect = pillRect.insetBy(dx: -expand, dy: -expand)
                     let haloRadius = haloRect.height / 2.0
