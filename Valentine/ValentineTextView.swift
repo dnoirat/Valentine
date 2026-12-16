@@ -1370,26 +1370,17 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                 withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
                 in: textContainer
             ) { [self] rect, _ in
-                let sampleGlyph = layoutManager.glyphIndexForCharacter(at: charRange.location)
-                let lineFragment = layoutManager.lineFragmentRect(forGlyphAt: sampleGlyph, effectiveRange: nil)
-                let baselineOffset = layoutManager.typesetter.baselineOffset(
-                    in: layoutManager,
-                    glyphIndex: sampleGlyph
-                )
+                let textHeight = font.ascender - font.descender
+                              let horizontalPadding: CGFloat = 5.5
+                              let verticalPadding: CGFloat = 2.0
 
-                let baselineY = origin.y + lineFragment.minY + baselineOffset
-                let glyphTop = baselineY - font.ascender
-                let glyphBottom = baselineY - font.descender
-
-                let horizontalPadding: CGFloat = 5.5
-                let verticalPadding: CGFloat = 2.0
-
-                let pillRect = NSRect(
-                    x: origin.x + rect.minX - horizontalPadding,
-                    y: glyphTop - verticalPadding,
-                    width: rect.width + horizontalPadding * 2.0,
-                    height: (glyphBottom - glyphTop) + verticalPadding * 2.0
-                )
+                              let pillHeight = textHeight + verticalPadding * 2.0
+                              let pillRect = NSRect(
+                                  x: origin.x + rect.minX - horizontalPadding,
+                                  y: origin.y + rect.midY - (pillHeight / 2.0),
+                                  width: rect.width + horizontalPadding * 2.0,
+                                  height: pillHeight
+                              )
 
                 let isPulsing = self.pulsedTagRange.map { NSEqualRanges(charRange, $0) } ?? false
                 guard isPulsing || pillRect.intersects(dirtyRect) else { return }
