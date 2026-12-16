@@ -631,7 +631,7 @@ final class MarkdownHighlighter {
             } else {
                 let quotedHeadingStyle = NSMutableParagraphStyle()
                 let indent = CGFloat(min(quoteDepth, 6)) * BlockquoteRenderer.indentPerLevel
-                quotedHeadingStyle.lineSpacing = self.typography.lineSpacing
+                quotedHeadingStyle.lineSpacing = 0
                 quotedHeadingStyle.paragraphSpacing = self.typography.paragraphSpacing * 0.6
                 quotedHeadingStyle.paragraphSpacingBefore = round(headingFont.pointSize * 0.25)
                 quotedHeadingStyle.firstLineHeadIndent = indent
@@ -1361,14 +1361,14 @@ final class MarkdownHighlighter {
             let fontSize = headingFonts[level]?.pointSize ?? typography.fontSize
 
             let regStyle = NSMutableParagraphStyle()
-            regStyle.lineSpacing = typography.lineSpacing
+            regStyle.lineSpacing = 0
             regStyle.paragraphSpacing = typography.paragraphSpacing
             regStyle.paragraphSpacingBefore = round(fontSize * 0.45)
             regStyle.lineBreakMode = .byWordWrapping
             regular[level] = regStyle
 
             let firstStyle = NSMutableParagraphStyle()
-            firstStyle.lineSpacing = typography.lineSpacing
+            firstStyle.lineSpacing = 0
             firstStyle.paragraphSpacing = typography.paragraphSpacing
             firstStyle.paragraphSpacingBefore = 0
             firstStyle.lineBreakMode = .byWordWrapping

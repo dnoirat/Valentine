@@ -262,17 +262,15 @@ enum HeadingRenderer {
         let badgeWidth: CGFloat = 32
         let marginGap: CGFloat = 10
 
-        // usedRect.minY = lineRect.minY + paragraphSpacingBefore (haut exact de la boîte de glyphes,
-        // insensible à paragraphSpacing, lineSpacing et au marqueur masqué à 0.01 pt).
-        let baselineY = usedRect.minY + origin.y + titleFont.ascender
-        let capCenterY = baselineY - (titleFont.capHeight / 2)
+        let baselineY = usedRect.maxY + origin.y + titleFont.descender
+              let opticalCenterY = baselineY - (titleFont.capHeight * 0.48)
 
-        return NSRect(
-            x: floor(textLeftX - badgeWidth - marginGap),
-            y: round(capCenterY - (badgeHeight / 2)),
-            width: badgeWidth,
-            height: badgeHeight
-        )
+              return NSRect(
+                  x: floor(textLeftX - badgeWidth - marginGap),
+                  y: round(opticalCenterY - (badgeHeight / 2)),
+                  width: badgeWidth,
+                  height: badgeHeight
+              )
     }
 
     /// Vérifie si un point de la vue survole un triangle de titre.
@@ -744,7 +742,7 @@ enum HeadingRenderer {
 
         let origin = textView.textContainerOrigin
         let titleFont = headingFont(for: heading.level, snapshot: snapshot)
-        let baselineY = usedRect.minY + origin.y + titleFont.ascender
+        let baselineY = usedRect.maxY + origin.y + titleFont.descender
         let pillFont = snapshot.fontFamily.makeFont(size: max(12, round(titleFont.pointSize * 0.45)), weight: .bold)
         let pillLabel = " … " as NSString
         let pillAttrs: [NSAttributedString.Key: Any] = [
