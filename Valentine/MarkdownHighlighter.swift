@@ -142,6 +142,8 @@ final class MarkdownHighlighter {
         let headingParagraphStyles: [Int: NSParagraphStyle]
         let firstLineHeadingParagraphStyles: [Int: NSParagraphStyle]
         let baseCharWidth: CGFloat
+        let targetLineHeight: CGFloat
+        let centeredBaselineOffset: CGFloat
         let defaultParagraphStyle: NSParagraphStyle
         let flatParagraphStyle: NSParagraphStyle
         let definitionParagraphStyle: NSParagraphStyle
@@ -158,6 +160,9 @@ final class MarkdownHighlighter {
             let base = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
             let headings = MarkdownHighlighter.buildHeadingFonts(for: snapshot)
             let builtHeadingStyles = MarkdownHighlighter.buildHeadingParagraphStyles(for: snapshot, headingFonts: headings)
+            let naturalHeight = ceil(base.ascender - base.descender + base.leading)
+            let lineHeight = naturalHeight + snapshot.lineSpacing
+            let baselineOffset = round(snapshot.lineSpacing / 2.0)
 
             self.baseFont = base
             self.boldFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .bold)
@@ -171,22 +176,24 @@ final class MarkdownHighlighter {
             self.headingParagraphStyles = builtHeadingStyles.regular
             self.firstLineHeadingParagraphStyles = builtHeadingStyles.firstLine
             self.baseCharWidth = ("0" as NSString).size(withAttributes: [.font: base]).width
+            self.targetLineHeight = lineHeight
+            self.centeredBaselineOffset = baselineOffset
             self.defaultParagraphStyle = MarkdownHighlighter.buildParagraphStyle(
-                lineSpacing: snapshot.lineSpacing,
+                lineHeight: lineHeight,
                 paragraphSpacing: snapshot.paragraphSpacing,
                 firstLineIndent: snapshot.firstLineIndentPoints
             )
             self.flatParagraphStyle = MarkdownHighlighter.buildParagraphStyle(
-                lineSpacing: snapshot.lineSpacing,
+                lineHeight: lineHeight,
                 paragraphSpacing: snapshot.paragraphSpacing
             )
             self.definitionParagraphStyle = MarkdownHighlighter.buildParagraphStyle(
-                lineSpacing: snapshot.lineSpacing,
+                lineHeight: lineHeight,
                 paragraphSpacing: snapshot.paragraphSpacing * 0.6,
                 headIndent: 20
             )
             self.codeBlockParagraphStyle = MarkdownHighlighter.buildParagraphStyle(
-                lineSpacing: snapshot.lineSpacing,
+                lineHeight: lineHeight,
                 headIndent: 16,
                 tailIndent: -16
             )
@@ -332,14 +339,14 @@ final class MarkdownHighlighter {
 
         textStorage.beginEditing()
 
-        // 1. Style de base sur la plage cible
+        // 1. Style de base centré verticalement sur la plage cible
         textStorage.setAttributes([
             .font: m.baseFont,
             .foregroundColor: m.textColor,
             .paragraphStyle: m.defaultParagraphStyle,
             .strikethroughStyle: 0,
             .underlineStyle: 0,
-            .baselineOffset: 0,
+            .baselineOffset: m.centeredBaselineOffset,
             .valentineCodeBlock: false,
             .valentineBlockquote: 0,
             .valentineHorizontalRule: false
@@ -426,7 +433,8 @@ final class MarkdownHighlighter {
                 .valentineTable: table,
                 .paragraphStyle: tableParagraphStyle,
                 .font: m.baseFont,
-                .foregroundColor: NSColor.clear
+                .foregroundColor: NSColor.clear,
+                .baselineOffset: 0
             ]
             if table.quoteDepth > 0 {
                 tableAttrs[.valentineBlockquote] = table.quoteDepth
@@ -477,7 +485,8 @@ final class MarkdownHighlighter {
 
             textStorage.addAttributes([
                 .valentineImage: renderedImage,
-                .paragraphStyle: imageParagraphStyle
+                .paragraphStyle: imageParagraphStyle,
+                .baselineOffset: 0
             ], range: intersection)
 
             hideRange(intersection, in: textStorage)
@@ -514,7 +523,7 @@ final class MarkdownHighlighter {
 
             let quoteBaseIndent = CGFloat(item.depth) * BlockquoteRenderer.indentPerLevel
             let quotedCodeStyle = Self.buildParagraphStyle(
-                lineSpacing: typography.lineSpacing,
+                lineHeight: m.targetLineHeight,
                 headIndent: quoteBaseIndent + 12,
                 tailIndent: -16
             )
@@ -616,6 +625,7 @@ final class MarkdownHighlighter {
                     .font: headingFont,
                     .foregroundColor: headingColor,
                     .paragraphStyle: headingStyle,
+                    .baselineOffset: 0,
                     .valentineHeading: renderedHeading
                 ], range: match.range)
             } else {
@@ -628,7 +638,10 @@ final class MarkdownHighlighter {
                 quotedHeadingStyle.headIndent = indent
                 quotedHeadingStyle.lineBreakMode = .byWordWrapping
 
-                textStorage.addAttribute(.paragraphStyle, value: quotedHeadingStyle, range: match.range)
+                textStorage.addAttributes([
+                    .paragraphStyle: quotedHeadingStyle,
+                    .baselineOffset: 0
+                ], range: match.range)
                 textStorage.addAttributes([
                     .font: headingFont,
                     .foregroundColor: headingColor
@@ -795,7 +808,7 @@ final class MarkdownHighlighter {
             textStorage.addAttributes([
                 .foregroundColor: m.accentColor,
                 .font: m.footnoteRefFont,
-                .baselineOffset: 4
+                .baselineOffset: m.centeredBaselineOffset + 4
             ], range: match.range(at: 1))
         }
 
@@ -953,7 +966,7 @@ final class MarkdownHighlighter {
                 let contentRange = match.range(at: 2)
                 textStorage.addAttributes([
                     .font: m.subSupFont,
-                    .baselineOffset: -3
+                    .baselineOffset: m.centeredBaselineOffset - 3
                 ], range: contentRange)
             }
 
@@ -961,7 +974,7 @@ final class MarkdownHighlighter {
                 let contentRange = match.range(at: 2)
                 textStorage.addAttributes([
                     .font: m.subSupFont,
-                    .baselineOffset: 4
+                    .baselineOffset: m.centeredBaselineOffset + 4
                 ], range: contentRange)
             }
 
@@ -1284,7 +1297,9 @@ final class MarkdownHighlighter {
         let hangIndent = quoteBaseIndent + round(metrics.baseCharWidth * prefixChars)
 
         let listStyle = NSMutableParagraphStyle()
-        listStyle.lineSpacing = typography.lineSpacing
+        listStyle.minimumLineHeight = metrics.targetLineHeight
+        listStyle.maximumLineHeight = metrics.targetLineHeight
+        listStyle.lineSpacing = 0
         listStyle.lineBreakMode = .byWordWrapping
         listStyle.firstLineHeadIndent = quoteBaseIndent
         listStyle.headIndent = hangIndent
@@ -1298,9 +1313,9 @@ final class MarkdownHighlighter {
         }
         let indent = CGFloat(depth) * BlockquoteRenderer.indentPerLevel
         let style = NSMutableParagraphStyle()
-        let lineHeight = ceil(metrics.baseFont.ascender - metrics.baseFont.descender + metrics.baseFont.leading)
-        style.minimumLineHeight = lineHeight
-        style.lineSpacing = typography.lineSpacing
+        style.minimumLineHeight = metrics.targetLineHeight
+        style.maximumLineHeight = metrics.targetLineHeight
+        style.lineSpacing = 0
         style.paragraphSpacing = typography.paragraphSpacing
         style.firstLineHeadIndent = indent
         style.headIndent = indent
@@ -1364,14 +1379,16 @@ final class MarkdownHighlighter {
     }
 
     private static func buildParagraphStyle(
-        lineSpacing: CGFloat,
+        lineHeight: CGFloat,
         paragraphSpacing: CGFloat = 0,
         firstLineIndent: CGFloat = 0,
         headIndent: CGFloat = 0,
         tailIndent: CGFloat = 0
     ) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
-        style.lineSpacing = lineSpacing
+        style.minimumLineHeight = lineHeight
+        style.maximumLineHeight = lineHeight
+        style.lineSpacing = 0
         style.paragraphSpacing = paragraphSpacing
         style.lineBreakMode = .byWordWrapping
         if headIndent != 0 {

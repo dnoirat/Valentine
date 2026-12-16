@@ -819,7 +819,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
 
     func syncHeadingTypingAttributesIfNeeded() {
         let snapshot = ValentineTypographySettings.shared.snapshot
-        let verticalOffset = round(snapshot.lineSpacing * 0.25)
+        let verticalOffset = round(snapshot.lineSpacing / 2.0)
         
         guard let storage = textStorage, storage.length > 0 else {
             typingAttributes[.baselineOffset] = verticalOffset
@@ -841,7 +841,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             var attrs = storage.attributes(at: effectiveHeadingRange.location, effectiveRange: nil)
             attrs[.font] = HeadingRenderer.headingFont(for: heading.level, snapshot: snapshot)
             attrs[.foregroundColor] = ValentinePalette.headingNS(for: heading.level)
-            attrs[.baselineOffset] = verticalOffset
+            attrs[.baselineOffset] = 0
             attrs.removeValue(forKey: .valentineHeading)
             attrs.removeValue(forKey: .valentineFolded)
             typingAttributes = attrs
@@ -857,8 +857,9 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             typingAttributes = attrs
             return
         }
+        
+        typingAttributes[.baselineOffset] = verticalOffset
     }
-    
 
     override func draw(_ dirtyRect: NSRect) {
         editorBackgroundColor.setFill()

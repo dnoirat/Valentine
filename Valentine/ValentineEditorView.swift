@@ -174,11 +174,17 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
     fileprivate func makeDefaultParagraphStyle(for snapshot: ValentineTypographySnapshot) -> NSMutableParagraphStyle {
         let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.lineSpacing = snapshot.lineSpacing
-        paragraphStyle.paragraphSpacing = snapshot.paragraphSpacing
-        paragraphStyle.firstLineHeadIndent = snapshot.firstLineIndentPoints
-        paragraphStyle.lineBreakMode = .byWordWrapping
-        return paragraphStyle
+        let baseFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+                let naturalHeight = ceil(baseFont.ascender - baseFont.descender + baseFont.leading)
+                let targetLineHeight = naturalHeight + snapshot.lineSpacing
+
+                paragraphStyle.minimumLineHeight = targetLineHeight
+                paragraphStyle.maximumLineHeight = targetLineHeight
+                paragraphStyle.lineSpacing = 0
+                paragraphStyle.paragraphSpacing = snapshot.paragraphSpacing
+                paragraphStyle.firstLineHeadIndent = snapshot.firstLineIndentPoints
+                paragraphStyle.lineBreakMode = .byWordWrapping
+                return paragraphStyle
     }
 
     fileprivate func scheduleWindowAppearanceUpdate(_ snapshot: ValentineTypographySnapshot, for textView: NSTextView) {
@@ -249,6 +255,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         typing[.paragraphStyle] = paragraphStyle
         typing[.font] = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
         typing[.foregroundColor] = snapshot.textColor
+        typing[.baselineOffset] = round(snapshot.lineSpacing / 2.0)
         textView.typingAttributes = typing
 
         textView.isTypewriterScrollingEnabled = snapshot.isTypewriterScrollingEnabled
