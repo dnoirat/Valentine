@@ -179,7 +179,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
     fileprivate func makeDefaultParagraphStyle(for snapshot: ValentineTypographySnapshot) -> NSMutableParagraphStyle {
         let paragraphStyle = NSMutableParagraphStyle()
-        let baseFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+        let baseFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
         let naturalHeight = ceil(baseFont.ascender - baseFont.descender + baseFont.leading)
         let targetLineHeight = naturalHeight + snapshot.lineSpacing
 
@@ -258,7 +258,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         var typing = textView.typingAttributes
         typing[.paragraphStyle] = paragraphStyle
-        typing[.font] = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+        typing[.font] = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
         typing[.foregroundColor] = snapshot.textColor
         typing[.baselineOffset] = round(snapshot.lineSpacing / 2.0)
         textView.typingAttributes = typing
@@ -266,8 +266,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         textView.isTypewriterScrollingEnabled = snapshot.isTypewriterScrollingEnabled
 
         if let storage = textView.textStorage, storage.length > 0 {
-            storage.edited(.editedAttributes, range: NSRange(location: 0, length: storage.length), changeInLength: 0)
-        }
+                  let fullRange = NSRange(location: 0, length: storage.length)
+                  storage.edited(.editedAttributes, range: fullRange, changeInLength: 0)
+                  textView.layoutManager?.invalidateGlyphs(forCharacterRange: fullRange, changeInLength: 0, actualCharacterRange: nil)
+                  textView.layoutManager?.invalidateLayout(forCharacterRange: fullRange, actualCharacterRange: nil)
+              }
         textView.needsLayout = true
         textView.needsDisplay = true
     }
@@ -452,22 +455,25 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         if typographyChanged || appearanceChanged || rawModeChanged {
-            applyTypography(currentTypography, to: textView, in: nsView)
-            if let storage = textView.textStorage, storage.length > 0 {
-                context.coordinator.highlighter.highlight(
-                    storage,
-                    selectedRange: textView.selectedRange(),
-                    editorColumnWidth: currentTypography.maxColumnWidth,
-                    documentURL: fileURL,
-                    in: textView,
-                    onAsyncImageReady: { [weak textView] in
-                        textView?.needsDisplay = true
-                        textView?.updateImageResizeHandles()
-                    }
-                )
-            }
-            scheduleWindowAppearanceUpdate(currentTypography, for: textView)
-        }
+                  applyTypography(currentTypography, to: textView, in: nsView)
+                  if let storage = textView.textStorage, storage.length > 0 {
+                      let fullRange = NSRange(location: 0, length: storage.length)
+                      context.coordinator.highlighter.highlight(
+                          storage,
+                          editedRange: fullRange,
+                          selectedRange: textView.selectedRange(),
+                          editorColumnWidth: currentTypography.maxColumnWidth,
+                          documentURL: fileURL,
+                          in: textView,
+                          onAsyncImageReady: { [weak textView] in
+                              textView?.needsDisplay = true
+                              textView?.updateImageResizeHandles()
+                          }
+                      )
+                      textView.layoutManager?.invalidateDisplay(forCharacterRange: fullRange)
+                  }
+                  scheduleWindowAppearanceUpdate(currentTypography, for: textView)
+              }
 
         if fileChanged || textChanged {
             let currentSelection = textView.selectedRange()
@@ -948,11 +954,12 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                        lineFont.pointSize > 1.0 {
                         targetFont = lineFont
                     } else {
-                        targetFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
-                    }
-                } else {
-                    targetFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
-                }
+                                          targetFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
+                                      }
+                                  } else {
+                                      targetFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
+                                  }
+            
                 if (typing[.font] as? NSFont) != targetFont {
                     typing[.font] = targetFont
                     textView.typingAttributes = typing

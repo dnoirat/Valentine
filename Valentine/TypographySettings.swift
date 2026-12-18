@@ -183,6 +183,7 @@ struct ValentineTypographySnapshot: Equatable {
     let themeMode: ValentineThemeMode
     let isFormattingBarVisible: Bool
     let isTypewriterScrollingEnabled: Bool
+    let isRawModeEnabled: Bool
     let isTaskAutoSortEnabled: Bool
     let isFrenchQuotesEnabled: Bool
     let isTypographicApostropheEnabled: Bool
@@ -239,6 +240,10 @@ struct ValentineTypographySnapshot: Equatable {
         ValentinePalette.accentHex(isDark: isDarkActive)
     }
 
+    func bodyFont(size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
+        fontFamily.makeFont(size: size, weight: weight, italic: italic)
+    }
+
     func headingFont(size: CGFloat, weight: NSFont.Weight = .bold, italic: Bool = false) -> NSFont {
         headingFontFamily.makeFont(
             size: size,
@@ -251,12 +256,12 @@ struct ValentineTypographySnapshot: Equatable {
     static let `default`: ValentineTypographySnapshot = {
         let size = ValentineFontSizePreset.m.points
         let font = ValentineFontFamily.courierPrime.makeFont(size: size)
-                let lineHeight = ceil(font.ascender - font.descender + font.leading)
-                let spacing = max(0, round(lineHeight * (ValentineLineSpacingPreset.oneHalf.multiplier - 1.0)))
-                let pSpacing = round(size * ValentineParagraphSpacingPreset.none.multiplier)
-                let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
-                let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
-                return ValentineTypographySnapshot(
+        let lineHeight = ceil(font.ascender - font.descender + font.leading)
+        let spacing = max(0, round(lineHeight * (ValentineLineSpacingPreset.oneHalf.multiplier - 1.0)))
+        let pSpacing = round(size * ValentineParagraphSpacingPreset.none.multiplier)
+        let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
+        let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
+        return ValentineTypographySnapshot(
             fontFamily: .courierPrime,
             headingFontFamily: .newYork,
             fontSize: size,
@@ -267,6 +272,7 @@ struct ValentineTypographySnapshot: Equatable {
             themeMode: .automatic,
             isFormattingBarVisible: false,
             isTypewriterScrollingEnabled: false,
+            isRawModeEnabled: false,
             isTaskAutoSortEnabled: false,
             isFrenchQuotesEnabled: false,
             isTypographicApostropheEnabled: false,
@@ -293,12 +299,15 @@ final class ValentineTypographySettings: ObservableObject {
         static let legacyWhiteGlarePreset = "valentine.typography.whiteGlarePreset"
         static let formattingBarVisible = "valentine.typography.formattingBarVisible"
         static let typewriterScrolling = "valentine.typography.typewriterScrolling"
+        static let rawMode = "valentine.typography.rawMode"
         static let taskAutoSort = "valentine.typography.taskAutoSort"
         static let frenchQuotes = "valentine.typography.frenchQuotes"
         static let typographicApostrophe = "valentine.typography.typographicApostrophe"
         static let smartEllipsis = "valentine.typography.smartEllipsis"
         static let smartEmDash = "valentine.typography.smartEmDash"
         static let legacyBackgroundPreset = "valentine.typography.backgroundPreset"
+        static let legacyBodyFontFamilyName = "valentine.typography.bodyFontFamilyName"
+        static let legacyHeadingFontFamilyName = "valentine.typography.headingFontFamilyName"
     }
 
     @Published var paragraphSpacingPreset: ValentineParagraphSpacingPreset {
@@ -349,6 +358,12 @@ final class ValentineTypographySettings: ObservableObject {
         }
     }
 
+    @Published var isRawModeEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isRawModeEnabled, forKey: Keys.rawMode)
+        }
+    }
+
     @Published var isTaskAutoSortEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isTaskAutoSortEnabled, forKey: Keys.taskAutoSort)
@@ -383,6 +398,8 @@ final class ValentineTypographySettings: ObservableObject {
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: Keys.legacyBackgroundPreset)
         defaults.removeObject(forKey: Keys.legacyWhiteGlarePreset)
+        defaults.removeObject(forKey: Keys.legacyBodyFontFamilyName)
+        defaults.removeObject(forKey: Keys.legacyHeadingFontFamilyName)
 
         if let rawSize = defaults.string(forKey: Keys.sizePreset),
            let savedSize = ValentineFontSizePreset(rawValue: rawSize) {
@@ -431,6 +448,7 @@ final class ValentineTypographySettings: ObservableObject {
 
         self.isFormattingBarVisible = defaults.bool(forKey: Keys.formattingBarVisible)
         self.isTypewriterScrollingEnabled = defaults.bool(forKey: Keys.typewriterScrolling)
+        self.isRawModeEnabled = defaults.bool(forKey: Keys.rawMode)
         self.isTaskAutoSortEnabled = defaults.bool(forKey: Keys.taskAutoSort)
         self.isFrenchQuotesEnabled = defaults.bool(forKey: Keys.frenchQuotes)
         self.isTypographicApostropheEnabled = defaults.bool(forKey: Keys.typographicApostrophe)
@@ -491,6 +509,7 @@ final class ValentineTypographySettings: ObservableObject {
             themeMode: themeMode,
             isFormattingBarVisible: isFormattingBarVisible,
             isTypewriterScrollingEnabled: isTypewriterScrollingEnabled,
+            isRawModeEnabled: isRawModeEnabled,
             isTaskAutoSortEnabled: isTaskAutoSortEnabled,
             isFrenchQuotesEnabled: isFrenchQuotesEnabled,
             isTypographicApostropheEnabled: isTypographicApostropheEnabled,
@@ -529,6 +548,7 @@ final class ValentineTypographySettings: ObservableObject {
     func resetWritingToDefaults() {
         isFormattingBarVisible = false
         isTypewriterScrollingEnabled = false
+        isRawModeEnabled = false
         isTaskAutoSortEnabled = false
         isFrenchQuotesEnabled = false
         isTypographicApostropheEnabled = false

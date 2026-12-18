@@ -3,27 +3,30 @@ import AppKit
 import Combine
 
 enum ValentineSettingsTab: String, CaseIterable, Hashable {
-    case appearance
-    case writing
+    case general
+    case editor
+    case typography
 
     var title: String {
         switch self {
-        case .appearance: return "Apparence"
-        case .writing:    return "Écriture"
+        case .general:    return "Général"
+        case .editor:     return "Éditeur"
+        case .typography: return "Typographie"
         }
     }
 
     var systemImage: String {
         switch self {
-        case .appearance: return "paintbrush"
-        case .writing:    return "keyboard"
+        case .general:    return "gearshape"
+        case .editor:     return "doc.text"
+        case .typography: return "textformat"
         }
     }
 }
 
 final class ValentineSettingsNavigation: ObservableObject {
     static let shared = ValentineSettingsNavigation()
-    @Published var selectedTab: ValentineSettingsTab = .appearance
+    @Published var selectedTab: ValentineSettingsTab = .general
 
     private init() {}
 
@@ -88,18 +91,22 @@ struct ValentineSettingsView: View {
                     let isSelected = navigation.selectedTab == tab
 
                     Button {
-                        navigation.selectedTab = tab
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            navigation.selectedTab = tab
+                        }
                     } label: {
                         VStack(spacing: 4) {
                             Image(systemName: tab.systemImage)
-                                .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
+                                .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(isSelected ? activeAccent : Color.secondary)
+                                .frame(height: 18)
 
                             Text(tab.title)
                                 .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
                                 .foregroundStyle(isSelected ? activeAccent : Color.secondary)
+                                .animation(nil, value: navigation.selectedTab)
                         }
-                        .frame(width: 84, height: 48)
+                        .frame(width: 88, height: 48)
                         .background {
                             if isSelected {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -112,24 +119,25 @@ struct ValentineSettingsView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .animation(.easeOut(duration: 0.16), value: navigation.selectedTab)
             .padding(.top, 12)
             .padding(.bottom, 8)
 
             Divider()
                 .opacity(0.45)
 
-            ZStack(alignment: .top) {
-                ValentineAppearanceSettingsTab(typography: typography, accentColor: activeAccent)
-                    .opacity(navigation.selectedTab == .appearance ? 1 : 0)
-                    .allowsHitTesting(navigation.selectedTab == .appearance)
-                    .accessibilityHidden(navigation.selectedTab != .appearance)
-
-                ValentineWritingSettingsTab(typography: typography, accentColor: activeAccent)
-                    .opacity(navigation.selectedTab == .writing ? 1 : 0)
-                    .allowsHitTesting(navigation.selectedTab == .writing)
-                    .accessibilityHidden(navigation.selectedTab != .writing)
+            Group {
+                switch navigation.selectedTab {
+                case .general:
+                    ValentineGeneralSettingsTab(typography: typography, accentColor: activeAccent)
+                case .editor:
+                    ValentineEditorSettingsTab(typography: typography, accentColor: activeAccent)
+                case .typography:
+                    ValentineTypographySettingsTab(typography: typography, accentColor: activeAccent)
+                }
             }
+            .animation(nil, value: navigation.selectedTab)
+
+            Spacer(minLength: 0)
         }
         .tint(activeAccent)
         .preferredColorScheme(effectiveColorScheme)
@@ -143,7 +151,7 @@ struct ValentineSettingsView: View {
         .onAppear {
             syncSettingsWindowAppearance()
         }
-        .frame(width: 440)
+        .frame(width: 440, height: 560, alignment: .top)
     }
 
     private func syncSettingsWindowAppearance() {
@@ -157,8 +165,7 @@ struct ValentineSettingsView: View {
         }
     }
 }
-
-// MARK: - Conteneur de section cohérent avec les inspecteurs
+// MARK: - Conteneurs et composants partagés
 
 private struct ValentineSettingsCard<Content: View>: View {
     let title: String
@@ -185,51 +192,128 @@ private struct ValentineSettingsCard<Content: View>: View {
     }
 }
 
-// MARK: - Onglet Apparence
-
-private struct ValentineAppearanceSettingsTab: View {
-    @ObservedObject var typography: ValentineTypographySettings
+private struct ValentineSettingsTickSlider: View {
+    let value: Binding<Double>
+    let labels: [String]
+    let selectedIndex: Int
     let accentColor: Color
+    let onSelect: (Int) -> Void
 
     private let inactiveLabelColor = Color.secondary.opacity(0.6)
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
-    private let sizePresets = ValentineFontSizePreset.allCases
+    private let thumbInset: CGFloat = 8.5
+
+    var body: some View {
+        let maxIndex = max(1, labels.count - 1)
+
+        VStack(spacing: 3) {
+            Slider(
+                value: value,
+                in: 0...Double(maxIndex),
+                step: 1
+            )
+            .tint(accentColor)
+
+            GeometryReader { geometry in
+                let usableWidth = max(0, geometry.size.width - (thumbInset * 2))
+                ZStack(alignment: .top) {
+                    ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
+                        let isSelected = selectedIndex == index
+                        let ratio = CGFloat(index) / CGFloat(maxIndex)
+                        let centerX = thumbInset + usableWidth * ratio
+
+                        Text(label)
+                            .font(.system(size: 10, weight: isSelected ? .semibold : .regular))
+                            .monospacedDigit()
+                            .foregroundStyle(isSelected ? accentColor : inactiveLabelColor)
+                            .scaleEffect(isSelected ? 1.06 : 1.0)
+                            .fixedSize()
+                            .position(x: centerX, y: 7)
+                            .animation(tactileSpring, value: selectedIndex)
+                            .onTapGesture {
+                                onSelect(index)
+                            }
+                    }
+                }
+            }
+            .frame(height: 14)
+        }
+    }
+}
+
+private struct ValentineSettingsBlock<Content: View>: View {
+    let title: String
+    let value: String
+    @ViewBuilder let control: () -> Content
+
+    private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.primary)
+                Spacer()
+                Text(value)
+                    .font(.system(size: 11.5))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+                    .animation(tactileSpring, value: value)
+            }
+
+            control()
+        }
+    }
+}
+
+private struct ValentineSettingsToggleRow: View {
+    let title: String
+    let subtitle: String
+    @Binding var isOn: Bool
+    let accentColor: Color
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Toggle("", isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .tint(accentColor)
+        }
+    }
+}
+
+// MARK: - Onglet Général (Thème + Mise en page)
+
+private struct ValentineGeneralSettingsTab: View {
+    @ObservedObject var typography: ValentineTypographySettings
+    let accentColor: Color
+
+    private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
     private let spacingPresets = ValentineLineSpacingPreset.allCases
     private let columnWidthPresets = ValentineColumnWidthPreset.allCases
     private let indentPresets = ValentineFirstLineIndentPreset.allCases
     private let paragraphSpacingPresets = ValentineParagraphSpacingPreset.allCases
 
-    private var isDefaultAppearance: Bool {
-        typography.sizePreset == .m
+    private var isDefaultGeneral: Bool {
+        typography.themeMode == .automatic
             && typography.lineSpacingPreset == .oneHalf
             && typography.paragraphSpacingPreset == .none
             && typography.columnWidthPreset == .sixtyFour
             && typography.firstLineIndentPreset == .none
-            && typography.themeMode == .automatic
-    }
-
-    private var paragraphSpacingIndex: Int {
-        paragraphSpacingPresets.firstIndex(of: typography.paragraphSpacingPreset) ?? 0
-    }
-
-    private var paragraphSpacingIndexBinding: Binding<Double> {
-        Binding(
-            get: { Double(paragraphSpacingIndex) },
-            set: { newValue in
-                let index = min(max(Int(newValue.rounded()), 0), paragraphSpacingPresets.count - 1)
-                let targetPreset = paragraphSpacingPresets[index]
-                guard targetPreset != typography.paragraphSpacingPreset else { return }
-                DispatchQueue.main.async {
-                    withAnimation(tactileSpring) {
-                        typography.paragraphSpacingPreset = targetPreset
-                    }
-                }
-            }
-        )
-    }
-
-    private var sizeIndex: Int {
-        sizePresets.firstIndex(of: typography.sizePreset) ?? 2
     }
 
     private var spacingIndex: Int {
@@ -240,24 +324,12 @@ private struct ValentineAppearanceSettingsTab: View {
         columnWidthPresets.firstIndex(of: typography.columnWidthPreset) ?? 2
     }
 
-    private var indentIndex: Int {
-        indentPresets.firstIndex(of: typography.firstLineIndentPreset) ?? 0
+    private var paragraphSpacingIndex: Int {
+        paragraphSpacingPresets.firstIndex(of: typography.paragraphSpacingPreset) ?? 0
     }
 
-    private var sizeIndexBinding: Binding<Double> {
-        Binding(
-            get: { Double(sizeIndex) },
-            set: { newValue in
-                let index = min(max(Int(newValue.rounded()), 0), sizePresets.count - 1)
-                let targetPreset = sizePresets[index]
-                guard targetPreset != typography.sizePreset else { return }
-                DispatchQueue.main.async {
-                    withAnimation(tactileSpring) {
-                        typography.sizePreset = targetPreset
-                    }
-                }
-            }
-        )
+    private var indentIndex: Int {
+        indentPresets.firstIndex(of: typography.firstLineIndentPreset) ?? 0
     }
 
     private var spacingIndexBinding: Binding<Double> {
@@ -286,6 +358,22 @@ private struct ValentineAppearanceSettingsTab: View {
                 DispatchQueue.main.async {
                     withAnimation(tactileSpring) {
                         typography.columnWidthPreset = targetPreset
+                    }
+                }
+            }
+        )
+    }
+
+    private var paragraphSpacingIndexBinding: Binding<Double> {
+        Binding(
+            get: { Double(paragraphSpacingIndex) },
+            set: { newValue in
+                let index = min(max(Int(newValue.rounded()), 0), paragraphSpacingPresets.count - 1)
+                let targetPreset = paragraphSpacingPresets[index]
+                guard targetPreset != typography.paragraphSpacingPreset else { return }
+                DispatchQueue.main.async {
+                    withAnimation(tactileSpring) {
+                        typography.paragraphSpacingPreset = targetPreset
                     }
                 }
             }
@@ -339,33 +427,16 @@ private struct ValentineAppearanceSettingsTab: View {
                 .animation(tactileSpring, value: typography.themeMode)
             }
 
-            ValentineSettingsCard(title: "TYPOGRAPHIE") {
-                settingBlock(
-                    title: "Taille de police",
-                    value: "\(typography.sizePreset.rawValue) · \(Int(typography.fontSize)) pt"
-                ) {
-                    tickSlider(
-                        value: sizeIndexBinding,
-                        labels: sizePresets.map(\.rawValue),
-                        selectedIndex: sizeIndex,
-                        onSelect: { index in
-                            withAnimation(tactileSpring) {
-                                typography.sizePreset = sizePresets[index]
-                            }
-                        }
-                    )
-                }
-            }
-
             ValentineSettingsCard(title: "MISE EN PAGE") {
-                settingBlock(
+                ValentineSettingsBlock(
                     title: "Interligne",
                     value: "\(typography.lineSpacingPreset.rawValue) em"
                 ) {
-                    tickSlider(
+                    ValentineSettingsTickSlider(
                         value: spacingIndexBinding,
                         labels: spacingPresets.map(\.rawValue),
                         selectedIndex: spacingIndex,
+                        accentColor: accentColor,
                         onSelect: { index in
                             withAnimation(tactileSpring) {
                                 typography.lineSpacingPreset = spacingPresets[index]
@@ -374,14 +445,15 @@ private struct ValentineAppearanceSettingsTab: View {
                     )
                 }
 
-                settingBlock(
+                ValentineSettingsBlock(
                     title: "Largeur de ligne",
                     value: "\(typography.columnWidthCharacters) car."
                 ) {
-                    tickSlider(
+                    ValentineSettingsTickSlider(
                         value: columnWidthIndexBinding,
                         labels: columnWidthPresets.map(\.label),
                         selectedIndex: columnWidthIndex,
+                        accentColor: accentColor,
                         onSelect: { index in
                             withAnimation(tactileSpring) {
                                 typography.columnWidthPreset = columnWidthPresets[index]
@@ -390,16 +462,17 @@ private struct ValentineAppearanceSettingsTab: View {
                     )
                 }
 
-                settingBlock(
+                ValentineSettingsBlock(
                     title: "Espacement des paragraphes",
                     value: typography.paragraphSpacingPreset == .none
                         ? "0 em"
                         : "\(typography.paragraphSpacingPreset.rawValue) em"
                 ) {
-                    tickSlider(
+                    ValentineSettingsTickSlider(
                         value: paragraphSpacingIndexBinding,
                         labels: paragraphSpacingPresets.map(\.rawValue),
                         selectedIndex: paragraphSpacingIndex,
+                        accentColor: accentColor,
                         onSelect: { index in
                             withAnimation(tactileSpring) {
                                 typography.paragraphSpacingPreset = paragraphSpacingPresets[index]
@@ -408,14 +481,15 @@ private struct ValentineAppearanceSettingsTab: View {
                     )
                 }
 
-                settingBlock(
+                ValentineSettingsBlock(
                     title: "Retrait (alinéa)",
                     value: indentCount == 0 ? "Aucun" : "\(indentCount) car."
                 ) {
-                    tickSlider(
+                    ValentineSettingsTickSlider(
                         value: indentIndexBinding,
                         labels: indentPresets.map(\.label),
                         selectedIndex: indentIndex,
+                        accentColor: accentColor,
                         onSelect: { index in
                             withAnimation(tactileSpring) {
                                 typography.firstLineIndentPreset = indentPresets[index]
@@ -429,7 +503,11 @@ private struct ValentineAppearanceSettingsTab: View {
                 Spacer()
                 Button {
                     withAnimation(tactileSpring) {
-                        typography.resetAppearanceToDefaults()
+                        typography.themeMode = .automatic
+                        typography.lineSpacingPreset = .oneHalf
+                        typography.paragraphSpacingPreset = .none
+                        typography.columnWidthPreset = .sixtyFour
+                        typography.firstLineIndentPreset = .none
                     }
                 } label: {
                     HStack(spacing: 5) {
@@ -439,8 +517,8 @@ private struct ValentineAppearanceSettingsTab: View {
                             .font(.system(size: 12, weight: .medium))
                     }
                 }
-                .disabled(isDefaultAppearance)
-                .help("Rétablir les réglages d'apparence par défaut")
+                .disabled(isDefaultGeneral)
+                .help("Rétablir les réglages généraux par défaut")
             }
             .padding(.top, 2)
         }
@@ -491,154 +569,102 @@ private struct ValentineAppearanceSettingsTab: View {
         }
         .scaleEffect(isSelected ? 1.05 : 1.0)
     }
-
-    @ViewBuilder
-    private func tickSlider(
-        value: Binding<Double>,
-        labels: [String],
-        selectedIndex: Int,
-        onSelect: @escaping (Int) -> Void
-    ) -> some View {
-        let maxIndex = max(1, labels.count - 1)
-        let thumbInset: CGFloat = 8.5
-
-        VStack(spacing: 3) {
-            Slider(
-                value: value,
-                in: 0...Double(maxIndex),
-                step: 1
-            )
-            .tint(accentColor)
-
-            GeometryReader { geometry in
-                let usableWidth = max(0, geometry.size.width - (thumbInset * 2))
-                ZStack(alignment: .top) {
-                    ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
-                        let isSelected = selectedIndex == index
-                        let ratio = CGFloat(index) / CGFloat(maxIndex)
-                        let centerX = thumbInset + usableWidth * ratio
-
-                        Text(label)
-                            .font(.system(size: 10, weight: isSelected ? .semibold : .regular))
-                            .monospacedDigit()
-                            .foregroundStyle(isSelected ? accentColor : inactiveLabelColor)
-                            .scaleEffect(isSelected ? 1.06 : 1.0)
-                            .fixedSize()
-                            .position(x: centerX, y: 7)
-                            .animation(tactileSpring, value: selectedIndex)
-                            .onTapGesture {
-                                onSelect(index)
-                            }
-                    }
-                }
-            }
-            .frame(height: 14)
-        }
-    }
-
-    @ViewBuilder
-    private func settingBlock<Content: View>(
-        title: String,
-        value: String,
-        @ViewBuilder control: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.primary)
-                Spacer()
-                Text(value)
-                    .font(.system(size: 11.5))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.numericText())
-                    .animation(tactileSpring, value: value)
-            }
-
-            control()
-        }
-    }
 }
 
-// MARK: - Onglet Écriture
+// MARK: - Onglet Éditeur (Taille de police + Options éditeur)
 
-private struct ValentineWritingSettingsTab: View {
+private struct ValentineEditorSettingsTab: View {
     @ObservedObject var typography: ValentineTypographySettings
     let accentColor: Color
 
     private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
+    private let sizePresets = ValentineFontSizePreset.allCases
 
-    private var isDefaultWriting: Bool {
-        !typography.isFormattingBarVisible
+    private var isDefaultEditor: Bool {
+        typography.sizePreset == .m
             && !typography.isTypewriterScrollingEnabled
+            && !typography.isFormattingBarVisible
+            && !typography.isRawModeEnabled
             && !typography.isTaskAutoSortEnabled
-            && !typography.isFrenchQuotesEnabled
-            && !typography.isTypographicApostropheEnabled
-            && typography.isSmartEllipsisEnabled
-            && typography.isSmartEmDashEnabled
+    }
+
+    private var sizeIndex: Int {
+        sizePresets.firstIndex(of: typography.sizePreset) ?? 2
+    }
+
+    private var sizeIndexBinding: Binding<Double> {
+        Binding(
+            get: { Double(sizeIndex) },
+            set: { newValue in
+                let index = min(max(Int(newValue.rounded()), 0), sizePresets.count - 1)
+                let targetPreset = sizePresets[index]
+                guard targetPreset != typography.sizePreset else { return }
+                DispatchQueue.main.async {
+                    withAnimation(tactileSpring) {
+                        typography.sizePreset = targetPreset
+                    }
+                }
+            }
+        )
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ValentineSettingsCard(title: "ÉDITEUR") {
-                toggleRow(
-                    title: "Défilement machine à écrire",
-                    subtitle: "Maintenir la ligne active centrée à l’écran (⌘⇧T)",
-                    isOn: $typography.isTypewriterScrollingEnabled
-                )
-
-                Divider()
-                    .opacity(0.45)
-
-                toggleRow(
-                    title: "Barre de balisage flottante",
-                    subtitle: "Afficher la palette de mise en forme en bas de l’éditeur (⌥⌘B)",
-                    isOn: $typography.isFormattingBarVisible
-                )
-
-                Divider()
-                    .opacity(0.45)
-
-                toggleRow(
-                    title: "Trier les listes de tâches",
-                    subtitle: "Déplacer automatiquement les tâches cochées en bas de liste",
-                    isOn: $typography.isTaskAutoSortEnabled
-                )
+            ValentineSettingsCard(title: "POLICES") {
+                ValentineSettingsBlock(
+                    title: "Taille de police",
+                    value: "\(typography.sizePreset.rawValue) · \(Int(typography.fontSize)) pt"
+                ) {
+                    ValentineSettingsTickSlider(
+                        value: sizeIndexBinding,
+                        labels: sizePresets.map(\.rawValue),
+                        selectedIndex: sizeIndex,
+                        accentColor: accentColor,
+                        onSelect: { index in
+                            withAnimation(tactileSpring) {
+                                typography.sizePreset = sizePresets[index]
+                            }
+                        }
+                    )
+                }
             }
 
-            ValentineSettingsCard(title: "SUBSTITUTIONS TYPOGRAPHIQUES") {
-                toggleRow(
-                    title: "Guillemets français",
-                    subtitle: "Convertir \" en «\u{00A0}…\u{00A0}»",
-                    isOn: $typography.isFrenchQuotesEnabled
+            ValentineSettingsCard(title: "ÉDITEUR") {
+                ValentineSettingsToggleRow(
+                    title: "Défilement machine à écrire",
+                    subtitle: "Maintenir la ligne active centrée à l’écran (⌘⇧T)",
+                    isOn: $typography.isTypewriterScrollingEnabled,
+                    accentColor: accentColor
                 )
 
                 Divider()
                     .opacity(0.45)
 
-                toggleRow(
-                    title: "Apostrophe typographique",
-                    subtitle: "Convertir ' en ’",
-                    isOn: $typography.isTypographicApostropheEnabled
+                ValentineSettingsToggleRow(
+                    title: "Barre de balisage flottante",
+                    subtitle: "Afficher la palette de mise en forme en bas de l’éditeur (⌥⌘B)",
+                    isOn: $typography.isFormattingBarVisible,
+                    accentColor: accentColor
                 )
 
                 Divider()
                     .opacity(0.45)
 
-                toggleRow(
-                    title: "Points de suspension",
-                    subtitle: "Convertir ... en …",
-                    isOn: $typography.isSmartEllipsisEnabled
+                ValentineSettingsToggleRow(
+                    title: "Mode texte brut",
+                    subtitle: "Afficher le code Markdown source sans mise en forme (⌥⌘R)",
+                    isOn: $typography.isRawModeEnabled,
+                    accentColor: accentColor
                 )
 
                 Divider()
                     .opacity(0.45)
 
-                toggleRow(
-                    title: "Cadratin et demi-cadratin",
-                    subtitle: "Espace après -- (–), --- (—) ou ---- (séparateur)",
-                    isOn: $typography.isSmartEmDashEnabled
+                ValentineSettingsToggleRow(
+                    title: "Trier les listes de tâches",
+                    subtitle: "Déplacer automatiquement les tâches cochées en bas de liste",
+                    isOn: $typography.isTaskAutoSortEnabled,
+                    accentColor: accentColor
                 )
             }
 
@@ -646,7 +672,11 @@ private struct ValentineWritingSettingsTab: View {
                 Spacer()
                 Button {
                     withAnimation(tactileSpring) {
-                        typography.resetWritingToDefaults()
+                        typography.sizePreset = .m
+                        typography.isTypewriterScrollingEnabled = false
+                        typography.isFormattingBarVisible = false
+                        typography.isRawModeEnabled = false
+                        typography.isTaskAutoSortEnabled = false
                     }
                 } label: {
                     HStack(spacing: 5) {
@@ -656,33 +686,93 @@ private struct ValentineWritingSettingsTab: View {
                             .font(.system(size: 12, weight: .medium))
                     }
                 }
-                .disabled(isDefaultWriting)
-                .help("Rétablir les réglages d'écriture par défaut")
+                .disabled(isDefaultEditor)
+                .help("Rétablir les réglages de l'éditeur par défaut")
             }
             .padding(.top, 2)
         }
         .padding(20)
     }
+}
 
-    @ViewBuilder
-    private func toggleRow(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+// MARK: - Onglet Typographie (Substitutions)
+
+private struct ValentineTypographySettingsTab: View {
+    @ObservedObject var typography: ValentineTypographySettings
+    let accentColor: Color
+
+    private let tactileSpring = Animation.spring(response: 0.28, dampingFraction: 0.85)
+
+    private var isDefaultTypography: Bool {
+        !typography.isFrenchQuotesEnabled
+            && !typography.isTypographicApostropheEnabled
+            && typography.isSmartEllipsisEnabled
+            && typography.isSmartEmDashEnabled
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ValentineSettingsCard(title: "SUBSTITUTIONS TYPOGRAPHIQUES") {
+                ValentineSettingsToggleRow(
+                    title: "Guillemets français",
+                    subtitle: "Convertir \" en «\u{00A0}…\u{00A0}»",
+                    isOn: $typography.isFrenchQuotesEnabled,
+                    accentColor: accentColor
+                )
+
+                Divider()
+                    .opacity(0.45)
+
+                ValentineSettingsToggleRow(
+                    title: "Apostrophe typographique",
+                    subtitle: "Convertir ' en ’",
+                    isOn: $typography.isTypographicApostropheEnabled,
+                    accentColor: accentColor
+                )
+
+                Divider()
+                    .opacity(0.45)
+
+                ValentineSettingsToggleRow(
+                    title: "Points de suspension",
+                    subtitle: "Convertir ... en …",
+                    isOn: $typography.isSmartEllipsisEnabled,
+                    accentColor: accentColor
+                )
+
+                Divider()
+                    .opacity(0.45)
+
+                ValentineSettingsToggleRow(
+                    title: "Cadratin et demi-cadratin",
+                    subtitle: "Espace après -- (–), --- (—) ou ---- (séparateur)",
+                    isOn: $typography.isSmartEmDashEnabled,
+                    accentColor: accentColor
+                )
             }
 
-            Spacer()
-
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .tint(accentColor)
+            HStack {
+                Spacer()
+                Button {
+                    withAnimation(tactileSpring) {
+                        typography.isFrenchQuotesEnabled = false
+                        typography.isTypographicApostropheEnabled = false
+                        typography.isSmartEllipsisEnabled = true
+                        typography.isSmartEmDashEnabled = true
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 11, weight: .medium))
+                        Text("Réinitialiser")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                }
+                .disabled(isDefaultTypography)
+                .help("Rétablir les substitutions typographiques par défaut")
+            }
+            .padding(.top, 2)
         }
+        .padding(20)
     }
 }

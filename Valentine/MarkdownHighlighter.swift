@@ -158,22 +158,22 @@ final class MarkdownHighlighter {
         let highlightTextColor: NSColor
 
         init(from snapshot: ValentineTypographySnapshot) {
-            let base = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
-            let headings = MarkdownHighlighter.buildHeadingFonts(for: snapshot)
-            let builtHeadingStyles = MarkdownHighlighter.buildHeadingParagraphStyles(for: snapshot, headingFonts: headings)
-            let naturalHeight = ceil(base.ascender - base.descender + base.leading)
-            let lineHeight = naturalHeight + snapshot.lineSpacing
-            let baselineOffset = round(snapshot.lineSpacing / 2.0)
+            let base = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
+                      let headings = MarkdownHighlighter.buildHeadingFonts(for: snapshot)
+                      let builtHeadingStyles = MarkdownHighlighter.buildHeadingParagraphStyles(for: snapshot, headingFonts: headings)
+                      let naturalHeight = ceil(base.ascender - base.descender + base.leading)
+                      let lineHeight = naturalHeight + snapshot.lineSpacing
+                      let baselineOffset = round(snapshot.lineSpacing / 2.0)
 
-            self.baseFont = base
-            self.boldFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .bold)
-            self.italicFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular, italic: true)
-            self.boldItalicFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .bold, italic: true)
-            self.tagFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .medium)
-            self.monoInlineFont = NSFont.monospacedSystemFont(ofSize: max(11, snapshot.fontSize - 1.5), weight: .regular)
-            self.footnoteRefFont = snapshot.fontFamily.makeFont(size: max(11, snapshot.fontSize - 2), weight: .bold)
-            self.subSupFont = snapshot.fontFamily.makeFont(size: max(10, snapshot.fontSize - 3), weight: .regular)
-            self.headingFonts = headings
+                      self.baseFont = base
+                      self.boldFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .bold)
+                      self.italicFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular, italic: true)
+                      self.boldItalicFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .bold, italic: true)
+                      self.tagFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .medium)
+                      self.monoInlineFont = NSFont.monospacedSystemFont(ofSize: max(11, snapshot.fontSize - 1.5), weight: .regular)
+                      self.footnoteRefFont = snapshot.bodyFont(size: max(11, snapshot.fontSize - 2), weight: .bold)
+                      self.subSupFont = snapshot.bodyFont(size: max(10, snapshot.fontSize - 3), weight: .regular)
+                    self.headingFonts = headings
             self.headingParagraphStyles = builtHeadingStyles.regular
             self.firstLineHeadingParagraphStyles = builtHeadingStyles.firstLine
             self.baseCharWidth = ("0" as NSString).size(withAttributes: [.font: base]).width

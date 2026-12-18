@@ -413,7 +413,6 @@ struct ValentineMainView: View {
     @State private var savedFormattingBarVisible: Bool = true
     @State private var isFocusModeEnabled: Bool = false
     @State private var isPreviewModeEnabled: Bool = false
-    @State private var isRawModeEnabled: Bool = false
     @State private var savedColumnVisibility: NavigationSplitViewVisibility = .all
     @State private var savedRightSidebarPresented: Bool = true
     @State private var hostedWindow: NSWindow?
@@ -440,7 +439,7 @@ struct ValentineMainView: View {
                               isRightSidebarVisible: isRightSidebarPresented,
                               isFocusModeEnabled: isFocusModeEnabled,
                               isPreviewModeEnabled: isPreviewModeEnabled,
-                              isRawModeEnabled: isRawModeEnabled,
+                              isRawModeEnabled: typography.isRawModeEnabled,
                               canPreviewActiveFile: canPreviewActiveFile,
                               toggleLeftSidebar: { toggleLeftSidebar() },
                               toggleRightSidebar: { toggleRightSidebar() },
@@ -449,21 +448,21 @@ struct ValentineMainView: View {
                               toggleFocusMode: { setFocusMode(!isFocusModeEnabled) }
                           )
                       )            .modifier(
-                ValentineWorkspaceEventsModifier(
-                    documentState: documentState,
-                    hostedWindow: $hostedWindow,
-                    isFocusModeEnabled: $isFocusModeEnabled,
-                    isPreviewModeEnabled: $isPreviewModeEnabled,
-                    isRawModeEnabled: $isRawModeEnabled,
-                    canPreviewActiveFile: canPreviewActiveFile,
-                    onToggleLeftSidebar: { toggleLeftSidebar() },
-                    onToggleRightSidebar: { toggleRightSidebar() },
-                    onTogglePreviewMode: { togglePreviewMode() },
-                    onToggleRawMode: { toggleRawMode() },
-                    onSetFocusMode: { setFocusMode($0) },
-                    onRestoreLayoutAfterFocusMode: { restoreLayoutAfterFocusMode() }
-                )
-            )
+                        ValentineWorkspaceEventsModifier(
+                            documentState: documentState,
+                            hostedWindow: $hostedWindow,
+                            isFocusModeEnabled: $isFocusModeEnabled,
+                            isPreviewModeEnabled: $isPreviewModeEnabled,
+                            isRawModeEnabled: $typography.isRawModeEnabled,
+                            canPreviewActiveFile: canPreviewActiveFile,
+                            onToggleLeftSidebar: { toggleLeftSidebar() },
+                            onToggleRightSidebar: { toggleRightSidebar() },
+                            onTogglePreviewMode: { togglePreviewMode() },
+                            onToggleRawMode: { toggleRawMode() },
+                            onSetFocusMode: { setFocusMode($0) },
+                            onRestoreLayoutAfterFocusMode: { restoreLayoutAfterFocusMode() }
+                        )
+                    )
             .onAppear {
                 applyWindowAppearance()
             }
@@ -498,7 +497,7 @@ struct ValentineMainView: View {
                 documentState: documentState,
                 isFocusModeEnabled: isFocusModeEnabled,
                 isPreviewModeEnabled: isPreviewModeEnabled,
-                isRawModeEnabled: isRawModeEnabled,
+                isRawModeEnabled: typography.isRawModeEnabled,
                 isRightSidebarPresented: isRightSidebarPresented,
                 canPreviewActiveFile: canPreviewActiveFile,
                 onTogglePreviewMode: { togglePreviewMode() },
@@ -515,9 +514,9 @@ struct ValentineMainView: View {
                     Button {
                         toggleRawMode()
                     } label: {
-                        Image(systemName: isRawModeEnabled ? "doc.plaintext.fill" : "doc.plaintext")
+                        Image(systemName: typography.isRawModeEnabled ? "doc.plaintext.fill" : "doc.plaintext")
                     }
-                    .help(isRawModeEnabled ? "Revenir à l'éditeur enrichi (⌘⌥R)" : "Afficher le texte brut (⌘⌥R)")
+                    .help(typography.isRawModeEnabled ? "Revenir à l'éditeur enrichi (⌘⌥R)" : "Afficher le texte brut (⌘⌥R)")
                     .disabled(!canPreviewActiveFile || isPreviewModeEnabled)
                 }
 
@@ -553,15 +552,15 @@ struct ValentineMainView: View {
     }
 
     private func toggleRawMode() {
-        guard canPreviewActiveFile else { return }
-        withAnimation(.easeInOut(duration: 0.16)) {
-            if isPreviewModeEnabled {
-                isPreviewModeEnabled = false
-            }
-            isRawModeEnabled.toggle()
-        }
-    }
-
+          guard canPreviewActiveFile else { return }
+          withAnimation(.easeInOut(duration: 0.16)) {
+              if isPreviewModeEnabled {
+                  isPreviewModeEnabled = false
+              }
+              typography.isRawModeEnabled.toggle()
+          }
+      }
+    
     private func setFocusMode(_ enabled: Bool) {
         guard isFocusModeEnabled != enabled else { return }
         let window = hostedWindow ?? NSApp.keyWindow
@@ -867,21 +866,9 @@ private struct ValentineViewCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.command])
                 .disabled(!(sidebarCommands?.canPreviewActiveFile ?? false))
 
-                Toggle(
-                    "Mode texte brut",
-                    isOn: Binding(
-                        get: { sidebarCommands?.isRawModeEnabled ?? false },
-                        set: { _ in
-                            if let sidebarCommands {
-                                sidebarCommands.toggleRawMode()
-                            } else {
-                                NotificationCenter.default.post(name: .valentineToggleRawMode, object: nil)
-                            }
-                        }
-                    )
-                )
-                .keyboardShortcut("r", modifiers: [.command, .option])
-                .disabled(!(sidebarCommands?.canPreviewActiveFile ?? false) || (sidebarCommands?.isPreviewModeEnabled ?? false))
+                Toggle("Mode texte brut", isOn: $typography.isRawModeEnabled)
+                                  .keyboardShortcut("r", modifiers: [.command, .option])
+                                  .disabled(!(sidebarCommands?.canPreviewActiveFile ?? false) || (sidebarCommands?.isPreviewModeEnabled ?? false))
 
                 Toggle(
                                   "Mode Focus",
