@@ -107,29 +107,29 @@ enum ValentineThemeMode: String, CaseIterable, Identifiable {
 }
 
 enum ValentineFontFamily: String, CaseIterable, Identifiable {
-    case courierPrime = "courierPrime"
+    case menlo = "menlo"
 
     var id: String { rawValue }
 
     var title: String {
-        "Courier Prime"
+        "Menlo"
     }
 
     func makeFont(size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
         let isBold = weight.rawValue >= NSFont.Weight.semibold.rawValue
         let postScriptName: String
         switch (isBold, italic) {
-        case (true, true):   postScriptName = "CourierPrime-BoldItalic"
-        case (true, false):  postScriptName = "CourierPrime-Bold"
-        case (false, true):  postScriptName = "CourierPrime-Italic"
-        case (false, false): postScriptName = "CourierPrime-Regular"
+        case (true, true):   postScriptName = "Menlo-BoldItalic"
+        case (true, false):  postScriptName = "Menlo-Bold"
+        case (false, true):  postScriptName = "Menlo-Italic"
+        case (false, false): postScriptName = "Menlo-Regular"
         }
 
-        if let bundled = NSFont(name: postScriptName, size: size) {
-            return bundled
+        if let menlo = NSFont(name: postScriptName, size: size) {
+            return menlo
         }
 
-        var base = NSFont(name: "Courier Prime", size: size)
+        var base = NSFont(name: "Menlo", size: size)
             ?? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
 
         if isBold && !base.fontDescriptor.symbolicTraits.contains(.bold) {
@@ -270,14 +270,14 @@ struct ValentineTypographySnapshot: Equatable {
 
     static let `default`: ValentineTypographySnapshot = {
         let size = ValentineFontSizePreset.m.points
-        let font = ValentineFontFamily.courierPrime.makeFont(size: size)
+        let font = ValentineFontFamily.menlo.makeFont(size: size)
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
         let spacing = max(0, round(lineHeight * (ValentineLineSpacingPreset.oneHalf.multiplier - 1.0)))
         let pSpacing = round(size * ValentineParagraphSpacingPreset.none.multiplier)
         let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
         let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
         return ValentineTypographySnapshot(
-            fontFamily: .courierPrime,
+            fontFamily: .menlo,
             headingFontFamily: .newYork,
             fontSize: size,
             lineSpacing: spacing,
@@ -300,7 +300,7 @@ struct ValentineTypographySnapshot: Equatable {
 final class ValentineTypographySettings: ObservableObject {
     static let shared = ValentineTypographySettings()
 
-    let fontFamily: ValentineFontFamily = .courierPrime
+    let fontFamily: ValentineFontFamily = .menlo
     let headingFontFamily: ValentineHeadingFontFamily = .newYork
 
     private enum Keys {

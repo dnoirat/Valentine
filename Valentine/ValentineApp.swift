@@ -283,6 +283,7 @@ private struct ValentineEditorPaneContainer: View {
     let isRightSidebarPresented: Bool
     let canPreviewActiveFile: Bool
     let onTogglePreviewMode: () -> Void
+    let onToggleRawMode: () -> Void
     let onExitFocusMode: () -> Void
 
     @State private var scrollProgress: Double = 0
@@ -350,26 +351,77 @@ private struct ValentineEditorPaneContainer: View {
             }
 
             if !isFocusModeEnabled {
-                ValentineTitlebarPreviewButton(
-                    isPreviewModeEnabled: isPreviewModeEnabled,
-                    isEnabled: canPreviewActiveFile,
-                    action: onTogglePreviewMode
-                )
-                .padding(.top, 8)
-                .padding(.trailing, isRightSidebarPresented ? 14 : 58)
-                .animation(.easeInOut(duration: 0.18), value: isRightSidebarPresented)
-                .zIndex(40)
-            }
+                            HStack(spacing: 8) {
+                                ValentineTitlebarRawModeButton(
+                                    isRawModeEnabled: isRawModeEnabled,
+                                    isEnabled: canPreviewActiveFile && !isPreviewModeEnabled,
+                                    action: onToggleRawMode
+                                )
 
-            if isFocusModeEnabled {
-                ValentineFocusModeExitButton(action: onExitFocusMode)
-                    .padding(.top, 20)
-                    .padding(.trailing, 20)
-                    .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .topTrailing)))
-                    .zIndex(50)
-            }
+                                ValentineTitlebarPreviewButton(
+                                    isPreviewModeEnabled: isPreviewModeEnabled,
+                                    isEnabled: canPreviewActiveFile,
+                                    action: onTogglePreviewMode
+                                )
+                            }
+                            .padding(.top, 8)
+                            .padding(.trailing, isRightSidebarPresented ? 24 : 66)
+                            .animation(.easeInOut(duration: 0.18), value: isRightSidebarPresented)
+                            .zIndex(40)
+                        }
         }
         .ignoresSafeArea(.container, edges: .top)
+    }
+}
+
+private struct ValentineTitlebarRawModeButton: View {
+    let isRawModeEnabled: Bool
+    let isEnabled: Bool
+    let action: () -> Void
+
+    @ObservedObject private var typography = ValentineTypographySettings.shared
+    @State private var isHovered = false
+
+    private var activeAccent: Color {
+        Color(nsColor: typography.snapshot.accentColor)
+    }
+
+    private var iconColor: Color {
+        if !isEnabled {
+            return .secondary.opacity(0.45)
+        }
+        if isRawModeEnabled || isHovered {
+            return activeAccent
+        }
+        return .primary
+    }
+
+    var body: some View {
+        Image(systemName: isRawModeEnabled ? "doc.plaintext.fill" : "doc.plaintext")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(iconColor)
+            .frame(width: 36, height: 36)
+            .background {
+                GlassEffectContainer(spacing: 4) {
+                    Circle()
+                        .fill(.clear)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .allowsHitTesting(false)
+            }
+            .overlay {
+                ValentineTitlebarHitInterceptor(
+                    isEnabled: isEnabled,
+                    onHoverChanged: { hovering in
+                        withAnimation(.easeOut(duration: 0.14)) {
+                            isHovered = hovering
+                        }
+                    },
+                    onClick: action
+                )
+            }
+            .contentShape(Circle())
+            .help(isRawModeEnabled ? "Revenir à l'éditeur enrichi (⌘⌥R)" : "Afficher le texte brut (⌘⌥R)")
     }
 }
 
@@ -501,6 +553,7 @@ struct ValentineMainView: View {
                 isRightSidebarPresented: isRightSidebarPresented,
                 canPreviewActiveFile: canPreviewActiveFile,
                 onTogglePreviewMode: { togglePreviewMode() },
+                onToggleRawMode: { toggleRawMode() },
                 onExitFocusMode: { setFocusMode(false) }
             )
         }
@@ -510,16 +563,6 @@ struct ValentineMainView: View {
         }
         .toolbar {
             if !isFocusModeEnabled {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        toggleRawMode()
-                    } label: {
-                        Image(systemName: typography.isRawModeEnabled ? "doc.plaintext.fill" : "doc.plaintext")
-                    }
-                    .help(typography.isRawModeEnabled ? "Revenir à l'éditeur enrichi (⌘⌥R)" : "Afficher le texte brut (⌘⌥R)")
-                    .disabled(!canPreviewActiveFile || isPreviewModeEnabled)
-                }
-
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         toggleRightSidebar()

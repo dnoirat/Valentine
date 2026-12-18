@@ -123,7 +123,7 @@ enum ValentineCoreGraphicsPDFRenderer {
         let boldFont = makePDFFont(size: baseSize, weight: .bold)
         let italicFont = makePDFFont(size: baseSize, weight: .regular, italic: true)
         let boldItalicFont = makePDFFont(size: baseSize, weight: .bold, italic: true)
-        let codeFont = ValentineFontFamily.courierPrime.makeFont(size: 9.5, weight: .regular)
+        let codeFont = ValentineFontFamily.menlo.makeFont(size: 9.5, weight: .regular)
 
         let cursor = ValentinePDFPageCursor(
             context: ctx,
