@@ -123,7 +123,7 @@ enum ValentineCoreGraphicsPDFRenderer {
         let boldFont = makePDFFont(size: baseSize, weight: .bold)
         let italicFont = makePDFFont(size: baseSize, weight: .regular, italic: true)
         let boldItalicFont = makePDFFont(size: baseSize, weight: .bold, italic: true)
-        let codeFont = ValentineFontFamily.ptMono.makeFont(size: 9.5, weight: .regular)
+        let codeFont = ValentineFontFamily.courierPrime.makeFont(size: 9.5, weight: .regular)
 
         let cursor = ValentinePDFPageCursor(
             context: ctx,
@@ -397,17 +397,25 @@ enum ValentineCoreGraphicsPDFRenderer {
                 )
 
                 ctx.saveGState()
-                if indentLevel == 0 {
-                    ctx.setFillColor(accentColor.cgColor)
-                    ctx.fillEllipse(in: bulletRect)
-                } else if indentLevel == 1 {
-                    ctx.setStrokeColor(accentColor.cgColor)
-                    ctx.setLineWidth(0.9)
-                    ctx.strokeEllipse(in: bulletRect)
-                } else {
-                    ctx.setFillColor(accentColor.cgColor)
-                    ctx.fill(bulletRect)
-                }
+                              switch indentLevel {
+                              case 0:
+                                  ctx.setFillColor(accentColor.cgColor)
+                                  ctx.fillEllipse(in: bulletRect)
+                              case 1:
+                                  ctx.setFillColor(accentColor.cgColor)
+                                  ctx.fill(bulletRect)
+                              case 2:
+                                  ctx.setStrokeColor(accentColor.cgColor)
+                                  ctx.setLineWidth(0.9)
+                                  ctx.strokeEllipse(in: bulletRect)
+                              default:
+                                  ctx.setStrokeColor(accentColor.cgColor)
+                                  ctx.setLineWidth(1.1)
+                                  ctx.move(to: CGPoint(x: bulletRect.minX - 1, y: bulletRect.midY))
+                                  ctx.addLine(to: CGPoint(x: bulletRect.maxX + 1, y: bulletRect.midY))
+                                  ctx.strokePath()
+                              }
+                              ctx.restoreGState()
                 ctx.restoreGState()
 
                 drawText(attr, in: CGRect(x: baseX + textIndent, y: cursor.y - textHeight, width: itemWidth, height: textHeight), context: ctx)

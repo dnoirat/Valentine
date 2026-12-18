@@ -2,6 +2,7 @@ import AppKit
 
 extension NSAttributedString.Key {
     static let valentineTag = NSAttributedString.Key("valentineTag")
+    static let valentineBulletLevel = NSAttributedString.Key("valentineBulletLevel")
 }
 
 final class MarkdownHighlighter {
@@ -14,17 +15,17 @@ final class MarkdownHighlighter {
         options: [.anchorsMatchLines]
     )
     private static let bulletListRegex = try! NSRegularExpression(
-        pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+])([ \t]+)(.*)$"#,
-        options: [.anchorsMatchLines]
-    )
-    private static let taskListRegex = try! NSRegularExpression(
-        pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+][ \t]+)(\[([ xX])\])([ \t]+)(.*)$"#,
-        options: [.anchorsMatchLines]
-    )
-    private static let numberedListRegex = try! NSRegularExpression(
-        pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)(\d+\.)([ \t]+)(.*)$"#,
-        options: [.anchorsMatchLines]
-    )
+          pattern: #"^((?:[ \t]*(?:>[ \t]*)+)?)([ \t]*)([-*+])([ \t]+)(.*)$"#,
+          options: [.anchorsMatchLines]
+      )
+      private static let taskListRegex = try! NSRegularExpression(
+          pattern: #"^((?:[ \t]*(?:>[ \t]*)+)?)([ \t]*)([-*+][ \t]+)(\[([ xX])\])([ \t]+)(.*)$"#,
+          options: [.anchorsMatchLines]
+      )
+      private static let numberedListRegex = try! NSRegularExpression(
+          pattern: #"^((?:[ \t]*(?:>[ \t]*)+)?)([ \t]*)(\d+\.)([ \t]+)(.*)$"#,
+          options: [.anchorsMatchLines]
+      )
     private static let blockquoteRegex = try! NSRegularExpression(
         pattern: #"^[ \t]*((?:>[ \t]*)+)(.*)$"#,
         options: [.anchorsMatchLines]
@@ -359,6 +360,7 @@ final class MarkdownHighlighter {
         textStorage.removeAttribute(.valentineHeading, range: targetRange)
         textStorage.removeAttribute(.valentineFolded, range: targetRange)
         textStorage.removeAttribute(.valentineTag, range: targetRange)
+        textStorage.removeAttribute(.valentineBulletLevel, range: targetRange)
 
         // 2. Blocs de code clôturés (``` ... ``` et ~~~ ... ~~~)
         for blockRange in codeBlockRanges {
@@ -680,21 +682,25 @@ final class MarkdownHighlighter {
         }
 
         // 6. Listes à puces (- / * / +, y compris dans une citation et multi-niveaux)
-        applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            let quotePrefixStr = nsText.substring(with: match.range(at: 1))
-            let quoteDepth = quotePrefixStr.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
-            let indentStr = nsText.substring(with: match.range(at: 2))
-            let expandedIndentCount = indentStr.reduce(into: 0) { count, ch in
-                count += (ch == "\t") ? 2 : 1
-            }
-            let listStyle = self.bulletListParagraphStyle(forIndentColumns: expandedIndentCount, quoteDepth: quoteDepth)
+                applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                    let quotePrefixStr = nsText.substring(with: match.range(at: 1))
+                    let quoteDepth = quotePrefixStr.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
+                    let indentStr = nsText.substring(with: match.range(at: 2))
+                              let expandedIndentCount = indentStr.reduce(into: 0) { count, ch in
+                                  count += (ch == "\t") ? 2 : 1
+                              }
+                              let indentLevel = max(0, expandedIndentCount / 2)
+                              let listStyle = self.bulletListParagraphStyle(forIndentColumns: expandedIndentCount, quoteDepth: quoteDepth)
 
-            textStorage.addAttribute(.paragraphStyle, value: listStyle, range: match.range)
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: match.range(at: 3))
-            if quoteDepth > 0 {
-                self.hideRange(match.range(at: 1), in: textStorage)
-            }
-        }
+                              textStorage.addAttribute(.paragraphStyle, value: listStyle, range: match.range)
+                              textStorage.addAttributes([
+                                  .foregroundColor: NSColor.clear,
+                                  .valentineBulletLevel: indentLevel
+                              ], range: match.range(at: 3))
+                    if quoteDepth > 0 {
+                        self.hideRange(match.range(at: 1), in: textStorage)
+                    }
+                }
 
         // 6 bis. Listes de tâches (- [ ] / - [x], y compris imbriquées et dans une citation)
         applyRegex(Self.taskListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
@@ -1095,6 +1101,7 @@ final class MarkdownHighlighter {
                     textStorage.removeAttribute(.valentineTable, range: clipped)
                     textStorage.removeAttribute(.valentineImage, range: clipped)
                     textStorage.removeAttribute(.valentineTag, range: clipped)
+                    textStorage.removeAttribute(.valentineBulletLevel, range: clipped)
                     textStorage.addAttributes([
                         .valentineFolded: true,
                         .font: hiddenMarkerFont,

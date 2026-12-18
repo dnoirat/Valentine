@@ -28,10 +28,10 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             needsDisplay = true
         }
     }
-
+    
     var onRequestImageLayoutRefresh: ((NSRange) -> Void)?
     var onToggleHeadingFold: ((NSPoint) -> Bool)?
-
+    
     var maxColumnWidth: CGFloat = ValentineTypographySnapshot.default.maxColumnWidth {
         didSet {
             if abs(oldValue - maxColumnWidth) > 0.5 {
@@ -42,13 +42,13 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
         }
     }
-
+    
     var editorBackgroundColor: NSColor = ValentineTypographySnapshot.default.backgroundColor {
         didSet {
             needsDisplay = true
         }
     }
-
+    
     var isTypewriterScrollingEnabled: Bool = false {
         didSet {
             guard oldValue != isTypewriterScrollingEnabled else { return }
@@ -60,13 +60,13 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
         }
     }
-
+    
     private let minimumHorizontalInset: CGFloat = 52
     private let defaultVerticalInset: CGFloat = 28
     private var columnOriginX: CGFloat = 52
     private var cachedDefaultSelectedTextAttributes: [NSAttributedString.Key: Any]?
     var quickLookImageURL: URL?
-
+    
     // Calque dédié au curseur d'insertion (sans artefact système)
     private lazy var customCaretLayer: CALayer = {
         let layer = CALayer()
@@ -76,19 +76,19 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }()
     private var caretBlinkTimer: Timer?
     private var isCaretVisible: Bool = true
-
+    
     // Pulsation douce d'une tâche déplacée après tri automatique
     private var pulsedTaskRange: NSRange?
     private var pulsedTaskStartTime: CFTimeInterval = 0
     private var pulsedTaskTimer: Timer?
     private let pulsedTaskDuration: CFTimeInterval = 0.75
-
+    
     func flashMovedTaskGroup(at range: NSRange) {
         pulsedTaskTimer?.invalidate()
         pulsedTaskRange = range
         pulsedTaskStartTime = CACurrentMediaTime()
         needsDisplay = true
-
+        
         let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] t in
             guard let self else {
                 t.invalidate()
@@ -105,19 +105,19 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         RunLoop.main.add(timer, forMode: .common)
         pulsedTaskTimer = timer
     }
-
+    
     // Pulsation lumineuse temporaire d'une étiquette ciblée depuis l'inspecteur
     private var pulsedTagRange: NSRange?
     private var pulsedTagStartTime: CFTimeInterval = 0
     private var pulsedTagTimer: Timer?
     private let pulsedTagDuration: CFTimeInterval = 0.65
-
+    
     func flashTagPill(at range: NSRange) {
         pulsedTagTimer?.invalidate()
         pulsedTagRange = range
         pulsedTagStartTime = CACurrentMediaTime()
         needsDisplay = true
-
+        
         let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] t in
             guard let self else {
                 t.invalidate()
@@ -134,24 +134,24 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         RunLoop.main.add(timer, forMode: .common)
         pulsedTagTimer = timer
     }
-
+    
     // Surlignage des occurrences de recherche
     private var searchHighlightRanges: [NSRange] = []
     private var activeSearchHighlightRange: NSRange?
-
+    
     func updateSearchHighlights(ranges: [NSRange], activeRange: NSRange?) {
         searchHighlightRanges = ranges
         activeSearchHighlightRange = activeRange
         needsDisplay = true
     }
-
+    
     // Poignée contextuelle de cellule active/survolée dans les tableaux
     private var hoveredTableCellContext: ActiveTableCellContext?
     private var tableMouseDragAnchorLocation: Int?
     private var tableMouseDragFocusLocation: Int?
     private var tableMouseDragLastWindowPoint: NSPoint?
     private var tableMouseDragAutoScrollTimer: Timer?
-
+    
     private lazy var tableCellHandleView: ValentineTableCellHandleView = {
         let view = ValentineTableCellHandleView(
             frame: NSRect(
@@ -179,13 +179,13 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         return view
     }()
-
+    
     // Gestion des poignées Liquid Glass de redimensionnement d'image
     private var imageResizeHandles: [String: ValentineImageResizeHandleView] = [:]
     private var hoveredImagePath: String?
     private var hoverTrackingArea: NSTrackingArea?
     private var activeResizeSession: ActiveImageResizeSession?
-
+    
     private struct ActiveImageResizeSession {
         let baseRendered: ValentineRenderedImage
         let startWindowPoint: NSPoint
@@ -197,28 +197,28 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         let initialImageTopY: CGFloat
         let initialScrollOriginY: CGFloat
     }
-
+    
     override init(frame frameRect: NSRect, textContainer container: NSTextContainer?) {
         super.init(frame: frameRect, textContainer: container)
         configureImageDragAndDrop()
     }
-
+    
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         configureImageDragAndDrop()
     }
-
+    
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         configureImageDragAndDrop()
     }
-
+    
     deinit {
         pulsedTagTimer?.invalidate()
         pulsedTaskTimer?.invalidate()
         tableMouseDragAutoScrollTimer?.invalidate()
     }
-
+    
     private func configureImageDragAndDrop() {
         insertionPointColor = ValentinePalette.olivettiRedNS
         registerForDraggedTypes([
@@ -227,7 +227,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             .tiff
         ])
     }
-
+    
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard let scrollView = enclosingScrollView,
@@ -243,11 +243,11 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         scrollView.contentView = lockableClip
         scrollView.documentView = self
     }
-
+    
     override var textContainerOrigin: NSPoint {
         NSPoint(x: columnOriginX, y: textContainerInset.height)
     }
-
+    
     override func resetCursorRects() {
         super.resetCursorRects()
         for handleView in imageResizeHandles.values where !handleView.isHidden {
@@ -257,7 +257,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             addCursorRect(tableCellHandleView.frame, cursor: .arrow)
         }
     }
-
+    
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let hoverTrackingArea {
@@ -272,7 +272,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         addTrackingArea(area)
         hoverTrackingArea = area
     }
-
+    
     override func mouseMoved(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         let hit = ImageRenderer.renderedImage(at: point, in: self)
@@ -281,27 +281,27 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             hoveredImagePath = newHoveredPath
             updateImageResizeHandles()
         }
-
+        
         if let hoveredHeading = HeadingRenderer.headingBadge(at: point, in: self),
            hoveredHeading.hasFoldableContent {
             NSCursor.pointingHand.set()
             return
         }
-
+        
         if TaskListRenderer.taskItemForCheckboxClick(at: point, in: self) != nil {
             NSCursor.pointingHand.set()
             return
         }
-
+        
         if TableRenderer.linkURL(at: point, in: self) != nil {
             NSCursor.pointingHand.set()
             return
         }
-
+        
         let isOverHandle = tableCellHandleView.superview != nil
-            && !tableCellHandleView.isHidden
-            && tableCellHandleView.frame.contains(point)
-
+        && !tableCellHandleView.isHidden
+        && tableCellHandleView.frame.contains(point)
+        
         if !isOverHandle {
             let newHoveredCell = TableRenderer.cellContext(at: point, in: self)
             if newHoveredCell != hoveredTableCellContext {
@@ -309,20 +309,20 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                 updateTableCellHandle()
             }
         }
-
+        
         if imageResizeHandles.values.contains(where: { !$0.isHidden && $0.frame.contains(point) }) {
             ValentineImageResizeHandleView.grabHoverCursor.set()
             return
         }
-
+        
         if isOverHandle {
             NSCursor.arrow.set()
             return
         }
-
+        
         super.mouseMoved(with: event)
     }
-
+    
     override func mouseExited(with event: NSEvent) {
         if hoveredImagePath != nil && activeResizeSession == nil {
             hoveredImagePath = nil
@@ -334,7 +334,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         super.mouseExited(with: event)
     }
-
+    
     override func layout() {
         updateCenteredColumnInset()
         super.layout()
@@ -342,14 +342,14 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         updateImageResizeHandles()
         updateTableCellHandle()
     }
-
+    
     func updateCenteredColumnInset() {
         let availableWidth = bounds.width
         guard availableWidth > 0 else { return }
-
+        
         let targetColumnWidth: CGFloat
         let targetOriginX: CGFloat
-
+        
         if availableWidth > maxColumnWidth + (minimumHorizontalInset * 2) {
             targetColumnWidth = maxColumnWidth
             targetOriginX = floor((availableWidth - maxColumnWidth) / 2)
@@ -357,7 +357,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             targetColumnWidth = max(120, availableWidth - (minimumHorizontalInset * 2))
             targetOriginX = minimumHorizontalInset
         }
-
+        
         let targetInsetY: CGFloat
         if isTypewriterScrollingEnabled, let clipView = enclosingScrollView?.contentView {
             let unobscuredHeight = max(0, clipView.bounds.height - clipView.contentInsets.top - clipView.contentInsets.bottom)
@@ -366,23 +366,23 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         } else {
             targetInsetY = defaultVerticalInset
         }
-
+        
         if let container = textContainer, abs(container.size.width - targetColumnWidth) > 0.5 {
             container.size = NSSize(width: targetColumnWidth, height: CGFloat.greatestFiniteMagnitude)
         }
-
+        
         if abs(columnOriginX - targetOriginX) > 0.5 {
             columnOriginX = targetOriginX
             needsDisplay = true
         }
-
+        
         if abs(textContainerInset.height - targetInsetY) > 1.0, activeResizeSession == nil {
             textContainerInset = NSSize(width: 0, height: targetInsetY)
         }
     }
-
+    
     // MARK: - Poignée contextuelle de cellule de tableau
-
+    
     func updateTableCellHandle() {
         let activeContext = (window?.firstResponder === self) ? TableRenderer.activeCellContext(in: self) : nil
         guard let context = hoveredTableCellContext ?? activeContext else {
@@ -392,19 +392,19 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
             return
         }
-
+        
         if tableCellHandleView.superview == nil {
             addSubview(tableCellHandleView)
         }
-
+        
         tableCellHandleView.cellContext = context
-
+        
         let handleSize = ValentineTableCellHandleView.handleSize
         let rightMargin: CGFloat = 5
         let targetX = round(max(context.cellRect.minX + 3, context.cellRect.maxX - handleSize - rightMargin))
         let targetY = round(context.cellRect.midY - (handleSize / 2))
         let targetFrame = NSRect(x: targetX, y: targetY, width: handleSize, height: handleSize)
-
+        
         let wasHidden = tableCellHandleView.isHidden
         let frameChanged = tableCellHandleView.frame != targetFrame
         if frameChanged {
@@ -412,12 +412,12 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         tableCellHandleView.updateAppearance()
         tableCellHandleView.isHidden = false
-
+        
         if wasHidden || frameChanged {
             window?.invalidateCursorRects(for: self)
         }
     }
-
+    
     private func performTableMutation(_ mutation: TableStructureMutation) {
         window?.makeFirstResponder(self)
         if TableRenderer.applyMutation(mutation, in: self) {
@@ -428,30 +428,30 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             needsDisplay = true
         }
     }
-
+    
     private func copyTableAsMarkdown(at location: Int) {
         guard let markdown = TableRenderer.markdownString(forTableAt: location, in: self) else { return }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(markdown, forType: .string)
     }
-
+    
     private func exportTableAsMarkdownFile(at location: Int) {
         guard let markdown = TableRenderer.markdownString(forTableAt: location, in: self) else { return }
-
+        
         let panel = NSSavePanel()
         panel.title = "Exporter le tableau en Markdown"
         panel.prompt = "Exporter"
         panel.canCreateDirectories = true
         panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
-
+        
         let baseName = activeDocumentURL?.deletingPathExtension().lastPathComponent ?? "Tableau"
         panel.nameFieldStringValue = "\(baseName) - tableau.md"
-
+        
         let writeFile: (URL) -> Void = { destinationURL in
             try? (markdown + "\n").write(to: destinationURL, atomically: true, encoding: .utf8)
         }
-
+        
         if let window {
             panel.beginSheetModal(for: window) { response in
                 if response == .OK, let url = panel.url {
@@ -462,20 +462,20 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             writeFile(url)
         }
     }
-
+    
     // MARK: - Poignées Liquid Glass de redimensionnement
-
+    
     func updateImageResizeHandles() {
         let layouts = ImageRenderer.visibleImageLayouts(in: self)
         let selection = selectedRange()
         var activeKeys = Set<String>()
         var cursorRectsNeedUpdate = false
         let halfHandle = ImageRenderer.handleSize / 2
-
+        
         for layout in layouts {
             let key = layout.rendered.rawPath
             activeKeys.insert(key)
-
+            
             let handleView: ValentineImageResizeHandleView
             if let existing = imageResizeHandles[key] {
                 handleView = existing
@@ -498,13 +498,13 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                 handleView = created
                 cursorRectsNeedUpdate = true
             }
-
+            
             let isResizingThis = activeResizeSession?.baseRendered.rawPath == key
             if !isResizingThis {
                 handleView.renderedImage = layout.rendered
             }
             handleView.updateAppearance()
-
+            
             let effectiveHandleRect: NSRect
             if let session = activeResizeSession, session.baseRendered.rawPath == key {
                 let cornerX = layout.imageRect.minX + session.currentSize.width
@@ -518,44 +518,44 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             } else {
                 effectiveHandleRect = layout.handleRect
             }
-
+            
             if handleView.frame != effectiveHandleRect {
                 handleView.frame = effectiveHandleRect
                 cursorRectsNeedUpdate = true
             }
-
+            
             let isSelected = selection.length > 0 && NSIntersectionRange(selection, layout.rendered.lineRange).length > 0
             let isHovered = hoveredImagePath == key || handleView.isPointerInside
             let shouldShow = (activeResizeSession == nil && (isSelected || isHovered)) || isResizingThis
-
+            
             let wasHidden = handleView.isHidden
             handleView.setHandleVisible(shouldShow, animated: !isResizingThis)
             if wasHidden != handleView.isHidden {
                 cursorRectsNeedUpdate = true
             }
         }
-
+        
         for (key, handleView) in imageResizeHandles where !activeKeys.contains(key) {
             handleView.removeFromSuperview()
             imageResizeHandles.removeValue(forKey: key)
             cursorRectsNeedUpdate = true
         }
-
+        
         if cursorRectsNeedUpdate {
             window?.invalidateCursorRects(for: self)
         }
     }
-
+    
     private func beginImageResize(for rendered: ValentineRenderedImage, at windowPoint: NSPoint) {
         window?.makeFirstResponder(self)
         setSelectedRange(rendered.lineRange)
-
+        
         let columnWidth = textContainer?.size.width ?? maxColumnWidth
         let maxAllowedWidth = max(ImageRenderer.minDisplayWidth, columnWidth)
         let ratio = rendered.naturalPixelSize.width > 0
-            ? (rendered.naturalPixelSize.height / rendered.naturalPixelSize.width)
-            : (rendered.imageSize.height / max(1, rendered.imageSize.width))
-
+        ? (rendered.naturalPixelSize.height / rendered.naturalPixelSize.width)
+        : (rendered.imageSize.height / max(1, rendered.imageSize.width))
+        
         let latestRendered: ValentineRenderedImage
         if let storage = textStorage,
            rendered.lineRange.location < storage.length,
@@ -564,16 +564,16 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         } else {
             latestRendered = rendered
         }
-
+        
         let clipView = enclosingScrollView?.contentView
         let initialBottomInset = clipView?.contentInsets.bottom ?? 0
         let initialScrollY = round(clipView?.bounds.origin.y ?? 0)
         let initialTopY = ImageRenderer.imageAndHandleRects(for: latestRendered, in: self)?.imageRect.minY ?? 0
-
+        
         if let lockableClip = clipView as? ValentineLockableClipView {
             lockableClip.lockedOriginY = initialScrollY
         }
-
+        
         activeResizeSession = ActiveImageResizeSession(
             baseRendered: latestRendered,
             startWindowPoint: windowPoint,
@@ -588,15 +588,15 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         updateImageResizeHandles()
         needsDisplay = true
     }
-
+    
     private func updateImageResize(at windowPoint: NSPoint) {
         guard var session = activeResizeSession else { return }
-
+        
         let deltaX = windowPoint.x - session.startWindowPoint.x
         let deltaY = session.startWindowPoint.y - windowPoint.y
         let k = max(0.25, session.aspectRatio)
         let projectedDeltaWidth = (deltaX + deltaY * k) / (1.0 + k * k)
-
+        
         let rawTargetWidth = session.startSize.width + projectedDeltaWidth
         let updatedRendered = session.baseRendered.withUpdatedDisplayWidth(
             rawTargetWidth,
@@ -604,52 +604,52 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         )
         let newSize = updatedRendered.imageSize
         guard newSize != session.currentSize else { return }
-
+        
         session.currentSize = newSize
         activeResizeSession = session
-
+        
         let heightDelta = session.startSize.height - newSize.height
         if let clipView = enclosingScrollView?.contentView {
             clipView.contentInsets.bottom = max(0, session.initialBottomContentInset + heightDelta)
         }
-
+        
         ImageRenderer.applyUpdatedImage(updatedRendered, in: self)
-
+        
         if let scrollView = enclosingScrollView {
             scrollView.reflectScrolledClipView(scrollView.contentView)
         }
-
+        
         updateImageResizeHandles()
         needsDisplay = true
     }
-
+    
     private func endImageResize() {
         guard let session = activeResizeSession else { return }
         activeResizeSession = nil
-
+        
         let normalizedPath = ImageRenderer.normalizedStoreKey(for: session.baseRendered.rawPath)
         ValentineImageStore.shared.setCustomDisplayWidth(
             session.currentSize.width,
             for: normalizedPath
         )
-
+        
         let updatedRendered = session.baseRendered.withUpdatedDisplayWidth(
             session.currentSize.width,
             maxAllowedWidth: session.maxAllowedWidth
         )
         ImageRenderer.applyUpdatedImage(updatedRendered, in: self)
-
+        
         if let scrollView = enclosingScrollView {
             let clipView = scrollView.contentView
             if let lockableClip = clipView as? ValentineLockableClipView {
                 lockableClip.lockedOriginY = nil
             }
-
+            
             let restoredBottom = session.initialBottomContentInset
             let minScrollY = -clipView.contentInsets.top
             let maxScrollY = max(minScrollY, bounds.height - clipView.bounds.height + restoredBottom)
             let clampedY = min(max(clipView.bounds.origin.y, minScrollY), maxScrollY)
-
+            
             NSAnimationContext.runAnimationGroup({ context in
                 context.duration = 0.18
                 context.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -662,16 +662,16 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         } else {
             updateCenteredColumnInset()
         }
-
+        
         updateImageResizeHandles()
         window?.invalidateCursorRects(for: self)
         needsDisplay = true
     }
-
+    
     func resetImageSize(for rendered: ValentineRenderedImage) {
         let normalizedPath = ImageRenderer.normalizedStoreKey(for: rendered.rawPath)
         ValentineImageStore.shared.setCustomDisplayWidth(nil, for: normalizedPath)
-
+        
         let columnWidth = textContainer?.size.width ?? maxColumnWidth
         let maxAllowedWidth = max(ImageRenderer.minDisplayWidth, columnWidth)
         let scale = min(
@@ -681,14 +681,14 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         )
         let defaultWidth = floor(rendered.naturalPixelSize.width * scale)
         let resetRendered = rendered.withUpdatedDisplayWidth(defaultWidth, maxAllowedWidth: maxAllowedWidth)
-
+        
         ImageRenderer.applyUpdatedImage(resetRendered, in: self)
         onRequestImageLayoutRefresh?(resetRendered.lineRange)
         updateImageResizeHandles()
         window?.invalidateCursorRects(for: self)
         needsDisplay = true
     }
-
+    
     func centerCurrentLineIfNeeded(animated: Bool = false) {
         guard isTypewriterScrollingEnabled,
               let scrollView = enclosingScrollView,
@@ -696,21 +696,21 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
               textContainer != nil else {
             return
         }
-
+        
         let clipView = scrollView.contentView
         let visibleHeight = clipView.bounds.height
         guard visibleHeight > 0 else { return }
-
+        
         let storageLength = textStorage?.length ?? 0
         let selectedLocation = selectedRange().location
         if storageLength > 0 {
             let targetChar = min(selectedLocation, storageLength - 1)
             layoutManager.ensureLayout(forCharacterRange: NSRange(location: targetChar, length: 0))
         }
-
+        
         let originY = textContainerOrigin.y
         let lineMidY: CGFloat
-
+        
         if storageLength == 0 {
             let extraRect = layoutManager.extraLineFragmentRect
             lineMidY = (extraRect.height > 0 ? extraRect.midY : 12) + originY
@@ -730,16 +730,16 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             let lineRect = layoutManager.lineFragmentRect(forGlyphAt: safeGlyph, effectiveRange: nil, withoutAdditionalLayout: true)
             lineMidY = lineRect.midY + originY
         }
-
+        
         let topInset = clipView.contentInsets.top
         let bottomInset = clipView.contentInsets.bottom
         let minScrollY = -topInset
         let maxScrollY = max(minScrollY, bounds.height - visibleHeight + bottomInset)
         let visualCenterHeight = visibleHeight + topInset - bottomInset
         let targetY = min(max(lineMidY - (visualCenterHeight / 2), minScrollY), maxScrollY)
-
+        
         guard abs(clipView.bounds.origin.y - targetY) > 0.5 else { return }
-
+        
         let targetOrigin = NSPoint(x: clipView.bounds.origin.x, y: round(targetY))
         if animated {
             NSAnimationContext.runAnimationGroup({ context in
@@ -755,34 +755,34 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             scrollView.reflectScrolledClipView(clipView)
         }
     }
-
+    
     // MARK: - Rendu & événements
-
+    
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
     }
-
+    
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
         let oldRange = selectedRange()
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
         let newRange = selectedRange()
-
+        
         syncHeadingTypingAttributesIfNeeded()
         updateNativeInsertionIndicatorVisibility()
-
+        
         let wasInTable = TableRenderer.isLocationInsideTable(oldRange.location, in: self)
         let isInTable = TableRenderer.isLocationInsideTable(newRange.location, in: self)
         if wasInTable || isInTable {
             needsDisplay = true
         }
     }
-
+    
     override func didChangeText() {
         super.didChangeText()
         syncHeadingTypingAttributesIfNeeded()
     }
-
+    
     func applyOpenedDocument(
         text: String,
         documentURL: URL?,
@@ -790,12 +790,12 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     ) {
         activeDocumentURL = documentURL
         let columnWidth = textContainer?.size.width ?? maxColumnWidth
-
+        
         if let storage = textStorage {
             storage.beginEditing()
             storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
             storage.endEditing()
-
+            
             setSelectedRange(NSRange(location: 0, length: 0))
             highlighter.highlight(
                 storage,
@@ -808,7 +808,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         } else {
             string = text
         }
-
+        
         updateCenteredColumnInset()
         updateNativeInsertionIndicatorVisibility()
         updateImageResizeHandles()
@@ -816,7 +816,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         scrollToBeginningOfDocument(nil)
         needsDisplay = true
     }
-
+    
     func syncHeadingTypingAttributesIfNeeded() {
         let snapshot = ValentineTypographySettings.shared.snapshot
         let verticalOffset = round(snapshot.lineSpacing / 2.0)
@@ -860,11 +860,11 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         
         typingAttributes[.baselineOffset] = verticalOffset
     }
-
+    
     override func draw(_ dirtyRect: NSRect) {
         editorBackgroundColor.setFill()
         dirtyRect.fill()
-
+        
         if let cgContext = NSGraphicsContext.current?.cgContext {
             cgContext.setAllowsAntialiasing(true)
             cgContext.setShouldAntialias(true)
@@ -873,27 +873,28 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             cgContext.setAllowsFontSubpixelPositioning(true)
             cgContext.setShouldSubpixelPositionFonts(true)
         }
-
+        
         CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
         BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
         HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
         HeadingRenderer.drawBadges(in: self, dirtyRect: dirtyRect)
         TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
-
+        
         let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
             (rawPath: $0.baseRendered.rawPath, size: $0.currentSize)
         }
         ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
-
+        
         drawMovedTaskHighlight(in: dirtyRect)
         drawTagPills(in: dirtyRect)
         drawSearchHighlights(in: dirtyRect)
         super.draw(dirtyRect)
+        drawBulletMarkers(in: dirtyRect)
         TaskListRenderer.drawCheckboxes(in: self, dirtyRect: dirtyRect)
-
+        
         HeadingRenderer.drawRevealOverlays(in: self, dirtyRect: dirtyRect)
     }
-
+    
     private func drawMovedTaskHighlight(in dirtyRect: NSRect) {
         guard let range = pulsedTaskRange,
               let storage = textStorage,
@@ -903,33 +904,33 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
               NSMaxRange(range) <= storage.length else {
             return
         }
-
+        
         let elapsed = CACurrentMediaTime() - pulsedTaskStartTime
         let progress = min(max(elapsed / pulsedTaskDuration, 0), 1)
         let alpha = (1.0 - progress) * (1.0 - progress)
-
+        
         let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
         guard glyphRange.length > 0 else { return }
-
+        
         let boundingRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
         let origin = textContainerOrigin
         let highlightRect = boundingRect
             .offsetBy(dx: origin.x, dy: origin.y)
             .insetBy(dx: -8, dy: -2)
-
+        
         guard highlightRect.intersects(dirtyRect) else { return }
-
+        
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
-
+        
         let path = NSBezierPath(roundedRect: highlightRect, xRadius: 6, yRadius: 6)
         ValentinePalette.olivettiRedNS.withAlphaComponent(0.11 * alpha).setFill()
         path.fill()
     }
-
+    
     override func clicked(onLink link: Any, at charIndex: Int) {
         window?.makeFirstResponder(self)
-
+        
         if NSApp.currentEvent?.modifierFlags.contains(.command) == true {
             if let url = link as? URL {
                 NSWorkspace.shared.open(url)
@@ -938,20 +939,20 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
             return
         }
-
+        
         MarkdownFormatter.editLink(at: charIndex, in: self)
     }
-
+    
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-
+        
         tableMouseDragAutoScrollTimer?.invalidate()
         tableMouseDragAutoScrollTimer = nil
         tableMouseDragAnchorLocation = nil
         tableMouseDragFocusLocation = nil
         tableMouseDragLastWindowPoint = nil
         TableRenderer.activeDragFocusLocation = nil
-
+        
         if let url = TableRenderer.linkURL(at: point, in: self) {
             window?.makeFirstResponder(self)
             if event.modifierFlags.contains(.command) {
@@ -965,14 +966,14 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
             return
         }
-
+        
         if event.clickCount == 1,
            let onToggleHeadingFold,
            onToggleHeadingFold(point) {
             window?.makeFirstResponder(self)
             return
         }
-
+        
         if let hitImage = ImageRenderer.renderedImage(at: point, in: self) {
             window?.makeFirstResponder(self)
             setSelectedRange(hitImage.lineRange)
@@ -985,14 +986,14 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
             return
         }
-
+        
         if event.clickCount == 1,
            let clickedTask = TaskListRenderer.taskItemForCheckboxClick(at: point, in: self) {
             window?.makeFirstResponder(self)
             TaskListRenderer.toggleTaskItem(clickedTask, in: self)
             return
         }
-
+        
         if event.clickCount >= 3,
            let clickLoc = TableRenderer.insertionLocation(forClickAt: point, in: self) {
             window?.makeFirstResponder(self)
@@ -1005,7 +1006,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
             return
         }
-
+        
         if event.clickCount == 1,
            let targetLocation = TableRenderer.insertionLocation(forClickAt: point, in: self) {
             window?.makeFirstResponder(self)
@@ -1019,7 +1020,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             needsDisplay = true
             return
         }
-
+        
         if event.clickCount == 2,
            let wordRange = TableRenderer.selectionRange(forDoubleClickAt: point, in: self) {
             window?.makeFirstResponder(self)
@@ -1029,10 +1030,10 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             needsDisplay = true
             return
         }
-
+        
         super.mouseDown(with: event)
     }
-
+    
     override func mouseDragged(with event: NSEvent) {
         if tableMouseDragAnchorLocation != nil {
             tableMouseDragLastWindowPoint = event.locationInWindow
@@ -1048,7 +1049,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         super.mouseDragged(with: event)
     }
-
+    
     override func mouseUp(with event: NSEvent) {
         if tableMouseDragAnchorLocation != nil {
             tableMouseDragAutoScrollTimer?.invalidate()
@@ -1064,7 +1065,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         super.mouseUp(with: event)
     }
-
+    
     private func updateTableCellMouseDragSelection() {
         guard let anchorLocation = tableMouseDragAnchorLocation,
               let windowPoint = tableMouseDragLastWindowPoint else {
@@ -1083,7 +1084,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             needsDisplay = true
         }
     }
-
+    
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 49,
            selectedRange().length > 0,
@@ -1092,9 +1093,9 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             openQuickLook(for: selectedImage.resolvedURL)
             return
         }
-
+        
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-
+        
         if flags == [.option, .numericPad, .function] || flags == [.option, .function] || flags == [.option] {
             if event.keyCode == 126 {
                 if moveSelectedLines(direction: .up) {
@@ -1106,7 +1107,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                 }
             }
         }
-
+        
         if flags.contains(.command),
            !flags.contains(.option),
            !flags.contains(.control),
@@ -1115,37 +1116,37 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                 return
             }
         }
-
+        
         if flags.subtracting([.shift, .option, .capsLock]).isEmpty,
            let typed = event.characters,
            typed.count == 1,
            handleSmartPairTyping(typed) {
             return
         }
-
+        
         super.keyDown(with: event)
     }
-
+    
     override func moveLeft(_ sender: Any?) {
         if TableRenderer.handleHorizontalArrow(direction: -1, extendSelection: false, in: self) { return }
         super.moveLeft(sender)
     }
-
+    
     override func moveRight(_ sender: Any?) {
         if TableRenderer.handleHorizontalArrow(direction: 1, extendSelection: false, in: self) { return }
         super.moveRight(sender)
     }
-
+    
     override func moveLeftAndModifySelection(_ sender: Any?) {
         if TableRenderer.handleHorizontalArrow(direction: -1, extendSelection: true, in: self) { return }
         super.moveLeftAndModifySelection(sender)
     }
-
+    
     override func moveRightAndModifySelection(_ sender: Any?) {
         if TableRenderer.handleHorizontalArrow(direction: 1, extendSelection: true, in: self) { return }
         super.moveRightAndModifySelection(sender)
     }
-
+    
     override func doCommand(by selector: Selector) {
         if TableRenderer.handleCellNavigationKey(selector, in: self) {
             updateNativeInsertionIndicatorVisibility()
@@ -1154,7 +1155,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         super.doCommand(by: selector)
     }
-
+    
     override func selectAll(_ sender: Any?) {
         if TableRenderer.handleCellNavigationKey(#selector(NSText.selectAll(_:)), in: self) {
             updateNativeInsertionIndicatorVisibility()
@@ -1163,69 +1164,105 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         super.selectAll(sender)
     }
-
+    
     override func copy(_ sender: Any?) {
         let sel = selectedRange()
         guard sel.length > 0, let storage = textStorage else {
             super.copy(sender)
             return
         }
-
+        
         let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
         let nsText = storage.string as NSString
         guard effectiveRange.location >= 0, NSMaxRange(effectiveRange) <= nsText.length else {
             super.copy(sender)
             return
         }
-
+        
         let markdownBlock = nsText.substring(with: effectiveRange)
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(markdownBlock, forType: .string)
     }
-
+    
     override func cut(_ sender: Any?) {
         let sel = selectedRange()
         guard sel.length > 0, let storage = textStorage else {
             super.cut(sender)
             return
         }
-
+        
         let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
         let nsText = storage.string as NSString
         guard effectiveRange.location >= 0, NSMaxRange(effectiveRange) <= nsText.length else {
             super.cut(sender)
             return
         }
-
+        
         let markdownBlock = nsText.substring(with: effectiveRange)
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(markdownBlock, forType: .string)
-
+        
         if shouldChangeText(in: effectiveRange, replacementString: "") {
             HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
             storage.replaceCharacters(in: effectiveRange, with: "")
             didChangeText()
         }
     }
-
+    
     override func deleteBackward(_ sender: Any?) {
-        let sel = selectedRange()
-        if sel.length > 0 {
-            let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
-            if effectiveRange != sel, let storage = textStorage {
-                if shouldChangeText(in: effectiveRange, replacementString: "") {
-                    HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
-                    storage.replaceCharacters(in: effectiveRange, with: "")
-                    didChangeText()
-                }
-                return
-            }
-        }
-        super.deleteBackward(sender)
-    }
+          let sel = selectedRange()
+          if sel.length > 0 {
+              let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
+              if effectiveRange != sel, let storage = textStorage {
+                  if shouldChangeText(in: effectiveRange, replacementString: "") {
+                      HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
+                      storage.replaceCharacters(in: effectiveRange, with: "")
+                      didChangeText()
+                  }
+                  return
+              }
+          } else if outdentBulletLineIfAtStart(cursorLocation: sel.location) {
+              return
+          }
+          super.deleteBackward(sender)
+      }
 
+      private func outdentBulletLineIfAtStart(cursorLocation: Int) -> Bool {
+          guard let storage = textStorage else { return false }
+          let nsText = storage.string as NSString
+          guard cursorLocation <= nsText.length else { return false }
+
+          let lineRange = nsText.lineRange(for: NSRange(location: cursorLocation, length: 0))
+          let lineText = nsText.substring(with: lineRange)
+
+          let pattern = #"^((?:[ \t]*(?:>[ \t]*)+)?)([ \t]+)([-*+][ \t]+)"#
+          guard let regex = try? NSRegularExpression(pattern: pattern),
+                let match = regex.firstMatch(in: lineText, range: NSRange(location: 0, length: (lineText as NSString).length)) else {
+              return false
+          }
+
+          let prefixEnd = lineRange.location + NSMaxRange(match.range(at: 3))
+          let indentRangeLocal = match.range(at: 2)
+          guard indentRangeLocal.length > 0, cursorLocation <= prefixEnd else {
+              return false
+          }
+
+          let indentAbsStart = lineRange.location + indentRangeLocal.location
+          let lastIndentChar = nsText.character(at: indentAbsStart + indentRangeLocal.length - 1)
+          let charsToRemove = (lastIndentChar == 9) ? 1 : min(2, indentRangeLocal.length)
+          let removeRange = NSRange(location: indentAbsStart + indentRangeLocal.length - charsToRemove, length: charsToRemove)
+
+          if shouldChangeText(in: removeRange, replacementString: "") {
+              storage.replaceCharacters(in: removeRange, with: "")
+              setSelectedRange(NSRange(location: max(lineRange.location, cursorLocation - charsToRemove), length: 0))
+              didChangeText()
+              return true
+          }
+          return false
+      }
+    
     override func deleteForward(_ sender: Any?) {
         let sel = selectedRange()
         if sel.length > 0 {
@@ -1241,11 +1278,11 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         super.deleteForward(sender)
     }
-
+    
     private static let taskListContinuationRegex = try! NSRegularExpression(
         pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+])[ \t]+\[([ xX])\][ \t]+(.*)$"#
     )
-
+    
     override func insertNewline(_ sender: Any?) {
         if TableRenderer.handleNavigation(.newRowOrExit, in: self) {
             hoveredTableCellContext = nil
@@ -1256,14 +1293,14 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         super.insertNewline(sender)
     }
-
+    
     private func handleTaskListNewline() -> Bool {
         let sel = selectedRange()
         guard sel.length == 0 else { return false }
-
+        
         let nsText = string as NSString
         guard sel.location <= nsText.length else { return false }
-
+        
         let fullLineRange = nsText.lineRange(for: NSRange(location: sel.location, length: 0))
         var contentLineLength = fullLineRange.length
         while contentLineLength > 0 {
@@ -1276,25 +1313,25 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         let contentLineRange = NSRange(location: fullLineRange.location, length: contentLineLength)
         let lineText = nsText.substring(with: contentLineRange)
-
+        
         guard let match = Self.taskListContinuationRegex.firstMatch(
             in: lineText,
             range: NSRange(location: 0, length: (lineText as NSString).length)
         ) else {
             return false
         }
-
+        
         let nsLine = lineText as NSString
         let quotePrefix = nsLine.substring(with: match.range(at: 1))
         let indent = nsLine.substring(with: match.range(at: 2))
         let bullet = nsLine.substring(with: match.range(at: 3))
         let taskBody = nsLine.substring(with: match.range(at: 5))
         let prefixLength = match.range(at: 5).location
-
+        
         guard sel.location >= contentLineRange.location + prefixLength else {
             return false
         }
-
+        
         if taskBody.trimmingCharacters(in: .whitespaces).isEmpty {
             if shouldChangeText(in: contentLineRange, replacementString: quotePrefix) {
                 replaceCharacters(in: contentLineRange, with: quotePrefix)
@@ -1302,7 +1339,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
             return true
         }
-
+        
         let continuation = "\n\(quotePrefix)\(indent)\(bullet) [ ] "
         if shouldChangeText(in: sel, replacementString: continuation) {
             replaceCharacters(in: sel, with: continuation)
@@ -1310,28 +1347,28 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         return true
     }
-
+    
     func updateNativeInsertionIndicatorVisibility() {
-            let isInTable = TableRenderer.isLocationInsideTable(selectedRange().location, in: self)
-            for subview in subviews where String(describing: type(of: subview)).contains("InsertionIndicator") {
-                subview.isHidden = isInTable
-            }
-
-            if isInTable {
-                if cachedDefaultSelectedTextAttributes == nil {
-                    cachedDefaultSelectedTextAttributes = selectedTextAttributes
-                }
-                if (selectedTextAttributes[.backgroundColor] as? NSColor) != .clear {
-                    selectedTextAttributes = [.backgroundColor: NSColor.clear]
-                }
-            } else if let defaults = cachedDefaultSelectedTextAttributes {
-                selectedTextAttributes = defaults
-                cachedDefaultSelectedTextAttributes = nil
-            }
-
-            updateTableCellHandle()
+        let isInTable = TableRenderer.isLocationInsideTable(selectedRange().location, in: self)
+        for subview in subviews where String(describing: type(of: subview)).contains("InsertionIndicator") {
+            subview.isHidden = isInTable
         }
-
+        
+        if isInTable {
+            if cachedDefaultSelectedTextAttributes == nil {
+                cachedDefaultSelectedTextAttributes = selectedTextAttributes
+            }
+            if (selectedTextAttributes[.backgroundColor] as? NSColor) != .clear {
+                selectedTextAttributes = [.backgroundColor: NSColor.clear]
+            }
+        } else if let defaults = cachedDefaultSelectedTextAttributes {
+            selectedTextAttributes = defaults
+            cachedDefaultSelectedTextAttributes = nil
+        }
+        
+        updateTableCellHandle()
+    }
+    
     private func drawTagPills(in dirtyRect: NSRect) {
         guard let storage = textStorage,
               let layoutManager,
@@ -1339,127 +1376,190 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
               storage.length > 0 else {
             return
         }
-
+        
         let snapshot = ValentineTypographySettings.shared.snapshot
         let accent = snapshot.accentColor
         let tagAccent = ValentinePalette.tagTextNS
         let fillColor = ValentinePalette.tagFillNS
         let strokeColor = ValentinePalette.tagBorderNS
         let origin = textContainerOrigin
-
+        
         let visibleGlyphRange = layoutManager.glyphRange(
             forBoundingRectWithoutAdditionalLayout: dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y),
             in: textContainer
         )
         let visibleCharRange = layoutManager.characterRange(forGlyphRange: visibleGlyphRange, actualGlyphRange: nil)
         guard visibleCharRange.length > 0 else { return }
-
+        
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
-
+        
         storage.enumerateAttribute(.valentineTag, in: visibleCharRange, options: []) { value, charRange, _ in
             guard value != nil else { return }
             let glyphRange = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
             guard glyphRange.length > 0 else { return }
-
+            
             let font = (storage.attribute(.font, at: charRange.location, effectiveRange: nil) as? NSFont)
-                ?? snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .medium)
-
+            ?? snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .medium)
+            
             layoutManager.enumerateEnclosingRects(
                 forGlyphRange: glyphRange,
                 withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
                 in: textContainer
             ) { [self] rect, _ in
                 let textHeight = font.ascender - font.descender
-                              let horizontalPadding: CGFloat = 5.5
-                              let verticalPadding: CGFloat = 2.0
-
-                              let pillHeight = textHeight + verticalPadding * 2.0
-                              let pillRect = NSRect(
-                                  x: origin.x + rect.minX - horizontalPadding,
-                                  y: origin.y + rect.midY - (pillHeight / 2.0),
-                                  width: rect.width + horizontalPadding * 2.0,
-                                  height: pillHeight
-                              )
-
+                let horizontalPadding: CGFloat = 5.5
+                let verticalPadding: CGFloat = 2.0
+                
+                let pillHeight = textHeight + verticalPadding * 2.0
+                let pillRect = NSRect(
+                    x: origin.x + rect.minX - horizontalPadding,
+                    y: origin.y + rect.midY - (pillHeight / 2.0),
+                    width: rect.width + horizontalPadding * 2.0,
+                    height: pillHeight
+                )
+                
                 let isPulsing = self.pulsedTagRange.map { NSEqualRanges(charRange, $0) } ?? false
                 guard isPulsing || pillRect.intersects(dirtyRect) else { return }
-
+                
                 let radius = pillRect.height / 2.0
                 let path = NSBezierPath(roundedRect: pillRect, xRadius: radius, yRadius: radius)
-
+                
                 fillColor.setFill()
                 path.fill()
-
+                
                 strokeColor.setStroke()
                 path.lineWidth = 1.0
                 path.stroke()
-
+                
                 if isPulsing {
-                    let progress = min(max((CACurrentMediaTime() - pulsedTagStartTime) / pulsedTagDuration, 0), 1)
-                    let envelope = sin(progress * .pi) * (1.0 - progress * 0.35)
+                                    let progress = min(max((CACurrentMediaTime() - pulsedTagStartTime) / pulsedTagDuration, 0), 1)
+                                    let envelope = sin(progress * .pi) * (1.0 - progress * 0.35)
 
-                    tagAccent.withAlphaComponent(0.26 * envelope).setFill()
+                                    tagAccent.withAlphaComponent(0.26 * envelope).setFill()
+                                    path.fill()
+
+                                    let expand = 3.5 * CGFloat(progress)
+                                    let haloRect = pillRect.insetBy(dx: -expand, dy: -expand)
+                                    let haloRadius = haloRect.height / 2.0
+                                    let haloPath = NSBezierPath(roundedRect: haloRect, xRadius: haloRadius, yRadius: haloRadius)
+
+                                    accent.withAlphaComponent(0.65 * envelope).setStroke()
+                                    haloPath.lineWidth = 1.5
+                                    haloPath.stroke()
+                                }
+                            }
+                        }
+                    }
+
+                    private func drawBulletMarkers(in dirtyRect: NSRect) {
+                        guard let storage = textStorage,
+                              let layoutManager,
+                              let textContainer,
+                              storage.length > 0 else {
+                            return
+                        }
+
+                        let snapshot = ValentineTypographySettings.shared.snapshot
+                        let bulletColor = snapshot.accentColor
+                        let origin = textContainerOrigin
+
+                        let visibleGlyphRange = layoutManager.glyphRange(
+                            forBoundingRectWithoutAdditionalLayout: dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y),
+                            in: textContainer
+                        )
+                        let visibleCharRange = layoutManager.characterRange(forGlyphRange: visibleGlyphRange, actualGlyphRange: nil)
+                        guard visibleCharRange.length > 0 else { return }
+
+                        NSGraphicsContext.saveGraphicsState()
+                        defer { NSGraphicsContext.restoreGraphicsState() }
+
+                        storage.enumerateAttribute(.valentineBulletLevel, in: visibleCharRange, options: []) { value, charRange, _ in
+                            guard let level = value as? Int else { return }
+                            let glyphRange = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+                            guard glyphRange.length > 0 else { return }
+
+                            let rect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+                            let centerX = origin.x + rect.midX
+                            let centerY = origin.y + rect.midY
+                            let size: CGFloat = 5.0
+                            let markerRect = NSRect(
+                                x: centerX - (size / 2.0),
+                                y: centerY - (size / 2.0),
+                                width: size,
+                                height: size
+                            )
+                            guard markerRect.insetBy(dx: -3, dy: -3).intersects(dirtyRect) else { return }
+
+                            switch level {
+                            case 0:
+                                bulletColor.setFill()
+                                NSBezierPath(ovalIn: markerRect).fill()
+                            case 1:
+                                bulletColor.setFill()
+                                NSBezierPath(rect: markerRect).fill()
+                            case 2:
+                                bulletColor.setStroke()
+                                let circle = NSBezierPath(ovalIn: markerRect)
+                                circle.lineWidth = 1.1
+                                circle.stroke()
+                            default:
+                                bulletColor.setStroke()
+                                let dash = NSBezierPath()
+                                dash.lineWidth = 1.3
+                                dash.move(to: NSPoint(x: centerX - 3.5, y: centerY))
+                                dash.line(to: NSPoint(x: centerX + 3.5, y: centerY))
+                                dash.stroke()
+                            }
+                        }
+                    }
+
+                    private func drawSearchHighlights(in dirtyRect: NSRect) {
+            guard !searchHighlightRanges.isEmpty,
+                  let layoutManager,
+                  let textContainer,
+                  let storage = textStorage else {
+                return
+            }
+            
+            let totalLength = storage.length
+            guard totalLength > 0 else { return }
+            
+            let accent = ValentineTypographySettings.shared.snapshot.accentColor
+            let passiveFill = accent.withAlphaComponent(0.18)
+            let activeFill = accent.withAlphaComponent(0.38)
+            let activeBorder = accent.withAlphaComponent(0.85)
+            let origin = textContainerOrigin
+            
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            
+            for range in searchHighlightRanges {
+                guard range.location >= 0, NSMaxRange(range) <= totalLength else { continue }
+                let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                guard glyphRange.length > 0 else { return }
+                
+                let isActive = (range == activeSearchHighlightRange)
+                layoutManager.enumerateEnclosingRects(
+                    forGlyphRange: glyphRange,
+                    withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                    in: textContainer
+                ) { rect, _ in
+                    var drawRect = rect.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -1.5, dy: -0.5)
+                    drawRect = NSIntegralRect(drawRect)
+                    guard drawRect.intersects(dirtyRect) else { return }
+                    
+                    let path = NSBezierPath(roundedRect: drawRect, xRadius: 3.5, yRadius: 3.5)
+                    (isActive ? activeFill : passiveFill).setFill()
                     path.fill()
-
-                    let expand = 3.5 * CGFloat(progress)
-                    let haloRect = pillRect.insetBy(dx: -expand, dy: -expand)
-                    let haloRadius = haloRect.height / 2.0
-                    let haloPath = NSBezierPath(roundedRect: haloRect, xRadius: haloRadius, yRadius: haloRadius)
-
-                    accent.withAlphaComponent(0.65 * envelope).setStroke()
-                    haloPath.lineWidth = 1.5
-                    haloPath.stroke()
+                    
+                    if isActive {
+                        activeBorder.setStroke()
+                        path.lineWidth = 1.0
+                        path.stroke()
+                    }
                 }
             }
         }
     }
 
-    private func drawSearchHighlights(in dirtyRect: NSRect) {
-        guard !searchHighlightRanges.isEmpty,
-              let layoutManager,
-              let textContainer,
-              let storage = textStorage else {
-            return
-        }
-
-        let totalLength = storage.length
-        guard totalLength > 0 else { return }
-
-        let accent = ValentineTypographySettings.shared.snapshot.accentColor
-        let passiveFill = accent.withAlphaComponent(0.18)
-        let activeFill = accent.withAlphaComponent(0.38)
-        let activeBorder = accent.withAlphaComponent(0.85)
-        let origin = textContainerOrigin
-
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-
-        for range in searchHighlightRanges {
-            guard range.location >= 0, NSMaxRange(range) <= totalLength else { continue }
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-            guard glyphRange.length > 0 else { return }
-
-            let isActive = (range == activeSearchHighlightRange)
-            layoutManager.enumerateEnclosingRects(
-                forGlyphRange: glyphRange,
-                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-                in: textContainer
-            ) { rect, _ in
-                var drawRect = rect.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -1.5, dy: -0.5)
-                drawRect = NSIntegralRect(drawRect)
-                guard drawRect.intersects(dirtyRect) else { return }
-
-                let path = NSBezierPath(roundedRect: drawRect, xRadius: 3.5, yRadius: 3.5)
-                (isActive ? activeFill : passiveFill).setFill()
-                path.fill()
-
-                if isActive {
-                    activeBorder.setStroke()
-                    path.lineWidth = 1.0
-                    path.stroke()
-                }
-            }
-        }
-    }
-}

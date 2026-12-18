@@ -1252,7 +1252,7 @@ enum ValentineMarkdownHTMLConverter {
                 color: var(--secondary);
               }
               kbd {
-                font-family: "PT Mono", "SF Mono", Menlo, ui-monospace, monospace;
+                font-family: "Courier Prime", "SF Mono", Menlo, ui-monospace, monospace;
                 font-size: 0.84em;
                 color: var(--text);
                 background: var(--surface);
@@ -1266,7 +1266,7 @@ enum ValentineMarkdownHTMLConverter {
                 line-height: 0;
               }
               code {
-                font-family: "PT Mono", "SF Mono", Menlo, ui-monospace, monospace;
+                font-family: "Courier Prime", "SF Mono", Menlo, ui-monospace, monospace;
                 font-size: 0.90em;
                 color: var(--accent);
                 background: var(--code-bg);
@@ -1332,6 +1332,20 @@ enum ValentineMarkdownHTMLConverter {
               li {
                 margin-bottom: 0.35em;
               }
+            
+            ul {
+                list-style-type: disc;      /* Niveau 0 : rond plein ● */
+              }
+              ul ul {
+                list-style-type: square;    /* Niveau 1 : carré ■ */
+              }
+              ul ul ul {
+                list-style-type: circle;    /* Niveau 2 : rond creux ○ */
+              }
+              ul ul ul ul {
+                list-style-type: "–  ";     /* Niveau 3+ : tiret – */
+              }
+            
               ul.task-list {
                 list-style: none;
                 padding-left: 0.35em;
