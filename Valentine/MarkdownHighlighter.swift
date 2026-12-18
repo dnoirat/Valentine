@@ -1,8 +1,15 @@
 import AppKit
 
+struct ValentineRenderedLink: Equatable {
+    let fullRange: NSRange
+    let labelRange: NSRange
+    let url: URL
+}
+
 extension NSAttributedString.Key {
     static let valentineTag = NSAttributedString.Key("valentineTag")
     static let valentineBulletLevel = NSAttributedString.Key("valentineBulletLevel")
+    static let valentineLink = NSAttributedString.Key("valentineLink")
 }
 
 final class MarkdownHighlighter {
@@ -380,6 +387,7 @@ final class MarkdownHighlighter {
         textStorage.removeAttribute(.valentineFolded, range: targetRange)
         textStorage.removeAttribute(.valentineTag, range: targetRange)
         textStorage.removeAttribute(.valentineBulletLevel, range: targetRange)
+        textStorage.removeAttribute(.valentineLink, range: targetRange)
 
         // 2. Blocs de code clôturés (``` ... ``` et ~~~ ... ~~~)
         for blockRange in codeBlockRanges {
@@ -840,24 +848,37 @@ final class MarkdownHighlighter {
         }
 
         // 10. Liens ([texte](url))
-        applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            let fullLinkRange = match.range(at: 0)
-            let openBracket = match.range(at: 1)
-            let labelRange = match.range(at: 2)
-            let urlString = nsText.substring(with: match.range(at: 4))
+                applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                    let fullLinkRange = match.range(at: 0)
+                    let openBracket = match.range(at: 1)
+                    let labelRange = match.range(at: 2)
+                    let closingPartRange = NSRange(
+                        location: match.range(at: 3).location,
+                        length: NSMaxRange(match.range(at: 5)) - match.range(at: 3).location
+                    )
+                    let urlString = nsText.substring(with: match.range(at: 4))
 
-            textStorage.addAttribute(.foregroundColor, value: ValentinePalette.linkNS, range: labelRange)
-            textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: openBracket)
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: match.range(at: 3))
-            textStorage.addAttribute(.foregroundColor, value: m.secondaryColor, range: match.range(at: 4))
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: match.range(at: 5))
+                    textStorage.addAttribute(.foregroundColor, value: ValentinePalette.linkNS, range: labelRange)
+                    textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
 
-            if let url = URL(string: urlString) {
-                textStorage.addAttribute(.link, value: url, range: fullLinkRange)
-            }
-        }
+                    self.hideRange(openBracket, in: textStorage)
+                                  self.hideRange(closingPartRange, in: textStorage)
 
+                                  if closingPartRange.length > 0 {
+                                      let lastHiddenChar = NSRange(location: NSMaxRange(closingPartRange) - 1, length: 1)
+                                      textStorage.addAttribute(.kern, value: 22.0, range: lastHiddenChar)
+                                  }
+
+                                  if let url = URL(string: urlString) {
+                        let rendered = ValentineRenderedLink(
+                            fullRange: fullLinkRange,
+                            labelRange: labelRange,
+                            url: url
+                        )
+                        textStorage.addAttribute(.valentineLink, value: rendered, range: labelRange)
+                    }
+                }
+        
         // 11. Surlignage (==texte==)
         applyRegex(Self.highlightRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let openMarker = match.range(at: 1)
@@ -1040,7 +1061,7 @@ final class MarkdownHighlighter {
             let tagRange = match.range
             let loc = tagRange.location
 
-            let isLink = textStorage.attribute(.link, at: loc, effectiveRange: nil) != nil
+            let isLink = textStorage.attribute(.valentineLink, at: loc, effectiveRange: nil) != nil
             let isHeading = textStorage.attribute(.valentineHeading, at: loc, effectiveRange: nil) != nil
             guard !isLink, !isHeading else { return }
 
@@ -1123,6 +1144,7 @@ final class MarkdownHighlighter {
                     textStorage.removeAttribute(.valentineImage, range: clipped)
                     textStorage.removeAttribute(.valentineTag, range: clipped)
                     textStorage.removeAttribute(.valentineBulletLevel, range: clipped)
+                    textStorage.removeAttribute(.valentineLink, range: clipped)
                     textStorage.addAttributes([
                         .valentineFolded: true,
                         .font: hiddenMarkerFont,

@@ -309,6 +309,11 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             return
         }
         
+        if linkHit(at: point) != nil {
+                    NSCursor.pointingHand.set()
+                    return
+                }
+        
         if TableRenderer.linkURL(at: point, in: self) != nil {
             NSCursor.pointingHand.set()
             return
@@ -925,6 +930,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
               drawSearchHighlights(in: dirtyRect)
               super.draw(dirtyRect)
               drawBulletMarkers(in: dirtyRect)
+              drawLinkIcons(in: dirtyRect)
               TaskListRenderer.drawCheckboxes(in: self, dirtyRect: dirtyRect)
 
               HeadingRenderer.drawRevealOverlays(in: self, dirtyRect: dirtyRect)
@@ -1001,6 +1007,17 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
             return
         }
+        
+        if event.clickCount == 1,
+                   let hit = linkHit(at: point) {
+                    window?.makeFirstResponder(self)
+                    if hit.isIcon || event.modifierFlags.contains(.command) {
+                        NSWorkspace.shared.open(hit.link.url)
+                    } else {
+                        MarkdownFormatter.editLink(at: hit.link.labelRange.location, in: self)
+                    }
+                    return
+                }
         
         if event.clickCount == 1,
            let onToggleHeadingFold,
@@ -1594,6 +1611,103 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                         path.stroke()
                     }
                 }
+            }
+        }
+    private func linkIconRect(for labelRange: NSRange) -> NSRect? {
+            guard let layoutManager, let textContainer else { return nil }
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: labelRange, actualCharacterRange: nil)
+            guard glyphRange.length > 0 else { return nil }
+
+            let rect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+            let origin = textContainerOrigin
+        let iconSize: CGFloat = 18.0
+        let paddingLeft: CGFloat = 2.0
+
+            return NSRect(
+                x: origin.x + rect.maxX + paddingLeft,
+                y: origin.y + rect.midY - (iconSize / 2.0),
+                width: iconSize,
+                height: iconSize
+            )
+        }
+
+        private func linkHit(at point: NSPoint) -> (link: ValentineRenderedLink, isIcon: Bool)? {
+            guard !isRawModeEnabled,
+                  let storage = textStorage,
+                  let layoutManager,
+                  let textContainer,
+                  storage.length > 0 else {
+                return nil
+            }
+
+            let origin = textContainerOrigin
+            var found: (link: ValentineRenderedLink, isIcon: Bool)?
+
+            storage.enumerateAttribute(.valentineLink, in: NSRange(location: 0, length: storage.length), options: []) { value, charRange, stop in
+                guard let link = value as? ValentineRenderedLink else { return }
+
+                if let iconRect = linkIconRect(for: charRange),
+                   iconRect.insetBy(dx: -3, dy: -3).contains(point) {
+                    found = (link, true)
+                    stop.pointee = true
+                    return
+                }
+
+                let glyphRange = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+                guard glyphRange.length > 0 else { return }
+
+                let textRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+                    .offsetBy(dx: origin.x, dy: origin.y)
+                if textRect.contains(point) {
+                    found = (link, false)
+                    stop.pointee = true
+                }
+            }
+
+            return found
+        }
+
+        private func drawLinkIcons(in dirtyRect: NSRect) {
+            guard !isRawModeEnabled,
+                  let storage = textStorage,
+                  let layoutManager,
+                  let textContainer,
+                  storage.length > 0 else {
+                return
+            }
+
+            let origin = textContainerOrigin
+            let visibleGlyphRange = layoutManager.glyphRange(
+                forBoundingRectWithoutAdditionalLayout: dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y),
+                in: textContainer
+            )
+            let visibleCharRange = layoutManager.characterRange(forGlyphRange: visibleGlyphRange, actualGlyphRange: nil)
+            guard visibleCharRange.length > 0 else { return }
+
+            let config = NSImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold)
+                    guard let icon = NSImage(systemSymbolName: "arrow.up.right.circle.fill", accessibilityDescription: "Ouvrir le lien")?
+                        .withSymbolConfiguration(config) else {
+                        return
+                    }
+            icon.isTemplate = true
+
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+
+            storage.enumerateAttribute(.valentineLink, in: visibleCharRange, options: []) { value, charRange, _ in
+                guard value is ValentineRenderedLink,
+                      let iconRect = linkIconRect(for: charRange),
+                      iconRect.insetBy(dx: -2, dy: -2).intersects(dirtyRect) else {
+                    return
+                }
+
+                let tinted = icon.copy() as! NSImage
+                tinted.lockFocus()
+                ValentinePalette.linkNS.set()
+                NSRect(origin: .zero, size: tinted.size).fill(using: .sourceAtop)
+                tinted.unlockFocus()
+
+                tinted.draw(in: iconRect)
             }
         }
     }
