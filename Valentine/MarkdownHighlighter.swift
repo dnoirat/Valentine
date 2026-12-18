@@ -171,7 +171,7 @@ final class MarkdownHighlighter {
             let naturalHeight = ceil(base.ascender - base.descender + base.leading)
             let lineHeight = naturalHeight + snapshot.lineSpacing
             let baselineOffset = round(snapshot.lineSpacing / 2.0)
-            let hyphenation: Float = snapshot.isHyphenationEnabled ? 1.0 : 0.0
+            let hyphenation: Float = snapshot.isHyphenationEnabled ? 0.92 : 0.0
 
             self.baseFont = base
             self.boldFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .bold)

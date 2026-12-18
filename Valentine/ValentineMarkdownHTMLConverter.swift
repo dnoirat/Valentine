@@ -33,6 +33,7 @@ enum ValentineMarkdownHTMLConverter {
         sourceFileURL: URL?,
         headingFontFamily: ValentineHeadingFontFamily = ValentineTypographySettings.shared.headingFontFamily,
         firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters,
+        isHyphenationEnabled: Bool = ValentineTypographySettings.shared.isHyphenationEnabled,
         forceLightTheme: Bool = false
     ) -> String {
         let cleanedMarkdown = stripCommentsOutsideCode(in: markdown)
@@ -147,6 +148,7 @@ enum ValentineMarkdownHTMLConverter {
             bodyHTML: bodyHTML,
             headingFontFamily: headingFontFamily,
             firstLineIndentCharacters: firstLineIndentCharacters,
+            isHyphenationEnabled: isHyphenationEnabled,
             forceLightTheme: forceLightTheme
         )
     }
@@ -972,18 +974,18 @@ enum ValentineMarkdownHTMLConverter {
     }
     
     private static func formatInlineTags(_ text: String) -> String {
-            let ns = text as NSString
-            let matches = inlineTagRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
-            guard !matches.isEmpty else { return text }
-            
-            let mutable = NSMutableString(string: text)
-            for match in matches.reversed() {
-                let tagText = ns.substring(with: match.range)
-                let strippedTag = tagText.hasPrefix("#") ? String(tagText.dropFirst()) : tagText
-                mutable.replaceCharacters(in: match.range, with: strippedTag)
-            }
-            return mutable as String
+        let ns = text as NSString
+        let matches = inlineTagRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return text }
+        
+        let mutable = NSMutableString(string: text)
+        for match in matches.reversed() {
+            let tagText = ns.substring(with: match.range)
+            let strippedTag = tagText.hasPrefix("#") ? String(tagText.dropFirst()) : tagText
+            mutable.replaceCharacters(in: match.range, with: strippedTag)
         }
+        return mutable as String
+    }
     
     private static func sanitizeURL(_ rawURL: String) -> String {
         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1174,12 +1176,14 @@ enum ValentineMarkdownHTMLConverter {
         bodyHTML: String,
         headingFontFamily: ValentineHeadingFontFamily,
         firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters,
+        isHyphenationEnabled: Bool = ValentineTypographySettings.shared.isHyphenationEnabled,
         forceLightTheme: Bool = false
     ) -> String {
         let escapedTitle = escapeHTML(title)
         let theme = forceLightTheme ? lightExportCSSBlock() : valentineCSSBlock()
         let headingTypo = headingTypographyCSS(for: headingFontFamily)
         let indentValue = firstLineIndentCharacters > 0 ? "\(firstLineIndentCharacters)ch" : "0"
+        let hyphensValue = isHyphenationEnabled ? "auto" : "none"
         return """
             <!DOCTYPE html>
             <html lang="fr">
@@ -1205,6 +1209,8 @@ enum ValentineMarkdownHTMLConverter {
                 font-family: Arial, "Helvetica Neue", Helvetica, -apple-system, sans-serif;
                 font-size: 16px;
                 line-height: 1.68;
+                hyphens: \(hyphensValue);
+                -webkit-hyphens: \(hyphensValue);
                 -webkit-font-smoothing: antialiased;
               }
               main {
@@ -1217,6 +1223,8 @@ enum ValentineMarkdownHTMLConverter {
                 margin: 1.5em 0 0.55em;
                 font-weight: 700;
                 color: var(--text);
+                hyphens: none;
+                -webkit-hyphens: none;
               }
               h1 { font-size: 40px; margin-top: 0; color: var(--h1, var(--text)); }
               h2 { font-size: 32px; color: var(--h2, var(--text)); }
@@ -1224,9 +1232,10 @@ enum ValentineMarkdownHTMLConverter {
               h4 { font-size: 24px; color: var(--h4, var(--text)); }
               h5 { font-size: 20px; font-weight: 400; color: var(--h5, var(--secondary)); }
               h6 { font-size: 18px; font-weight: 400; color: var(--h6, var(--secondary)); }
-              p {
+            p {
                 margin: 0 0 1.1em;
                 text-indent: var(--first-line-indent, 0);
+                text-align: justify;
               }
               blockquote p,
               li p,
@@ -1272,6 +1281,8 @@ enum ValentineMarkdownHTMLConverter {
                 background: var(--code-bg);
                 padding: 2px 5px;
                 border-radius: 4px;
+                hyphens: none;
+                -webkit-hyphens: none;
               }
               pre {
                 background: var(--surface);
@@ -1280,6 +1291,8 @@ enum ValentineMarkdownHTMLConverter {
                 padding: 14px 16px;
                 overflow-x: auto;
                 margin: 1.2em 0;
+                hyphens: none;
+                -webkit-hyphens: none;
               }
               pre code {
                 background: none;
@@ -1333,7 +1346,7 @@ enum ValentineMarkdownHTMLConverter {
                 margin-bottom: 0.35em;
               }
             
-            ul {
+              ul {
                 list-style-type: disc;      /* Niveau 0 : rond plein ● */
               }
               ul ul {

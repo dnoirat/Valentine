@@ -63,6 +63,7 @@ final class ValentineDocumentExporter {
                     sourceFileURL: sourceURL,
                     headingFontFamily: typography.headingFontFamily,
                     firstLineIndentCharacters: typography.firstLineIndentCharacters,
+                    isHyphenationEnabled: typography.isHyphenationEnabled,
                     forceLightTheme: true
                 )
                 do {
