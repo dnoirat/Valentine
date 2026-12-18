@@ -252,6 +252,21 @@ struct ValentineTypographySnapshot: Equatable {
             bodyFontFamily: fontFamily
         )
     }
+    
+    static let headingRatios: [Int: CGFloat] = [
+            1: 32.0 / 18.0,
+            2: 28.0 / 18.0,
+            3: 24.0 / 18.0,
+            4: 22.0 / 18.0,
+            5: 20.0 / 18.0,
+            6: 1.0
+        ]
+
+        func headingFont(forLevel level: Int) -> NSFont {
+            let size = round(fontSize * (Self.headingRatios[level] ?? 1.0))
+            let weight: NSFont.Weight = level >= 5 ? .regular : .bold
+            return headingFont(size: size, weight: weight)
+        }
 
     static let `default`: ValentineTypographySnapshot = {
         let size = ValentineFontSizePreset.m.points

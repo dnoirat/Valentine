@@ -400,7 +400,7 @@ private struct ValentineGeneralSettingsTab: View {
         let indentCount = typography.firstLineIndentCharacters
 
         VStack(alignment: .leading, spacing: 14) {
-            ValentineSettingsCard(title: "THÈME") {
+            ValentineSettingsCard(title: "THÈME SELENIZED") {
                 HStack(spacing: 24) {
                     ForEach(ValentineThemeMode.allCases) { mode in
                         let isSelected = typography.themeMode == mode
@@ -611,10 +611,10 @@ private struct ValentineEditorSettingsTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ValentineSettingsCard(title: "POLICES") {
-                ValentineSettingsBlock(
-                    title: "Taille de police",
-                    value: "\(typography.sizePreset.rawValue) · \(Int(typography.fontSize)) pt"
-                ) {
+                          ValentineSettingsBlock(
+                              title: "Taille de police",
+                              value: typography.sizePreset.rawValue
+                          ) {
                     ValentineSettingsTickSlider(
                         value: sizeIndexBinding,
                         labels: sizePresets.map(\.rawValue),
@@ -629,7 +629,7 @@ private struct ValentineEditorSettingsTab: View {
                 }
             }
 
-            ValentineSettingsCard(title: "ÉDITEUR") {
+            ValentineSettingsCard(title: "OPTIONS") {
                 ValentineSettingsToggleRow(
                     title: "Défilement machine à écrire",
                     subtitle: "Maintenir la ligne active centrée à l’écran (⌘⇧T)",
@@ -652,7 +652,7 @@ private struct ValentineEditorSettingsTab: View {
 
                 ValentineSettingsToggleRow(
                     title: "Mode texte brut",
-                    subtitle: "Afficher le code Markdown source sans mise en forme (⌥⌘R)",
+                    subtitle: "Afficher le fichier Markdown sans mise en forme (⌥⌘R)",
                     isOn: $typography.isRawModeEnabled,
                     accentColor: accentColor
                 )

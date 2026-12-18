@@ -551,18 +551,8 @@ enum HeadingRenderer {
     // MARK: - Rendu graphique
 
     static func headingFont(for level: Int, snapshot: ValentineTypographySnapshot) -> NSFont {
-        let sizes: [Int: CGFloat] = [
-            1: 40,
-            2: 32,
-            3: 28,
-            4: 24,
-            5: 20,
-            6: 18
-        ]
-        let size = sizes[level] ?? snapshot.fontSize
-        let weight: NSFont.Weight = level >= 5 ? .regular : .bold
-        return snapshot.headingFont(size: size, weight: weight)
-    }
+          snapshot.headingFont(forLevel: level)
+      }
 
     static func drawBadges(in textView: NSTextView, dirtyRect: NSRect) {
         guard !isCapturingSnapshot else { return }
