@@ -12,6 +12,7 @@ struct ValentineEditorView: View {
     var fileURL: URL? = nil
     var isFocusModeEnabled: Bool = false
     var isPreviewModeEnabled: Bool = false
+    var isRawModeEnabled: Bool = false
     @Binding var scrollProgress: Double
 
     init(
@@ -20,6 +21,7 @@ struct ValentineEditorView: View {
         fileURL: URL? = nil,
         isFocusModeEnabled: Bool = false,
         isPreviewModeEnabled: Bool = false,
+        isRawModeEnabled: Bool = false,
         scrollProgress: Binding<Double> = .constant(0)
     ) {
         self._text = text
@@ -27,6 +29,7 @@ struct ValentineEditorView: View {
         self.fileURL = fileURL
         self.isFocusModeEnabled = isFocusModeEnabled
         self.isPreviewModeEnabled = isPreviewModeEnabled
+        self.isRawModeEnabled = isRawModeEnabled
         self._scrollProgress = scrollProgress
     }
 
@@ -41,6 +44,7 @@ struct ValentineEditorView: View {
                 isModified: $isModified,
                 fileURL: fileURL,
                 isPreviewModeEnabled: isPreviewModeEnabled,
+                isRawModeEnabled: isRawModeEnabled,
                 scrollProgress: $scrollProgress,
                 selectionOverlay: selectionOverlay,
                 findController: findController
@@ -87,7 +91,7 @@ struct ValentineEditorView: View {
     }
 
     private var bottomPaletteOverlay: some View {
-        let isBarVisible = typography.isFormattingBarVisible && !isPreviewModeEnabled
+        let isBarVisible = typography.isFormattingBarVisible && !isPreviewModeEnabled && !isRawModeEnabled
 
         return VStack {
             Spacer()
@@ -158,6 +162,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
     @Binding var isModified: Bool
     var fileURL: URL? = nil
     var isPreviewModeEnabled: Bool
+    var isRawModeEnabled: Bool
     @Binding var scrollProgress: Double
     @ObservedObject var selectionOverlay: ValentineSelectionOverlayState
     @ObservedObject var findController: ValentineFindController
@@ -175,16 +180,16 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
     fileprivate func makeDefaultParagraphStyle(for snapshot: ValentineTypographySnapshot) -> NSMutableParagraphStyle {
         let paragraphStyle = NSMutableParagraphStyle()
         let baseFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
-                let naturalHeight = ceil(baseFont.ascender - baseFont.descender + baseFont.leading)
-                let targetLineHeight = naturalHeight + snapshot.lineSpacing
+        let naturalHeight = ceil(baseFont.ascender - baseFont.descender + baseFont.leading)
+        let targetLineHeight = naturalHeight + snapshot.lineSpacing
 
-                paragraphStyle.minimumLineHeight = targetLineHeight
-                paragraphStyle.maximumLineHeight = targetLineHeight
-                paragraphStyle.lineSpacing = 0
-                paragraphStyle.paragraphSpacing = snapshot.paragraphSpacing
-                paragraphStyle.firstLineHeadIndent = snapshot.firstLineIndentPoints
-                paragraphStyle.lineBreakMode = .byWordWrapping
-                return paragraphStyle
+        paragraphStyle.minimumLineHeight = targetLineHeight
+        paragraphStyle.maximumLineHeight = targetLineHeight
+        paragraphStyle.lineSpacing = 0
+        paragraphStyle.paragraphSpacing = snapshot.paragraphSpacing
+        paragraphStyle.firstLineHeadIndent = snapshot.firstLineIndentPoints
+        paragraphStyle.lineBreakMode = .byWordWrapping
+        return paragraphStyle
     }
 
     fileprivate func scheduleWindowAppearanceUpdate(_ snapshot: ValentineTypographySnapshot, for textView: NSTextView) {
@@ -242,10 +247,10 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textView.selectedTextAttributes = [.backgroundColor: ValentinePalette.selectionFillNS]
         }
         textView.linkTextAttributes = [
-                    .foregroundColor: ValentinePalette.linkNS,
-                    .underlineStyle: NSUnderlineStyle.single.rawValue,
-                    .cursor: NSCursor.pointingHand
-                ]
+            .foregroundColor: ValentinePalette.linkNS,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .cursor: NSCursor.pointingHand
+        ]
 
         scrollView.appearance = snapshot.appearance
         scrollView.drawsBackground = true
@@ -352,6 +357,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         applyTypography(currentTypography, to: textView, in: scrollView)
 
+        textView.isRawModeEnabled = isRawModeEnabled
+        context.coordinator.highlighter.isRawModeEnabled = isRawModeEnabled
+
         textView.string = text
         if let storage = textView.textStorage {
             let visibleCap = NSRange(location: 0, length: min(storage.length, 6_000))
@@ -402,6 +410,8 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
 
         let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
+        let rawModeChanged = textView.isRawModeEnabled != isRawModeEnabled
+            || context.coordinator.highlighter.isRawModeEnabled != isRawModeEnabled
         let appearanceChanged = textView.appearance?.name != currentTypography.appearance?.name
             || nsView.appearance?.name != currentTypography.appearance?.name
 
@@ -421,12 +431,12 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         textView.linkTextAttributes = [
-                    .foregroundColor: ValentinePalette.linkNS,
-                    .underlineStyle: NSUnderlineStyle.single.rawValue,
-                    .cursor: NSCursor.pointingHand
-                ]
-        
-        guard fileChanged || typographyChanged || appearanceChanged || textChanged else { return }
+            .foregroundColor: ValentinePalette.linkNS,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .cursor: NSCursor.pointingHand
+        ]
+
+        guard fileChanged || typographyChanged || appearanceChanged || textChanged || rawModeChanged else { return }
 
         context.coordinator.isUpdatingFromSwiftUI = true
         defer { context.coordinator.isUpdatingFromSwiftUI = false }
@@ -436,7 +446,12 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             context.coordinator.resetForOpenedDocument()
         }
 
-        if typographyChanged || appearanceChanged {
+        if rawModeChanged {
+            textView.isRawModeEnabled = isRawModeEnabled
+            context.coordinator.highlighter.isRawModeEnabled = isRawModeEnabled
+        }
+
+        if typographyChanged || appearanceChanged || rawModeChanged {
             applyTypography(currentTypography, to: textView, in: nsView)
             if let storage = textView.textStorage, storage.length > 0 {
                 context.coordinator.highlighter.highlight(

@@ -208,8 +208,9 @@ final class MarkdownHighlighter {
         }
     }
 
-    private var typography: ValentineTypographySnapshot
-    private var metrics: TypographyMetrics
+    var isRawModeEnabled: Bool = false
+      private var typography: ValentineTypographySnapshot
+      private var metrics: TypographyMetrics
     private var bulletListStyleCache: [String: NSParagraphStyle] = [:]
     private var blockquoteStyleCache: [Int: NSParagraphStyle] = [:]
     private let hiddenMarkerFont = NSFont.systemFont(ofSize: 0.01)
@@ -254,11 +255,24 @@ final class MarkdownHighlighter {
         onAsyncImageReady: (() -> Void)? = nil
     ) {
         let fullLength = textStorage.length
-        let fullRange = NSRange(location: 0, length: fullLength)
-        guard fullLength > 0 else {
-            structuralCache = nil
-            return
-        }
+              let fullRange = NSRange(location: 0, length: fullLength)
+              guard fullLength > 0 else {
+                  structuralCache = nil
+                  return
+              }
+
+              if isRawModeEnabled {
+                  let m = metrics
+                  textStorage.beginEditing()
+                  textStorage.setAttributes([
+                      .font: m.baseFont,
+                      .foregroundColor: m.textColor,
+                      .paragraphStyle: m.flatParagraphStyle,
+                      .baselineOffset: m.centeredBaselineOffset
+                  ], range: fullRange)
+                  textStorage.endEditing()
+                  return
+              }
 
         let text = textStorage.string
         let nsText = text as NSString

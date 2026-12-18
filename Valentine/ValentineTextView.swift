@@ -50,16 +50,32 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     var isTypewriterScrollingEnabled: Bool = false {
-        didSet {
-            guard oldValue != isTypewriterScrollingEnabled else { return }
-            updateCenteredColumnInset()
-            if isTypewriterScrollingEnabled {
-                DispatchQueue.main.async { [weak self] in
-                    self?.centerCurrentLineIfNeeded(animated: true)
-                }
-            }
-        }
-    }
+          didSet {
+              guard oldValue != isTypewriterScrollingEnabled else { return }
+              updateCenteredColumnInset()
+              if isTypewriterScrollingEnabled {
+                  DispatchQueue.main.async { [weak self] in
+                      self?.centerCurrentLineIfNeeded(animated: true)
+                  }
+              }
+          }
+      }
+
+      var isRawModeEnabled: Bool = false {
+          didSet {
+              guard oldValue != isRawModeEnabled else { return }
+              if isRawModeEnabled {
+                  hoveredImagePath = nil
+                  hoveredTableCellContext = nil
+                  tableCellHandleView.isHidden = true
+                  imageResizeHandles.values.forEach { $0.isHidden = true }
+              }
+              updateImageResizeHandles()
+              updateTableCellHandle()
+              updateNativeInsertionIndicatorVisibility()
+              needsDisplay = true
+          }
+      }
     
     private let minimumHorizontalInset: CGFloat = 52
     private let defaultVerticalInset: CGFloat = 28
@@ -384,8 +400,15 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     // MARK: - Poignée contextuelle de cellule de tableau
     
     func updateTableCellHandle() {
-        let activeContext = (window?.firstResponder === self) ? TableRenderer.activeCellContext(in: self) : nil
-        guard let context = hoveredTableCellContext ?? activeContext else {
+          guard !isRawModeEnabled else {
+              if !tableCellHandleView.isHidden {
+                  tableCellHandleView.isHidden = true
+                  window?.invalidateCursorRects(for: self)
+              }
+              return
+          }
+          let activeContext = (window?.firstResponder === self) ? TableRenderer.activeCellContext(in: self) : nil
+          guard let context = hoveredTableCellContext ?? activeContext else {
             if !tableCellHandleView.isHidden {
                 tableCellHandleView.isHidden = true
                 window?.invalidateCursorRects(for: self)
@@ -466,6 +489,12 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     // MARK: - Poignées Liquid Glass de redimensionnement
     
     func updateImageResizeHandles() {
+          guard !isRawModeEnabled else {
+              for handleView in imageResizeHandles.values where !handleView.isHidden {
+                  handleView.isHidden = true
+              }
+              return
+          }
         let layouts = ImageRenderer.visibleImageLayouts(in: self)
         let selection = selectedRange()
         var activeKeys = Set<String>()
@@ -874,25 +903,31 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             cgContext.setShouldSubpixelPositionFonts(true)
         }
         
-        CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
-        BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
-        HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
-        HeadingRenderer.drawBadges(in: self, dirtyRect: dirtyRect)
-        TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
-        
-        let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
-            (rawPath: $0.baseRendered.rawPath, size: $0.currentSize)
-        }
-        ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
-        
-        drawMovedTaskHighlight(in: dirtyRect)
-        drawTagPills(in: dirtyRect)
-        drawSearchHighlights(in: dirtyRect)
-        super.draw(dirtyRect)
-        drawBulletMarkers(in: dirtyRect)
-        TaskListRenderer.drawCheckboxes(in: self, dirtyRect: dirtyRect)
-        
-        HeadingRenderer.drawRevealOverlays(in: self, dirtyRect: dirtyRect)
+        if isRawModeEnabled {
+                  drawSearchHighlights(in: dirtyRect)
+                  super.draw(dirtyRect)
+                  return
+              }
+
+              CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
+              BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
+              HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
+              HeadingRenderer.drawBadges(in: self, dirtyRect: dirtyRect)
+              TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
+
+              let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
+                  (rawPath: $0.baseRendered.rawPath, size: $0.currentSize)
+              }
+              ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
+
+              drawMovedTaskHighlight(in: dirtyRect)
+              drawTagPills(in: dirtyRect)
+              drawSearchHighlights(in: dirtyRect)
+              super.draw(dirtyRect)
+              drawBulletMarkers(in: dirtyRect)
+              TaskListRenderer.drawCheckboxes(in: self, dirtyRect: dirtyRect)
+
+              HeadingRenderer.drawRevealOverlays(in: self, dirtyRect: dirtyRect)
     }
     
     private func drawMovedTaskHighlight(in dirtyRect: NSRect) {
