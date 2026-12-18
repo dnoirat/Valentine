@@ -15,17 +15,17 @@ final class MarkdownHighlighter {
         options: [.anchorsMatchLines]
     )
     private static let bulletListRegex = try! NSRegularExpression(
-          pattern: #"^((?:[ \t]*(?:>[ \t]*)+)?)([ \t]*)([-*+])([ \t]+)(.*)$"#,
-          options: [.anchorsMatchLines]
-      )
-      private static let taskListRegex = try! NSRegularExpression(
-          pattern: #"^((?:[ \t]*(?:>[ \t]*)+)?)([ \t]*)([-*+][ \t]+)(\[([ xX])\])([ \t]+)(.*)$"#,
-          options: [.anchorsMatchLines]
-      )
-      private static let numberedListRegex = try! NSRegularExpression(
-          pattern: #"^((?:[ \t]*(?:>[ \t]*)+)?)([ \t]*)(\d+\.)([ \t]+)(.*)$"#,
-          options: [.anchorsMatchLines]
-      )
+        pattern: #"^((?:[ \t]*(?:>[ \t]*)+)?)([ \t]*)([-*+])([ \t]+)(.*)$"#,
+        options: [.anchorsMatchLines]
+    )
+    private static let taskListRegex = try! NSRegularExpression(
+        pattern: #"^((?:[ \t]*(?:>[ \t]*)+)?)([ \t]*)([-*+][ \t]+)(\[([ xX])\])([ \t]+)(.*)$"#,
+        options: [.anchorsMatchLines]
+    )
+    private static let numberedListRegex = try! NSRegularExpression(
+        pattern: #"^((?:[ \t]*(?:>[ \t]*)+)?)([ \t]*)(\d+\.)([ \t]+)(.*)$"#,
+        options: [.anchorsMatchLines]
+    )
     private static let blockquoteRegex = try! NSRegularExpression(
         pattern: #"^[ \t]*((?:>[ \t]*)+)(.*)$"#,
         options: [.anchorsMatchLines]
@@ -159,21 +159,22 @@ final class MarkdownHighlighter {
 
         init(from snapshot: ValentineTypographySnapshot) {
             let base = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
-                      let headings = MarkdownHighlighter.buildHeadingFonts(for: snapshot)
-                      let builtHeadingStyles = MarkdownHighlighter.buildHeadingParagraphStyles(for: snapshot, headingFonts: headings)
-                      let naturalHeight = ceil(base.ascender - base.descender + base.leading)
-                      let lineHeight = naturalHeight + snapshot.lineSpacing
-                      let baselineOffset = round(snapshot.lineSpacing / 2.0)
+            let headings = MarkdownHighlighter.buildHeadingFonts(for: snapshot)
+            let builtHeadingStyles = MarkdownHighlighter.buildHeadingParagraphStyles(for: snapshot, headingFonts: headings)
+            let naturalHeight = ceil(base.ascender - base.descender + base.leading)
+            let lineHeight = naturalHeight + snapshot.lineSpacing
+            let baselineOffset = round(snapshot.lineSpacing / 2.0)
+            let hyphenation: Float = snapshot.isHyphenationEnabled ? 1.0 : 0.0
 
-                      self.baseFont = base
-                      self.boldFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .bold)
-                      self.italicFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular, italic: true)
-                      self.boldItalicFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .bold, italic: true)
-                      self.tagFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .medium)
-                      self.monoInlineFont = NSFont.monospacedSystemFont(ofSize: max(11, snapshot.fontSize - 1.5), weight: .regular)
-                      self.footnoteRefFont = snapshot.bodyFont(size: max(11, snapshot.fontSize - 2), weight: .bold)
-                      self.subSupFont = snapshot.bodyFont(size: max(10, snapshot.fontSize - 3), weight: .regular)
-                    self.headingFonts = headings
+            self.baseFont = base
+            self.boldFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .bold)
+            self.italicFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular, italic: true)
+            self.boldItalicFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .bold, italic: true)
+            self.tagFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .medium)
+            self.monoInlineFont = NSFont.monospacedSystemFont(ofSize: max(11, snapshot.fontSize - 1.5), weight: .regular)
+            self.footnoteRefFont = snapshot.bodyFont(size: max(11, snapshot.fontSize - 2), weight: .bold)
+            self.subSupFont = snapshot.bodyFont(size: max(10, snapshot.fontSize - 3), weight: .regular)
+            self.headingFonts = headings
             self.headingParagraphStyles = builtHeadingStyles.regular
             self.firstLineHeadingParagraphStyles = builtHeadingStyles.firstLine
             self.baseCharWidth = ("0" as NSString).size(withAttributes: [.font: base]).width
@@ -182,21 +183,25 @@ final class MarkdownHighlighter {
             self.defaultParagraphStyle = MarkdownHighlighter.buildParagraphStyle(
                 lineHeight: lineHeight,
                 paragraphSpacing: snapshot.paragraphSpacing,
-                firstLineIndent: snapshot.firstLineIndentPoints
+                firstLineIndent: snapshot.firstLineIndentPoints,
+                hyphenationFactor: hyphenation
             )
             self.flatParagraphStyle = MarkdownHighlighter.buildParagraphStyle(
                 lineHeight: lineHeight,
-                paragraphSpacing: snapshot.paragraphSpacing
+                paragraphSpacing: snapshot.paragraphSpacing,
+                hyphenationFactor: hyphenation
             )
             self.definitionParagraphStyle = MarkdownHighlighter.buildParagraphStyle(
                 lineHeight: lineHeight,
                 paragraphSpacing: snapshot.paragraphSpacing * 0.6,
-                headIndent: 20
+                headIndent: 20,
+                hyphenationFactor: hyphenation
             )
             self.codeBlockParagraphStyle = MarkdownHighlighter.buildParagraphStyle(
                 lineHeight: lineHeight,
                 headIndent: 16,
-                tailIndent: -16
+                tailIndent: -16,
+                hyphenationFactor: 0.0
             )
             self.textColor = snapshot.textColor
             self.syntaxColor = snapshot.syntaxColor
@@ -209,8 +214,8 @@ final class MarkdownHighlighter {
     }
 
     var isRawModeEnabled: Bool = false
-      private var typography: ValentineTypographySnapshot
-      private var metrics: TypographyMetrics
+    private var typography: ValentineTypographySnapshot
+    private var metrics: TypographyMetrics
     private var bulletListStyleCache: [String: NSParagraphStyle] = [:]
     private var blockquoteStyleCache: [Int: NSParagraphStyle] = [:]
     private let hiddenMarkerFont = NSFont.systemFont(ofSize: 0.01)
@@ -255,24 +260,24 @@ final class MarkdownHighlighter {
         onAsyncImageReady: (() -> Void)? = nil
     ) {
         let fullLength = textStorage.length
-              let fullRange = NSRange(location: 0, length: fullLength)
-              guard fullLength > 0 else {
-                  structuralCache = nil
-                  return
-              }
+        let fullRange = NSRange(location: 0, length: fullLength)
+        guard fullLength > 0 else {
+            structuralCache = nil
+            return
+        }
 
-              if isRawModeEnabled {
-                  let m = metrics
-                  textStorage.beginEditing()
-                  textStorage.setAttributes([
-                      .font: m.baseFont,
-                      .foregroundColor: m.textColor,
-                      .paragraphStyle: m.flatParagraphStyle,
-                      .baselineOffset: m.centeredBaselineOffset
-                  ], range: fullRange)
-                  textStorage.endEditing()
-                  return
-              }
+        if isRawModeEnabled {
+            let m = metrics
+            textStorage.beginEditing()
+            textStorage.setAttributes([
+                .font: m.baseFont,
+                .foregroundColor: m.textColor,
+                .paragraphStyle: m.flatParagraphStyle,
+                .baselineOffset: m.centeredBaselineOffset
+            ], range: fullRange)
+            textStorage.endEditing()
+            return
+        }
 
         let text = textStorage.string
         let nsText = text as NSString
@@ -541,7 +546,8 @@ final class MarkdownHighlighter {
             let quotedCodeStyle = Self.buildParagraphStyle(
                 lineHeight: m.targetLineHeight,
                 headIndent: quoteBaseIndent + 12,
-                tailIndent: -16
+                tailIndent: -16,
+                hyphenationFactor: 0.0
             )
 
             textStorage.addAttributes([
@@ -653,6 +659,7 @@ final class MarkdownHighlighter {
                 quotedHeadingStyle.firstLineHeadIndent = indent
                 quotedHeadingStyle.headIndent = indent
                 quotedHeadingStyle.lineBreakMode = .byWordWrapping
+                quotedHeadingStyle.hyphenationFactor = 0.0
 
                 textStorage.addAttributes([
                     .paragraphStyle: quotedHeadingStyle,
@@ -696,25 +703,25 @@ final class MarkdownHighlighter {
         }
 
         // 6. Listes à puces (- / * / +, y compris dans une citation et multi-niveaux)
-                applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-                    let quotePrefixStr = nsText.substring(with: match.range(at: 1))
-                    let quoteDepth = quotePrefixStr.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
-                    let indentStr = nsText.substring(with: match.range(at: 2))
-                              let expandedIndentCount = indentStr.reduce(into: 0) { count, ch in
-                                  count += (ch == "\t") ? 2 : 1
-                              }
-                              let indentLevel = max(0, expandedIndentCount / 2)
-                              let listStyle = self.bulletListParagraphStyle(forIndentColumns: expandedIndentCount, quoteDepth: quoteDepth)
+        applyRegex(Self.bulletListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let quotePrefixStr = nsText.substring(with: match.range(at: 1))
+            let quoteDepth = quotePrefixStr.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
+            let indentStr = nsText.substring(with: match.range(at: 2))
+            let expandedIndentCount = indentStr.reduce(into: 0) { count, ch in
+                count += (ch == "\t") ? 2 : 1
+            }
+            let indentLevel = max(0, expandedIndentCount / 2)
+            let listStyle = self.bulletListParagraphStyle(forIndentColumns: expandedIndentCount, quoteDepth: quoteDepth)
 
-                              textStorage.addAttribute(.paragraphStyle, value: listStyle, range: match.range)
-                              textStorage.addAttributes([
-                                  .foregroundColor: NSColor.clear,
-                                  .valentineBulletLevel: indentLevel
-                              ], range: match.range(at: 3))
-                    if quoteDepth > 0 {
-                        self.hideRange(match.range(at: 1), in: textStorage)
-                    }
-                }
+            textStorage.addAttribute(.paragraphStyle, value: listStyle, range: match.range)
+            textStorage.addAttributes([
+                .foregroundColor: NSColor.clear,
+                .valentineBulletLevel: indentLevel
+            ], range: match.range(at: 3))
+            if quoteDepth > 0 {
+                self.hideRange(match.range(at: 1), in: textStorage)
+            }
+        }
 
         // 6 bis. Listes de tâches (- [ ] / - [x], y compris imbriquées et dans une citation)
         applyRegex(Self.taskListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
@@ -1353,12 +1360,12 @@ final class MarkdownHighlighter {
     }
 
     private static func buildHeadingFonts(for typography: ValentineTypographySnapshot) -> [Int: NSFont] {
-          var result: [Int: NSFont] = [:]
-          for level in 1...6 {
-              result[level] = typography.headingFont(forLevel: level)
-          }
-          return result
-      }
+        var result: [Int: NSFont] = [:]
+        for level in 1...6 {
+            result[level] = typography.headingFont(forLevel: level)
+        }
+        return result
+    }
 
     private static func buildHeadingParagraphStyles(
         for typography: ValentineTypographySnapshot,
@@ -1375,6 +1382,7 @@ final class MarkdownHighlighter {
             regStyle.paragraphSpacing = typography.paragraphSpacing
             regStyle.paragraphSpacingBefore = round(fontSize * 0.45)
             regStyle.lineBreakMode = .byWordWrapping
+            regStyle.hyphenationFactor = 0.0
             regular[level] = regStyle
 
             let firstStyle = NSMutableParagraphStyle()
@@ -1382,6 +1390,7 @@ final class MarkdownHighlighter {
             firstStyle.paragraphSpacing = typography.paragraphSpacing
             firstStyle.paragraphSpacingBefore = 0
             firstStyle.lineBreakMode = .byWordWrapping
+            firstStyle.hyphenationFactor = 0.0
             firstLine[level] = firstStyle
         }
 
@@ -1393,7 +1402,8 @@ final class MarkdownHighlighter {
         paragraphSpacing: CGFloat = 0,
         firstLineIndent: CGFloat = 0,
         headIndent: CGFloat = 0,
-        tailIndent: CGFloat = 0
+        tailIndent: CGFloat = 0,
+        hyphenationFactor: Float = 0.0
     ) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = lineHeight
@@ -1401,6 +1411,7 @@ final class MarkdownHighlighter {
         style.lineSpacing = 0
         style.paragraphSpacing = paragraphSpacing
         style.lineBreakMode = .byWordWrapping
+        style.hyphenationFactor = hyphenationFactor
         if headIndent != 0 {
             style.firstLineHeadIndent = headIndent
             style.headIndent = headIndent

@@ -611,10 +611,10 @@ private struct ValentineEditorSettingsTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ValentineSettingsCard(title: "POLICES") {
-                          ValentineSettingsBlock(
-                              title: "Taille de police",
-                              value: typography.sizePreset.rawValue
-                          ) {
+                ValentineSettingsBlock(
+                    title: "Taille de police",
+                    value: typography.sizePreset.rawValue
+                ) {
                     ValentineSettingsTickSlider(
                         value: sizeIndexBinding,
                         labels: sizePresets.map(\.rawValue),
@@ -708,6 +708,7 @@ private struct ValentineTypographySettingsTab: View {
             && !typography.isTypographicApostropheEnabled
             && typography.isSmartEllipsisEnabled
             && typography.isSmartEmDashEnabled
+            && !typography.isHyphenationEnabled
     }
 
     var body: some View {
@@ -749,6 +750,16 @@ private struct ValentineTypographySettingsTab: View {
                     isOn: $typography.isSmartEmDashEnabled,
                     accentColor: accentColor
                 )
+
+                Divider()
+                    .opacity(0.45)
+
+                ValentineSettingsToggleRow(
+                    title: "Césure automatique",
+                    subtitle: "Couper les mots longs en fin de ligne selon la langue du système",
+                    isOn: $typography.isHyphenationEnabled,
+                    accentColor: accentColor
+                )
             }
 
             HStack {
@@ -759,6 +770,7 @@ private struct ValentineTypographySettingsTab: View {
                         typography.isTypographicApostropheEnabled = false
                         typography.isSmartEllipsisEnabled = true
                         typography.isSmartEmDashEnabled = true
+                        typography.isHyphenationEnabled = false
                     }
                 } label: {
                     HStack(spacing: 5) {

@@ -189,6 +189,7 @@ struct ValentineTypographySnapshot: Equatable {
     let isTypographicApostropheEnabled: Bool
     let isSmartEllipsisEnabled: Bool
     let isSmartEmDashEnabled: Bool
+    let isHyphenationEnabled: Bool
 
     private static var isSystemDark: Bool {
         let match = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
@@ -252,21 +253,21 @@ struct ValentineTypographySnapshot: Equatable {
             bodyFontFamily: fontFamily
         )
     }
-    
-    static let headingRatios: [Int: CGFloat] = [
-            1: 32.0 / 18.0,
-            2: 28.0 / 18.0,
-            3: 24.0 / 18.0,
-            4: 22.0 / 18.0,
-            5: 20.0 / 18.0,
-            6: 1.0
-        ]
 
-        func headingFont(forLevel level: Int) -> NSFont {
-            let size = round(fontSize * (Self.headingRatios[level] ?? 1.0))
-            let weight: NSFont.Weight = level >= 5 ? .regular : .bold
-            return headingFont(size: size, weight: weight)
-        }
+    static let headingRatios: [Int: CGFloat] = [
+        1: 32.0 / 18.0,
+        2: 28.0 / 18.0,
+        3: 24.0 / 18.0,
+        4: 22.0 / 18.0,
+        5: 20.0 / 18.0,
+        6: 1.0
+    ]
+
+    func headingFont(forLevel level: Int) -> NSFont {
+        let size = round(fontSize * (Self.headingRatios[level] ?? 1.0))
+        let weight: NSFont.Weight = level >= 5 ? .regular : .bold
+        return headingFont(size: size, weight: weight)
+    }
 
     static let `default`: ValentineTypographySnapshot = {
         let size = ValentineFontSizePreset.m.points
@@ -292,7 +293,8 @@ struct ValentineTypographySnapshot: Equatable {
             isFrenchQuotesEnabled: false,
             isTypographicApostropheEnabled: false,
             isSmartEllipsisEnabled: true,
-            isSmartEmDashEnabled: true
+            isSmartEmDashEnabled: true,
+            isHyphenationEnabled: false
         )
     }()
 }
@@ -320,6 +322,7 @@ final class ValentineTypographySettings: ObservableObject {
         static let typographicApostrophe = "valentine.typography.typographicApostrophe"
         static let smartEllipsis = "valentine.typography.smartEllipsis"
         static let smartEmDash = "valentine.typography.smartEmDash"
+        static let hyphenation = "valentine.typography.hyphenationEnabled"
         static let legacyBackgroundPreset = "valentine.typography.backgroundPreset"
         static let legacyBodyFontFamilyName = "valentine.typography.bodyFontFamilyName"
         static let legacyHeadingFontFamilyName = "valentine.typography.headingFontFamilyName"
@@ -409,6 +412,12 @@ final class ValentineTypographySettings: ObservableObject {
         }
     }
 
+    @Published var isHyphenationEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isHyphenationEnabled, forKey: Keys.hyphenation)
+        }
+    }
+
     private init() {
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: Keys.legacyBackgroundPreset)
@@ -473,6 +482,7 @@ final class ValentineTypographySettings: ObservableObject {
         self.isSmartEmDashEnabled = defaults.object(forKey: Keys.smartEmDash) != nil
             ? defaults.bool(forKey: Keys.smartEmDash)
             : true
+        self.isHyphenationEnabled = defaults.bool(forKey: Keys.hyphenation)
     }
 
     var fontSize: CGFloat {
@@ -529,7 +539,8 @@ final class ValentineTypographySettings: ObservableObject {
             isFrenchQuotesEnabled: isFrenchQuotesEnabled,
             isTypographicApostropheEnabled: isTypographicApostropheEnabled,
             isSmartEllipsisEnabled: isSmartEllipsisEnabled,
-            isSmartEmDashEnabled: isSmartEmDashEnabled
+            isSmartEmDashEnabled: isSmartEmDashEnabled,
+            isHyphenationEnabled: isHyphenationEnabled
         )
     }
 
@@ -569,6 +580,7 @@ final class ValentineTypographySettings: ObservableObject {
         isTypographicApostropheEnabled = false
         isSmartEllipsisEnabled = true
         isSmartEmDashEnabled = true
+        isHyphenationEnabled = false
     }
 
     func resetToDefaults() {
