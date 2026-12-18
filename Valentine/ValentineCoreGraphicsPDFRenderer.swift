@@ -935,7 +935,6 @@ enum ValentineCoreGraphicsPDFRenderer {
         pStyle.firstLineHeadIndent = firstLineIndent
         pStyle.alignment = alignment
         pStyle.lineBreakMode = .byWordWrapping
-        pStyle.hyphenationFactor = hyphenationFactor
 
         let baseAttrs: [NSAttributedString.Key: Any] = [
             .font: baseFont,
@@ -1224,42 +1223,6 @@ enum ValentineCoreGraphicsPDFRenderer {
 
         return attr
     }
-    
-    private static func insertingSoftHyphens(in text: String) -> String {
-            let locale = CFLocaleCreate(nil, CFLocaleIdentifier("fr_FR" as CFString))
-            guard CFStringIsHyphenationAvailableForLocale(locale) else {
-                return text
-            }
-            let cfText = text as CFString
-            let length = CFStringGetLength(cfText)
-            guard length > 4 else { return text }
-
-            var hyphenIndices: [Int] = []
-            var index = length
-            while index > 0 {
-                let loc = CFStringGetHyphenationLocationBeforeIndex(
-                    cfText,
-                    index,
-                    CFRangeMake(0, length),
-                    0,
-                    locale,
-                    nil
-                )
-                if loc == kCFNotFound || loc <= 0 || loc >= index {
-                    break
-                }
-                hyphenIndices.append(loc)
-                index = loc
-            }
-
-            guard !hyphenIndices.isEmpty else { return text }
-
-            let mutable = NSMutableString(string: text)
-            for idx in hyphenIndices {
-                mutable.insert("\u{00AD}", at: idx)
-            }
-            return mutable as String
-        }
 
     private static func isASCIIPunctuation(_ ch: unichar) -> Bool {
         return (ch >= 33 && ch <= 47) ||
