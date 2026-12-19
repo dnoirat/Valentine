@@ -641,13 +641,25 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                         let visibleLength = min(targetRange.length, maxLen - safeLocation)
                         valentineTextView.scrollRangeToVisible(NSRange(location: safeLocation, length: visibleLength))
                     }
+                    
+                    let nsText = textView.string as NSString
+                    var flashRange = nsText.lineRange(for: NSRange(location: safeLocation, length: 0))
+                    while flashRange.length > 0 {
+                        let lastChar = nsText.character(at: NSMaxRange(flashRange) - 1)
+                        if lastChar == 10 || lastChar == 13 {
+                            flashRange.length -= 1
+                        } else {
+                            break
+                        }
+                    }
+                    if flashRange.length > 0 {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak valentineTextView] in
+                            valentineTextView?.flashMovedTaskGroup(at: flashRange)
+                        }
+                    }
                 } else {
                     textView.scrollRangeToVisible(caretRange)
                 }
-                
-                self.updateTitlebarGlass(for: textView)
-                self.updateActiveFormats(for: textView)
-                textView.needsDisplay = true
             }
             
             tagHighlightObserver = NotificationCenter.default.addObserver(

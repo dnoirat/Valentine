@@ -5,9 +5,9 @@ extension NSAttributedString.Key {
 }
 
 enum BlockquoteRenderer {
-    nonisolated static let barWidth: CGFloat = 2.5
+    nonisolated static let barWidth: CGFloat = 6.0 //épaisseur des barres verticales
     nonisolated static let barInsetFromMargin: CGFloat = 2
-    nonisolated static let indentPerLevel: CGFloat = 16
+    nonisolated static let indentPerLevel: CGFloat = 18
     nonisolated static let verticalPadding: CGFloat = 1
 
     /// Dessine les barres verticales accentuées pour chaque niveau d'imbrication des citations visibles
