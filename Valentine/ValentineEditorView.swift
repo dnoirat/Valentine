@@ -531,7 +531,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         var lastEditorEmittedText: String?
         
         private var navigationObserver: NSObjectProtocol?
-        private var tagHighlightObserver: NSObjectProtocol?
         private var replaceDocumentObserver: NSObjectProtocol?
         private var insertImageObserver: NSObjectProtocol?
         private var boundsObserver: NSObjectProtocol?
@@ -651,21 +650,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 }
             }
             
-            tagHighlightObserver = NotificationCenter.default.addObserver(
-                forName: .valentineHighlightTagOccurrence,
-                object: nil,
-                queue: .main
-            ) { [weak self] notification in
-                guard let self,
-                      let valentineTextView = self.activeTextView as? ValentineTextView,
-                      let window = valentineTextView.window,
-                      window.isKeyWindow || window.isMainWindow,
-                      let rangeValue = notification.object as? NSValue else {
-                    return
-                }
-                valentineTextView.flashTagPill(at: rangeValue.rangeValue)
-            }
-            
             replaceDocumentObserver = NotificationCenter.default.addObserver(
                 forName: .valentineReplaceDocumentText,
                 object: nil,
@@ -734,9 +718,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             if let navigationObserver {
                 NotificationCenter.default.removeObserver(navigationObserver)
             }
-            if let tagHighlightObserver {
-                NotificationCenter.default.removeObserver(tagHighlightObserver)
-            }
+
             if let replaceDocumentObserver {
                 NotificationCenter.default.removeObserver(replaceDocumentObserver)
             }

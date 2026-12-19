@@ -122,35 +122,6 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         pulsedTaskTimer = timer
     }
     
-    // Pulsation lumineuse temporaire d'une étiquette ciblée depuis l'inspecteur
-    private var pulsedTagRange: NSRange?
-    private var pulsedTagStartTime: CFTimeInterval = 0
-    private var pulsedTagTimer: Timer?
-    private let pulsedTagDuration: CFTimeInterval = 0.65
-    
-    func flashTagPill(at range: NSRange) {
-        pulsedTagTimer?.invalidate()
-        pulsedTagRange = range
-        pulsedTagStartTime = CACurrentMediaTime()
-        needsDisplay = true
-        
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] t in
-            guard let self else {
-                t.invalidate()
-                return
-            }
-            let elapsed = CACurrentMediaTime() - self.pulsedTagStartTime
-            if elapsed >= self.pulsedTagDuration {
-                t.invalidate()
-                self.pulsedTagTimer = nil
-                self.pulsedTagRange = nil
-            }
-            self.needsDisplay = true
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        pulsedTagTimer = timer
-    }
-    
     // Surlignage des occurrences de recherche
     private var searchHighlightRanges: [NSRange] = []
     private var activeSearchHighlightRange: NSRange?
@@ -230,7 +201,6 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     deinit {
-        pulsedTagTimer?.invalidate()
         pulsedTaskTimer?.invalidate()
         tableMouseDragAutoScrollTimer?.invalidate()
     }
@@ -926,7 +896,6 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
               ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
 
               drawMovedTaskHighlight(in: dirtyRect)
-              drawTagPills(in: dirtyRect)
               drawSearchHighlights(in: dirtyRect)
               super.draw(dirtyRect)
               drawBulletMarkers(in: dirtyRect)
@@ -1424,91 +1393,8 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         
         updateTableCellHandle()
     }
-    
-    private func drawTagPills(in dirtyRect: NSRect) {
-        guard let storage = textStorage,
-              let layoutManager,
-              let textContainer,
-              storage.length > 0 else {
-            return
-        }
-        
-        let snapshot = ValentineTypographySettings.shared.snapshot
-        let accent = snapshot.accentColor
-        let tagAccent = ValentinePalette.tagTextNS
-        let fillColor = ValentinePalette.tagFillNS
-        let strokeColor = ValentinePalette.tagBorderNS
-        let origin = textContainerOrigin
-        
-        let visibleGlyphRange = layoutManager.glyphRange(
-            forBoundingRectWithoutAdditionalLayout: dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y),
-            in: textContainer
-        )
-        let visibleCharRange = layoutManager.characterRange(forGlyphRange: visibleGlyphRange, actualGlyphRange: nil)
-        guard visibleCharRange.length > 0 else { return }
-        
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        
-        storage.enumerateAttribute(.valentineTag, in: visibleCharRange, options: []) { value, charRange, _ in
-            guard value != nil else { return }
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
-            guard glyphRange.length > 0 else { return }
-            
-            let font = (storage.attribute(.font, at: charRange.location, effectiveRange: nil) as? NSFont)
-            ?? snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .medium)
-            
-            layoutManager.enumerateEnclosingRects(
-                forGlyphRange: glyphRange,
-                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-                in: textContainer
-            ) { [self] rect, _ in
-                let textHeight = font.ascender - font.descender
-                let horizontalPadding: CGFloat = 5.5
-                let verticalPadding: CGFloat = 2.0
-                
-                let pillHeight = textHeight + verticalPadding * 2.0
-                let pillRect = NSRect(
-                    x: origin.x + rect.minX - horizontalPadding,
-                    y: origin.y + rect.midY - (pillHeight / 2.0),
-                    width: rect.width + horizontalPadding * 2.0,
-                    height: pillHeight
-                )
-                
-                let isPulsing = self.pulsedTagRange.map { NSEqualRanges(charRange, $0) } ?? false
-                guard isPulsing || pillRect.intersects(dirtyRect) else { return }
-                
-                let radius = pillRect.height / 2.0
-                let path = NSBezierPath(roundedRect: pillRect, xRadius: radius, yRadius: radius)
-                
-                fillColor.setFill()
-                path.fill()
-                
-                strokeColor.setStroke()
-                path.lineWidth = 1.0
-                path.stroke()
-                
-                if isPulsing {
-                                    let progress = min(max((CACurrentMediaTime() - pulsedTagStartTime) / pulsedTagDuration, 0), 1)
-                                    let envelope = sin(progress * .pi) * (1.0 - progress * 0.35)
 
-                                    tagAccent.withAlphaComponent(0.26 * envelope).setFill()
-                                    path.fill()
-
-                                    let expand = 3.5 * CGFloat(progress)
-                                    let haloRect = pillRect.insetBy(dx: -expand, dy: -expand)
-                                    let haloRadius = haloRect.height / 2.0
-                                    let haloPath = NSBezierPath(roundedRect: haloRect, xRadius: haloRadius, yRadius: haloRadius)
-
-                                    accent.withAlphaComponent(0.65 * envelope).setStroke()
-                                    haloPath.lineWidth = 1.5
-                                    haloPath.stroke()
-                                }
-                            }
-                        }
-                    }
-
-                    private func drawBulletMarkers(in dirtyRect: NSRect) {
+            private func drawBulletMarkers(in dirtyRect: NSRect) {
                         guard let storage = textStorage,
                               let layoutManager,
                               let textContainer,
