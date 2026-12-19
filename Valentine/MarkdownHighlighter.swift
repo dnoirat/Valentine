@@ -390,39 +390,59 @@ final class MarkdownHighlighter {
         textStorage.removeAttribute(.valentineLink, range: targetRange)
 
         // 2. Blocs de code clôturés (``` ... ``` et ~~~ ... ~~~)
-        for blockRange in codeBlockRanges {
-            let intersection = NSIntersectionRange(blockRange, targetRange)
-            guard intersection.length > 0 else { continue }
-            textStorage.addAttributes([
-                .font: m.baseFont,
-                .foregroundColor: m.secondaryColor,
-                .paragraphStyle: m.codeBlockParagraphStyle,
-                .strikethroughStyle: 0,
-                .underlineStyle: 0,
-                .valentineCodeBlock: true
-            ], range: intersection)
+                let collapsedFenceStyle = NSMutableParagraphStyle()
+                collapsedFenceStyle.minimumLineHeight = 0.01
+                collapsedFenceStyle.maximumLineHeight = 0.01
+                collapsedFenceStyle.lineSpacing = 0
+                collapsedFenceStyle.paragraphSpacing = 0
+                collapsedFenceStyle.paragraphSpacingBefore = 0
 
-            let openLineRange = nsText.lineRange(for: NSRange(location: blockRange.location, length: 0))
-            let closeAnchor = max(blockRange.location, NSMaxRange(blockRange) - 1)
-            let closeLineRange = nsText.lineRange(for: NSRange(location: closeAnchor, length: 0))
-
-            let openVisible = NSIntersectionRange(openLineRange, targetRange)
-            if openVisible.length > 0 {
-                textStorage.addAttributes([
-                    .font: m.monoInlineFont,
-                    .foregroundColor: m.syntaxColor
-                ], range: openVisible)
-            }
-
-            if closeLineRange.location > openLineRange.location {
-                let closeVisible = NSIntersectionRange(closeLineRange, targetRange)
-                if closeVisible.length > 0 {
+                for blockRange in codeBlockRanges {
+                    let intersection = NSIntersectionRange(blockRange, targetRange)
+                    guard intersection.length > 0 else { continue }
                     textStorage.addAttributes([
-                        .font: m.monoInlineFont,
-                        .foregroundColor: m.syntaxColor
-                    ], range: closeVisible)
-                }
-            }
+                        .font: m.baseFont,
+                        .foregroundColor: m.secondaryColor,
+                        .paragraphStyle: m.codeBlockParagraphStyle,
+                        .strikethroughStyle: 0,
+                        .underlineStyle: 0,
+                        .valentineCodeBlock: true
+                    ], range: intersection)
+
+                    let openLineRange = nsText.lineRange(for: NSRange(location: blockRange.location, length: 0))
+                    let closeAnchor = max(blockRange.location, NSMaxRange(blockRange) - 1)
+                    let closeLineRange = nsText.lineRange(for: NSRange(location: closeAnchor, length: 0))
+                    let isCaretInBlock = isSelectionInBlock(blockRange, selectedRange: selectedRange, textLength: nsText.length)
+
+                    let openVisible = NSIntersectionRange(openLineRange, targetRange)
+                    if openVisible.length > 0 {
+                        if isCaretInBlock {
+                            textStorage.addAttributes([
+                                .font: m.monoInlineFont,
+                                .foregroundColor: m.syntaxColor
+                            ], range: openVisible)
+                        } else {
+                            hideRange(openVisible, in: textStorage)
+                            textStorage.addAttribute(.paragraphStyle, value: collapsedFenceStyle, range: openVisible)
+                        }
+                    }
+
+                    if closeLineRange.location > openLineRange.location {
+                        let closeVisible = NSIntersectionRange(closeLineRange, targetRange)
+                        if closeVisible.length > 0 {
+                            if isCaretInBlock {
+                                textStorage.addAttributes([
+                                    .font: m.monoInlineFont,
+                                    .foregroundColor: m.syntaxColor
+                                ], range: closeVisible)
+                            } else {
+                                hideRange(closeVisible, in: textStorage)
+                                textStorage.addAttribute(.paragraphStyle, value: collapsedFenceStyle, range: closeVisible)
+                            }
+                        }
+                    }
+
+                    // Coloration syntaxique du corps du bloc (entre openLineRange et closeLineRange)
 
             // Coloration syntaxique du corps du bloc (entre openLineRange et closeLineRange)
             let bodyStart = NSMaxRange(openLineRange)
@@ -569,34 +589,43 @@ final class MarkdownHighlighter {
             ], range: intersection)
 
             let openLineRange = nsText.lineRange(for: NSRange(location: item.range.location, length: 0))
-            let closeAnchor = max(item.range.location, NSMaxRange(item.range) - 1)
-            let closeLineRange = nsText.lineRange(for: NSRange(location: closeAnchor, length: 0))
+                        let closeAnchor = max(item.range.location, NSMaxRange(item.range) - 1)
+                        let closeLineRange = nsText.lineRange(for: NSRange(location: closeAnchor, length: 0))
+                        let isCaretInBlock = isSelectionInBlock(item.range, selectedRange: selectedRange, textLength: nsText.length)
 
-            let collapsedFenceStyle = NSMutableParagraphStyle()
-            collapsedFenceStyle.minimumLineHeight = 0.01
-            collapsedFenceStyle.maximumLineHeight = 0.01
-            collapsedFenceStyle.lineSpacing = 0
-            collapsedFenceStyle.paragraphSpacing = 0
-            collapsedFenceStyle.paragraphSpacingBefore = 0
+                        let openVisible = NSIntersectionRange(openLineRange, targetRange)
+                        if openVisible.length > 0 {
+                            if isCaretInBlock {
+                                textStorage.addAttributes([
+                                    .font: m.monoInlineFont,
+                                    .foregroundColor: m.syntaxColor
+                                ], range: openVisible)
+                            } else {
+                                hideRange(openVisible, in: textStorage)
+                                textStorage.addAttributes([
+                                    .backgroundColor: NSColor.clear,
+                                    .paragraphStyle: collapsedFenceStyle
+                                ], range: openVisible)
+                            }
+                        }
 
-            let openHide = NSIntersectionRange(openLineRange, targetRange)
-            if openHide.length > 0 {
-                hideRange(openHide, in: textStorage)
-                textStorage.addAttributes([
-                    .backgroundColor: NSColor.clear,
-                    .paragraphStyle: collapsedFenceStyle
-                ], range: openHide)
-            }
-
-            if closeLineRange.location > openLineRange.location {
-                let closeVisible = NSIntersectionRange(closeLineRange, targetRange)
-                if closeVisible.length > 0 {
-                    textStorage.addAttributes([
-                        .font: m.monoInlineFont,
-                        .foregroundColor: m.syntaxColor
-                    ], range: closeVisible)
-                }
-            }
+                        if closeLineRange.location > openLineRange.location {
+                            let closeVisible = NSIntersectionRange(closeLineRange, targetRange)
+                            if closeVisible.length > 0 {
+                                if isCaretInBlock {
+                                    textStorage.addAttributes([
+                                        .font: m.monoInlineFont,
+                                        .foregroundColor: m.syntaxColor
+                                    ], range: closeVisible)
+                                } else {
+                                    hideRange(closeVisible, in: textStorage)
+                                    textStorage.addAttributes([
+                                        .backgroundColor: NSColor.clear,
+                                        .paragraphStyle: collapsedFenceStyle
+                                    ], range: closeVisible)
+                                }
+                            }
+                        }
 
             var scanPos = NSMaxRange(openLineRange)
             let scanEnd = closeLineRange.location
@@ -1328,14 +1357,24 @@ final class MarkdownHighlighter {
     }
 
     private func isSelectionOnLine(_ lineRange: NSRange, selectedRange: NSRange?, textLength: Int) -> Bool {
-        guard let selectedRange else { return false }
-        if selectedRange.length == 0 {
-            return selectedRange.location >= lineRange.location
-                && selectedRange.location <= NSMaxRange(lineRange)
-                && (selectedRange.location < NSMaxRange(lineRange) || NSMaxRange(lineRange) == textLength)
+            guard let selectedRange else { return false }
+            if selectedRange.length == 0 {
+                return selectedRange.location >= lineRange.location
+                    && selectedRange.location <= NSMaxRange(lineRange)
+                    && (selectedRange.location < NSMaxRange(lineRange) || NSMaxRange(lineRange) == textLength)
+            }
+            return NSIntersectionRange(selectedRange, lineRange).length > 0
         }
-        return NSIntersectionRange(selectedRange, lineRange).length > 0
-    }
+
+        private func isSelectionInBlock(_ blockRange: NSRange, selectedRange: NSRange?, textLength: Int) -> Bool {
+            guard let selectedRange else { return false }
+            if selectedRange.length == 0 {
+                return selectedRange.location >= blockRange.location
+                    && (selectedRange.location < NSMaxRange(blockRange)
+                        || (selectedRange.location == NSMaxRange(blockRange) && NSMaxRange(blockRange) == textLength))
+            }
+            return NSIntersectionRange(selectedRange, blockRange).length > 0
+        }
 
     private func bulletListParagraphStyle(forIndentColumns indentColumns: Int, quoteDepth: Int = 0) -> NSParagraphStyle {
         let cacheKey = "\(quoteDepth):\(indentColumns)"
