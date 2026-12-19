@@ -107,40 +107,49 @@ enum ValentineThemeMode: String, CaseIterable, Identifiable {
 }
 
 enum ValentineFontFamily: String, CaseIterable, Identifiable {
-    case menlo = "menlo"
+    case ptMono = "ptMono"
 
     var id: String { rawValue }
 
     var title: String {
-        "Menlo"
+        "PT Mono"
     }
 
     func makeFont(size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
         let isBold = weight.rawValue >= NSFont.Weight.semibold.rawValue
-        let postScriptName: String
-        switch (isBold, italic) {
-        case (true, true):   postScriptName = "Menlo-BoldItalic"
-        case (true, false):  postScriptName = "Menlo-Bold"
-        case (false, true):  postScriptName = "Menlo-Italic"
-        case (false, false): postScriptName = "Menlo-Regular"
-        }
+        let postScriptName = isBold ? "PTMono-Bold" : "PTMono-Regular"
 
-        if let menlo = NSFont(name: postScriptName, size: size) {
-            return menlo
-        }
-
-        var base = NSFont(name: "Menlo", size: size)
+        let base = NSFont(name: postScriptName, size: size)
+            ?? NSFont(name: "PT Mono", size: size)
             ?? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
 
-        if isBold && !base.fontDescriptor.symbolicTraits.contains(.bold) {
-            base = NSFontManager.shared.convert(base, toHaveTrait: .boldFontMask)
+        var resolved = base
+        if isBold && !resolved.fontDescriptor.symbolicTraits.contains(.bold) {
+            resolved = NSFontManager.shared.convert(resolved, toHaveTrait: .boldFontMask)
         }
-        if italic && !base.fontDescriptor.symbolicTraits.contains(.italic) {
-            base = NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask)
+
+        guard italic else { return resolved }
+
+        // Tente d'abord un vrai italique si la police en possède un
+        let converted = NSFontManager.shared.convert(resolved, toHaveTrait: .italicFontMask)
+        if converted.fontDescriptor.symbolicTraits.contains(.italic) {
+            return converted
         }
-        return base
-    }
-}
+
+        // Fallback oblique synthétique pour PT Mono (~10.5°)
+                let obliqueness: CGFloat = 0.25
+                let matrix = AffineTransform(
+                    m11: size,
+                    m12: 0,
+                    m21: obliqueness * size,
+                    m22: size,
+                    tX: 0,
+                    tY: 0
+                )
+                let descriptor = resolved.fontDescriptor.withMatrix(matrix)
+                return NSFont(descriptor: descriptor, size: 0) ?? resolved
+            }
+        }
 
 enum ValentineHeadingFontFamily: String, CaseIterable, Identifiable {
     case newYork = "newYork"
@@ -271,14 +280,14 @@ struct ValentineTypographySnapshot: Equatable {
 
     static let `default`: ValentineTypographySnapshot = {
         let size = ValentineFontSizePreset.m.points
-        let font = ValentineFontFamily.menlo.makeFont(size: size)
+        let font = ValentineFontFamily.ptMono.makeFont(size: size)
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
         let spacing = max(0, round(lineHeight * (ValentineLineSpacingPreset.oneHalf.multiplier - 1.0)))
         let pSpacing = round(size * ValentineParagraphSpacingPreset.none.multiplier)
         let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
         let columnWidth = round(charWidth * CGFloat(ValentineColumnWidthPreset.sixtyFour.rawValue)) + 10
         return ValentineTypographySnapshot(
-            fontFamily: .menlo,
+            fontFamily: .ptMono,
             headingFontFamily: .newYork,
             fontSize: size,
             lineSpacing: spacing,
@@ -302,7 +311,7 @@ struct ValentineTypographySnapshot: Equatable {
 final class ValentineTypographySettings: ObservableObject {
     static let shared = ValentineTypographySettings()
 
-    let fontFamily: ValentineFontFamily = .menlo
+    let fontFamily: ValentineFontFamily = .ptMono
     let headingFontFamily: ValentineHeadingFontFamily = .newYork
 
     private enum Keys {
