@@ -522,19 +522,19 @@ struct ValentineMainView: View {
                 applyWindowAppearance()
             }
             .onChange(of: hostedWindow) { _, _ in
-                applyWindowAppearance()
-            }
-    }
+                            applyWindowAppearance()
+                        }
+                }
 
-    private func applyWindowAppearance() {
-        let target = effectiveAppearance
-        if NSApp.appearance?.name != target?.name {
-            NSApp.appearance = target
-        }
-        hostedWindow?.appearance = target
-        hostedWindow?.contentView?.appearance = target
-        hostedWindow?.contentView?.needsDisplay = true
-    }
+                private func applyWindowAppearance() {
+                    if NSApp.appearance != nil {
+                        NSApp.appearance = nil
+                    }
+                    hostedWindow?.appearance = nil
+                    hostedWindow?.backgroundColor = .windowBackgroundColor
+                    hostedWindow?.contentView?.appearance = nil
+                    hostedWindow?.contentView?.needsDisplay = true
+                }
 
     private var splitWorkspaceView: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {

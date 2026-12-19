@@ -58,15 +58,16 @@ struct ValentineRightSidebarView: View {
                     onSelectTag: jumpToNextOccurrence(ofTag:)
                 )
             case .goals:
-                ValentineGoalsTabView(
-                    statistics: statistics,
-                    themeAccentColor: themeAccentColor
-                )
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .tint(themeAccentColor)
-        .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
+                            ValentineGoalsTabView(
+                                statistics: statistics,
+                                themeAccentColor: themeAccentColor
+                            )
+                        }
+                    }
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .tint(themeAccentColor)
+                    .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
         .onAppear {
             analyzeDocumentImmediately(from: text)
         }

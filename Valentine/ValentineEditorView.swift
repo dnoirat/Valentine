@@ -198,12 +198,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             if !window.styleMask.contains(.fullSizeContentView) {
                 window.styleMask.insert(.fullSizeContentView)
             }
-            if window.appearance?.name != snapshot.appearance?.name {
-                window.appearance = snapshot.appearance
-            }
-            if window.backgroundColor != snapshot.backgroundColor {
-                window.backgroundColor = snapshot.backgroundColor
-            }
             if !window.titlebarAppearsTransparent {
                 window.titlebarAppearsTransparent = true
             }
