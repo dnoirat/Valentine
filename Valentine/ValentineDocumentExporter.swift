@@ -56,10 +56,15 @@ final class ValentineDocumentExporter {
 
             switch format {
             case .html:
+                let typography = ValentineTypographySettings.shared
                 let htmlDocument = ValentineMarkdownHTMLConverter.convert(
                     markdown: markdown,
                     documentTitle: baseName,
-                    sourceFileURL: sourceURL
+                    sourceFileURL: sourceURL,
+                    headingFontFamily: typography.headingFontFamily,
+                    firstLineIndentCharacters: typography.firstLineIndentCharacters,
+                    isHyphenationEnabled: typography.isHyphenationEnabled,
+                    forceLightTheme: true
                 )
                 do {
                     try htmlDocument.write(to: destinationURL, atomically: true, encoding: .utf8)

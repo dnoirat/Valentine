@@ -5,7 +5,7 @@ import Foundation
 enum ValentineMarkdownHTMLConverter {
     private static let commentRegex = try! NSRegularExpression(pattern: #"%%[\s\S]*?%%"#)
     private static let headingRegex = try! NSRegularExpression(pattern: #"^(#{1,6})[ \t]+(.*)$"#)
-    private static let hrRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
+    private static let hrRegex = try! NSRegularExpression(pattern: #"^[ \t]*(?:-(?:\s*-){3,}|([*_])(?:\s*\1){2,})[ \t]*$"#)
     private static let taskRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+\[([ xX])\][ \t]+(.*)$"#)
     private static let bulletRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+(.*)$"#)
     private static let numberedRegex = try! NSRegularExpression(pattern: #"^([ \t]*)\d+\.[ \t]+(.*)$"#)
@@ -23,12 +23,18 @@ enum ValentineMarkdownHTMLConverter {
         pattern: #"</?(?:kbd|mark|sub|sup|del|s|u|ins|small|abbr|cite|q|var|samp|span|br|wbr|strong|em|b|i)(?:\s+(?:title|class|lang|dir|id)="[^"]*")?\s*/?>"#,
         options: [.caseInsensitive]
     )
-
+    private static let inlineTagRegex = try! NSRegularExpression(
+        pattern: #"(?:^|(?<=[\s(\[«]))#(?:[\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*(?:/[\p{L}\p{N}_-]+)*|\d{1,4}(?:/\d{1,4})+)"#
+    )
+    
     static func convert(
         markdown: String,
         documentTitle: String,
         sourceFileURL: URL?,
-        backgroundPreset: ValentineBackgroundPreset = ValentineTypographySettings.shared.backgroundPreset
+        headingFontFamily: ValentineHeadingFontFamily = ValentineTypographySettings.shared.headingFontFamily,
+        firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters,
+        isHyphenationEnabled: Bool = ValentineTypographySettings.shared.isHyphenationEnabled,
+        forceLightTheme: Bool = false
     ) -> String {
         let cleanedMarkdown = stripCommentsOutsideCode(in: markdown)
             .replacingOccurrences(of: "<<", with: "«")
@@ -36,12 +42,12 @@ enum ValentineMarkdownHTMLConverter {
         let lines = cleanedMarkdown
             .replacingOccurrences(of: "\r\n", with: "\n")
             .components(separatedBy: "\n")
-
+        
         // Extraction des définitions de notes de bas de page (y compris multi-lignes indentées)
         var definedOrder: [String] = []
         var footnoteDefinitions: [String: String] = [:]
         var bodyLines: [String] = []
-
+        
         var fenceChar: Character?
         var fenceLen = 0
         var lineIndex = 0
@@ -62,14 +68,14 @@ enum ValentineMarkdownHTMLConverter {
                 lineIndex += 1
                 continue
             }
-
+            
             if fenceChar == nil,
                let fnMatch = footnoteDefRegex.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) {
                 let ns = line as NSString
                 let id = ns.substring(with: fnMatch.range(at: 1))
                 var parts: [String] = [ns.substring(with: fnMatch.range(at: 2))]
                 lineIndex += 1
-
+                
                 while lineIndex < lines.count {
                     let nextLine = lines[lineIndex]
                     if nextLine.hasPrefix("  ") || nextLine.hasPrefix("\t") {
@@ -84,18 +90,18 @@ enum ValentineMarkdownHTMLConverter {
                         break
                     }
                 }
-
+                
                 if footnoteDefinitions[id] == nil {
                     definedOrder.append(id)
                 }
                 footnoteDefinitions[id] = parts.joined(separator: " ").trimmingCharacters(in: .whitespaces)
                 continue
             }
-
+            
             bodyLines.append(line)
             lineIndex += 1
         }
-
+        
         let fullBodyText = bodyLines.joined(separator: "\n")
         let fullBodyNS = fullBodyText as NSString
         var orderedFootnoteIDs: [String] = []
@@ -109,18 +115,18 @@ enum ValentineMarkdownHTMLConverter {
         for id in definedOrder where !orderedFootnoteIDs.contains(id) {
             orderedFootnoteIDs.append(id)
         }
-
+        
         var footnoteNumbers: [String: Int] = [:]
         for (idx, id) in orderedFootnoteIDs.enumerated() {
             footnoteNumbers[id] = idx + 1
         }
-
+        
         var bodyHTML = convertFragment(
             lines: bodyLines,
             footnoteNumbers: footnoteNumbers,
             sourceFileURL: sourceFileURL
         )
-
+        
         if !orderedFootnoteIDs.isEmpty {
             var notesHTML = "<section class=\"footnotes\">\n<hr>\n<ol>\n"
             for id in orderedFootnoteIDs {
@@ -136,14 +142,17 @@ enum ValentineMarkdownHTMLConverter {
                 bodyHTML += "\n\n" + notesHTML
             }
         }
-
+        
         return wrapInDocumentTemplate(
             title: documentTitle,
             bodyHTML: bodyHTML,
-            backgroundPreset: backgroundPreset
+            headingFontFamily: headingFontFamily,
+            firstLineIndentCharacters: firstLineIndentCharacters,
+            isHyphenationEnabled: isHyphenationEnabled,
+            forceLightTheme: forceLightTheme
         )
     }
-
+    
     private static func parseFenceOpener(_ trimmedLine: String) -> (char: Character, length: Int, info: String)? {
         guard let first = trimmedLine.first, first == "`" || first == "~" else { return nil }
         var count = 0
@@ -155,7 +164,7 @@ enum ValentineMarkdownHTMLConverter {
         if first == "`" && info.contains("`") { return nil }
         return (first, count, info)
     }
-
+    
     private static func convertFragment(
         lines bodyLines: [String],
         footnoteNumbers: [String: Int],
@@ -163,16 +172,16 @@ enum ValentineMarkdownHTMLConverter {
     ) -> String {
         var htmlBlocks: [String] = []
         var index = 0
-
+        
         while index < bodyLines.count {
             let line = bodyLines[index]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-
+            
             if trimmed.isEmpty {
                 index += 1
                 continue
             }
-
+            
             // Commentaires HTML <!-- ... --> ignorés à l'export
             if trimmed.hasPrefix("<!--") {
                 if trimmed.contains("-->") {
@@ -189,7 +198,7 @@ enum ValentineMarkdownHTMLConverter {
                 }
                 continue
             }
-
+            
             // Blocs de code clôturés (``` ou ~~~)
             if let opener = parseFenceOpener(trimmed) {
                 let language = opener.info
@@ -213,28 +222,28 @@ enum ValentineMarkdownHTMLConverter {
                 htmlBlocks.append("<pre><code\(langAttr)>\(escapedCode)</code></pre>")
                 continue
             }
-
+            
             // Blocs HTML autonomes (<details>, <summary>, </details>, etc.)
             let nsTrimmed = trimmed as NSString
             if safeHTMLBlockOpenRegex.firstMatch(in: trimmed, range: NSRange(location: 0, length: nsTrimmed.length)) != nil {
                 let lowerTrimmed = trimmed.lowercased()
-
+                
                 if lowerTrimmed.hasPrefix("<details") {
                     if lowerTrimmed.contains("</details>") {
                         htmlBlocks.append(sanitizeBlockHTML(line, footnoteNumbers: footnoteNumbers))
                         index += 1
                         continue
                     }
-
+                    
                     htmlBlocks.append(sanitizeBlockHTML(line, footnoteNumbers: footnoteNumbers))
                     index += 1
                     var innerLines: [String] = []
                     var depth = 1
-
+                    
                     while index < bodyLines.count && depth > 0 {
                         let current = bodyLines[index]
                         let currentLower = current.trimmingCharacters(in: .whitespaces).lowercased()
-
+                        
                         if currentLower.hasPrefix("<details") && !currentLower.contains("</details>") {
                             depth += 1
                             innerLines.append(current)
@@ -262,7 +271,7 @@ enum ValentineMarkdownHTMLConverter {
                         }
                         index += 1
                     }
-
+                    
                     if depth > 0 {
                         if !innerLines.isEmpty {
                             let innerBody = convertFragment(
@@ -278,7 +287,7 @@ enum ValentineMarkdownHTMLConverter {
                     }
                     continue
                 }
-
+                
                 // Autres balises de bloc ou balises fermantes isolées (<summary>...</summary>, <div>, </div>, etc.)
                 var rawHTMLBlock: [String] = []
                 while index < bodyLines.count {
@@ -304,7 +313,7 @@ enum ValentineMarkdownHTMLConverter {
                 htmlBlocks.append(rawHTMLBlock.joined(separator: "\n"))
                 continue
             }
-
+            
             // Tableaux Markdown
             if index + 1 < bodyLines.count,
                let alignments = parseTableSeparator(bodyLines[index + 1]),
@@ -322,7 +331,7 @@ enum ValentineMarkdownHTMLConverter {
                     bodyRows.append(cells)
                     index += 1
                 }
-
+                
                 htmlBlocks.append(renderTableHTML(
                     headers: headerCells,
                     alignments: alignments,
@@ -331,7 +340,7 @@ enum ValentineMarkdownHTMLConverter {
                 ))
                 continue
             }
-
+            
             // Images
             let nsLine = line as NSString
             if let imgMatch = imageLineRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) {
@@ -347,14 +356,14 @@ enum ValentineMarkdownHTMLConverter {
                 index += 1
                 continue
             }
-
+            
             // Règles horizontales
             if hrRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) != nil {
                 htmlBlocks.append("<hr>")
                 index += 1
                 continue
             }
-
+            
             // Titres
             if let hMatch = headingRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) {
                 let level = hMatch.range(at: 1).length
@@ -364,7 +373,7 @@ enum ValentineMarkdownHTMLConverter {
                 index += 1
                 continue
             }
-
+            
             // Citations récursives (supporte tous les blocs enfants : titres, code, tableaux, listes, sous-citations)
             if blockquoteLineRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) != nil {
                 var quoteLines: [String] = []
@@ -385,7 +394,7 @@ enum ValentineMarkdownHTMLConverter {
                 htmlBlocks.append("<blockquote>\n\(innerHTML)\n</blockquote>")
                 continue
             }
-
+            
             // Listes à puces, numérotées et tâches
             if isListLine(line) {
                 let listHTML = parseNestedListHTML(
@@ -396,7 +405,7 @@ enum ValentineMarkdownHTMLConverter {
                 htmlBlocks.append(listHTML)
                 continue
             }
-
+            
             // Listes de définitions (Terme suivi de `: Définition`)
             if isDefinitionStart(at: index, in: bodyLines) {
                 var dlItems: [String] = []
@@ -409,11 +418,11 @@ enum ValentineMarkdownHTMLConverter {
                         break
                     }
                     guard isDefinitionStart(at: index, in: bodyLines) else { break }
-
+                    
                     let termRaw = bodyLines[index].trimmingCharacters(in: .whitespaces)
                     dlItems.append("<dt>\(formatInline(termRaw, footnoteNumbers: footnoteNumbers))</dt>")
                     index += 1
-
+                    
                     while index < bodyLines.count {
                         let cand = bodyLines[index]
                         let nsCand = cand as NSString
@@ -428,7 +437,7 @@ enum ValentineMarkdownHTMLConverter {
                 htmlBlocks.append("<dl>\n\(dlItems.joined(separator: "\n"))\n</dl>")
                 continue
             }
-
+            
             // Paragraphes standard
             var paragraphLines: [String] = []
             while index < bodyLines.count {
@@ -445,15 +454,15 @@ enum ValentineMarkdownHTMLConverter {
                 .joined(separator: "<br>\n")
             htmlBlocks.append("<p>\(paragraphHTML)</p>")
         }
-
+        
         return htmlBlocks.joined(separator: "\n\n")
     }
-
+    
     static func stripCommentsOutsideCode(in markdown: String) -> String {
         let codeRanges = CodeBlockRenderer.findCodeBlockRanges(in: markdown)
         let nsText = markdown as NSString
         let fullRange = NSRange(location: 0, length: nsText.length)
-
+        
         var matchesToRemove: [NSRange] = []
         commentRegex.enumerateMatches(in: markdown, options: [], range: fullRange) { match, _, _ in
             guard let match else { return }
@@ -462,16 +471,16 @@ enum ValentineMarkdownHTMLConverter {
                 matchesToRemove.append(match.range)
             }
         }
-
+        
         guard !matchesToRemove.isEmpty else { return markdown }
-
+        
         let mutable = NSMutableString(string: markdown)
         for range in matchesToRemove.reversed() {
             mutable.replaceCharacters(in: range, with: "")
         }
         return mutable as String
     }
-
+    
     private static func isDefinitionStart(at index: Int, in lines: [String]) -> Bool {
         guard index + 1 < lines.count else { return false }
         let termTrimmed = lines[index].trimmingCharacters(in: .whitespaces)
@@ -487,7 +496,7 @@ enum ValentineMarkdownHTMLConverter {
         let nsNext = nextLine as NSString
         return definitionLineRegex.firstMatch(in: nextLine, range: NSRange(location: 0, length: nsNext.length)) != nil
     }
-
+    
     private static func sanitizeBlockHTML(_ line: String, footnoteNumbers: [String: Int]) -> String {
         let tagSplitRegex = try! NSRegularExpression(
             pattern: #"(</?(?:details|summary|div|section|aside|figure|figcaption|blockquote|hr|br)\b[^>]*>)"#,
@@ -498,7 +507,7 @@ enum ValentineMarkdownHTMLConverter {
         guard !matches.isEmpty else {
             return formatInline(line, footnoteNumbers: footnoteNumbers)
         }
-
+        
         var output = ""
         var lastEnd = 0
         for match in matches {
@@ -515,7 +524,7 @@ enum ValentineMarkdownHTMLConverter {
         }
         return output
     }
-
+    
     private static func startsSpecialBlock(_ line: String, nextLine: String?) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         if parseFenceOpener(trimmed) != nil || trimmed.hasPrefix("<!--") { return true }
@@ -541,9 +550,9 @@ enum ValentineMarkdownHTMLConverter {
         }
         return false
     }
-
+    
     // MARK: - Citations récursives
-
+    
     private static func stripOneQuoteMarker(from line: String) -> String {
         var s = line
         while s.first == " " || s.first == "\t" {
@@ -557,36 +566,36 @@ enum ValentineMarkdownHTMLConverter {
         }
         return s
     }
-
+    
     // MARK: - Listes
-
+    
     private enum HTMLListKind {
         case bullet
         case numbered
         case task
     }
-
+    
     private struct ParsedHTMLListLine {
         let indentColumns: Int
         let kind: HTMLListKind
         let isChecked: Bool
         let content: String
     }
-
+    
     private static func isListLine(_ line: String) -> Bool {
         parseListLine(line) != nil
     }
-
+    
     private static func parseListLine(_ line: String) -> ParsedHTMLListLine? {
         let ns = line as NSString
         let range = NSRange(location: 0, length: ns.length)
-
+        
         func indentWidth(from rawIndent: String) -> Int {
             rawIndent.reduce(0) { acc, ch in
                 acc + (ch == "\t" ? 2 : 1)
             }
         }
-
+        
         if let tMatch = taskRegex.firstMatch(in: line, range: range) {
             let rawIndent = ns.substring(with: tMatch.range(at: 1))
             let state = ns.substring(with: tMatch.range(at: 2))
@@ -598,7 +607,7 @@ enum ValentineMarkdownHTMLConverter {
                 content: content
             )
         }
-
+        
         if let bMatch = bulletRegex.firstMatch(in: line, range: range) {
             let rawIndent = ns.substring(with: bMatch.range(at: 1))
             let content = ns.substring(with: bMatch.range(at: 2))
@@ -609,7 +618,7 @@ enum ValentineMarkdownHTMLConverter {
                 content: content
             )
         }
-
+        
         if let nMatch = numberedRegex.firstMatch(in: line, range: range) {
             let rawIndent = ns.substring(with: nMatch.range(at: 1))
             let content = ns.substring(with: nMatch.range(at: 2))
@@ -620,10 +629,10 @@ enum ValentineMarkdownHTMLConverter {
                 content: content
             )
         }
-
+        
         return nil
     }
-
+    
     private static func parseNestedListHTML(
         lines: [String],
         index: inout Int,
@@ -632,11 +641,11 @@ enum ValentineMarkdownHTMLConverter {
         guard index < lines.count, let firstItem = parseListLine(lines[index]) else {
             return ""
         }
-
+        
         let baseIndent = firstItem.indentColumns
         let listKind = firstItem.kind
         var itemsHTML: [String] = []
-
+        
         while index < lines.count, let item = parseListLine(lines[index]) {
             if item.indentColumns < baseIndent {
                 break
@@ -644,10 +653,10 @@ enum ValentineMarkdownHTMLConverter {
             if item.indentColumns == baseIndent && item.kind != listKind {
                 break
             }
-
+            
             index += 1
             let labelHTML = formatInline(item.content, footnoteNumbers: footnoteNumbers)
-
+            
             var nestedHTML = ""
             if index < lines.count,
                let nextItem = parseListLine(lines[index]),
@@ -658,7 +667,7 @@ enum ValentineMarkdownHTMLConverter {
                     footnoteNumbers: footnoteNumbers
                 )
             }
-
+            
             switch item.kind {
             case .task:
                 let checkedAttr = item.isChecked ? " checked" : ""
@@ -668,7 +677,7 @@ enum ValentineMarkdownHTMLConverter {
                 itemsHTML.append("<li>\(labelHTML)\(nestedHTML)</li>")
             }
         }
-
+        
         let openTag: String
         let closeTag: String
         switch listKind {
@@ -682,12 +691,12 @@ enum ValentineMarkdownHTMLConverter {
             openTag = "<ol>"
             closeTag = "</ol>"
         }
-
+        
         return "\(openTag)\n\(itemsHTML.joined(separator: "\n"))\n\(closeTag)"
     }
-
+    
     // MARK: - Tableaux
-
+    
     private static func parseTableSeparator(_ line: String) -> [String]? {
         var trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.contains("|") else { return nil }
@@ -704,7 +713,7 @@ enum ValentineMarkdownHTMLConverter {
             return "left"
         }
     }
-
+    
     private static func parseTableRow(_ line: String, expectedColumns: Int) -> [String]? {
         let nsLine = line as NSString
         var contentEnd = nsLine.length
@@ -716,15 +725,15 @@ enum ValentineMarkdownHTMLConverter {
                 break
             }
         }
-
+        
         let pipePositions = TableRenderer.unescapedPipePositions(in: nsLine, upTo: contentEnd)
         guard !pipePositions.isEmpty else { return nil }
-
+        
         var cells: [String] = []
         let hasLeadingPipe = pipePositions.first == 0 ||
-            nsLine.substring(with: NSRange(location: 0, length: pipePositions.first!))
-                .trimmingCharacters(in: .whitespaces).isEmpty
-
+        nsLine.substring(with: NSRange(location: 0, length: pipePositions.first!))
+            .trimmingCharacters(in: .whitespaces).isEmpty
+        
         if hasLeadingPipe {
             for i in 0..<pipePositions.count {
                 let openPipe = pipePositions[i]
@@ -753,11 +762,11 @@ enum ValentineMarkdownHTMLConverter {
                 }
             }
         }
-
+        
         guard cells.count == expectedColumns else { return nil }
         return cells
     }
-
+    
     private static func renderTableHTML(
         headers: [String],
         alignments: [String],
@@ -781,18 +790,18 @@ enum ValentineMarkdownHTMLConverter {
         html += "</tbody>\n</table>"
         return html
     }
-
+    
     // MARK: - Formatage inline
-
+    
     private static func formatInline(_ raw: String, footnoteNumbers: [String: Int]) -> String {
         var protectedTokens: [String] = []
-
+        
         func protect(_ htmlSnippet: String) -> String {
             let token = "\u{E000}TOK\(protectedTokens.count)\u{E001}"
             protectedTokens.append(htmlSnippet)
             return token
         }
-
+        
         // 1. Protéger les spans de code inline (`...` ou ``...``) et les caractères échappés (\|, \*, \\, etc.)
         let tokenizedBuffer = NSMutableString()
         let nsRaw = raw as NSString
@@ -801,10 +810,10 @@ enum ValentineMarkdownHTMLConverter {
         var inCode = false
         var codeFenceLen = 0
         let codeBuffer = NSMutableString()
-
+        
         while idx < length {
             let ch = nsRaw.character(at: idx)
-
+            
             if ch == 96 { // '`'
                 var run = 1
                 while idx + run < length && nsRaw.character(at: idx + run) == 96 {
@@ -827,13 +836,13 @@ enum ValentineMarkdownHTMLConverter {
                     continue
                 }
             }
-
+            
             if inCode {
                 codeBuffer.appendFormat("%C", ch)
                 idx += 1
                 continue
             }
-
+            
             if ch == 92 && idx + 1 < length { // '\'
                 let nextCh = nsRaw.character(at: idx + 1)
                 if isASCIIPunctuation(nextCh) {
@@ -843,22 +852,22 @@ enum ValentineMarkdownHTMLConverter {
                     continue
                 }
             }
-
+            
             tokenizedBuffer.appendFormat("%C", ch)
             idx += 1
         }
-
+        
         if inCode {
             tokenizedBuffer.append(String(repeating: "`", count: codeFenceLen))
             tokenizedBuffer.append(codeBuffer as String)
         }
-
+        
         var working = tokenizedBuffer as String
-
+        
         // 2. Protéger les balises HTML inline sûres (<kbd>, <mark>, <sub>, <sup>, <br>, etc.) et supprimer <!-- ... -->
         if working.contains("<") {
             working = replacingRegex(#"<!--[\s\S]*?-->"#, in: working) { _, _ in "" }
-
+            
             let nsHTML = working as NSString
             let htmlMatches = safeHTMLInlineTagRegex.matches(in: working, range: NSRange(location: 0, length: nsHTML.length))
             if !htmlMatches.isEmpty {
@@ -870,7 +879,7 @@ enum ValentineMarkdownHTMLConverter {
                 working = mutable as String
             }
         }
-
+        
         // 3. Protéger les liens Markdown [texte](url "titre optionnel")
         let markdownLinkRegex = try! NSRegularExpression(pattern: #"\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)"#)
         let nsLink = working as NSString
@@ -893,7 +902,7 @@ enum ValentineMarkdownHTMLConverter {
             }
             working = mutable as String
         }
-
+        
         // 4. Protéger les liens automatiques entre chevrons <https://...>
         let angleLinkRegex = try! NSRegularExpression(pattern: #"<(https?://[^\s<>]+)>"#, options: [.caseInsensitive])
         let nsAngle = working as NSString
@@ -907,14 +916,17 @@ enum ValentineMarkdownHTMLConverter {
             }
             working = mutable as String
         }
-
+        
         // 5. Échapper le HTML restant et détecter les URL brutes
         working = escapeHTML(working)
         working = autolinkPlainURLs(in: working)
-
+        
         // 6. Appliquer les styles typographiques
         working = formatInlineStyles(working)
-
+        
+        // 6 bis. Convertir les étiquettes inline (#tag, #projet/v1.4)
+        working = formatInlineTags(working)
+        
         // 7. Convertir les appels de notes de bas de page [^id]
         working = replacingRegex(#"\[\^([^\]]+)\]"#, in: working) { match, ns in
             let id = ns.substring(with: match.range(at: 1))
@@ -922,22 +934,22 @@ enum ValentineMarkdownHTMLConverter {
             let escapedID = escapeHTML(id)
             return "<sup id=\"fnref-\(escapedID)\"><a href=\"#fn-\(escapedID)\">\(number)</a></sup>"
         }
-
+        
         // 8. Restaurer les jetons protégés
         for (idx, htmlSnippet) in protectedTokens.enumerated() {
             working = working.replacingOccurrences(of: "\u{E000}TOK\(idx)\u{E001}", with: htmlSnippet)
         }
-
+        
         return working
     }
-
+    
     private static func isASCIIPunctuation(_ ch: unichar) -> Bool {
         return (ch >= 33 && ch <= 47) ||
-               (ch >= 58 && ch <= 64) ||
-               (ch >= 91 && ch <= 96) ||
-               (ch >= 123 && ch <= 126)
+        (ch >= 58 && ch <= 64) ||
+        (ch >= 91 && ch <= 96) ||
+        (ch >= 123 && ch <= 126)
     }
-
+    
     private static func formatInlineStyles(_ text: String) -> String {
         var result = text
         result = replacingRegex(#"~~([^~\n]+?)~~"#, in: result) { match, ns in
@@ -960,7 +972,21 @@ enum ValentineMarkdownHTMLConverter {
         }
         return result
     }
-
+    
+    private static func formatInlineTags(_ text: String) -> String {
+        let ns = text as NSString
+        let matches = inlineTagRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return text }
+        
+        let mutable = NSMutableString(string: text)
+        for match in matches.reversed() {
+            let tagText = ns.substring(with: match.range)
+            let strippedTag = tagText.hasPrefix("#") ? String(tagText.dropFirst()) : tagText
+            mutable.replaceCharacters(in: match.range, with: strippedTag)
+        }
+        return mutable as String
+    }
+    
     private static func sanitizeURL(_ rawURL: String) -> String {
         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = trimmed.lowercased()
@@ -969,45 +995,45 @@ enum ValentineMarkdownHTMLConverter {
         }
         return escapeHTML(trimmed)
     }
-
+    
     private static func autolinkPlainURLs(in html: String) -> String {
         let pattern = #"(<[^>]+>)|((?:https?://|www\.)[^\s<>"'()]+(?:\([^\s<>"']*\)[^\s<>"'()]*)*)"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
             return html
         }
-
+        
         let nsString = html as NSString
         let matches = regex.matches(in: html, range: NSRange(location: 0, length: nsString.length))
         guard !matches.isEmpty else { return html }
-
+        
         var result = html
         let trailingChars = CharacterSet(charactersIn: ".,;:!?»”’")
-
+        
         for match in matches.reversed() {
             if match.range(at: 1).location != NSNotFound { continue }
             let urlRange = match.range(at: 2)
             guard urlRange.location != NSNotFound else { continue }
-
+            
             var rawURL = nsString.substring(with: urlRange)
             var trailingPunctuation = ""
-
+            
             while let lastScalar = rawURL.unicodeScalars.last, trailingChars.contains(lastScalar) {
                 trailingPunctuation.insert(Character(lastScalar), at: trailingPunctuation.startIndex)
                 rawURL.removeLast()
             }
-
+            
             guard !rawURL.isEmpty else { continue }
-
+            
             let href = rawURL.lowercased().hasPrefix("www.") ? "https://\(rawURL)" : rawURL
             let replacement = "<a href=\"\(sanitizeURL(href))\">\(rawURL)</a>\(trailingPunctuation)"
             if let swiftRange = Range(urlRange, in: result) {
                 result.replaceSubrange(swiftRange, with: replacement)
             }
         }
-
+        
         return result
     }
-
+    
     private static func replacingRegex(
         _ pattern: String,
         in text: String,
@@ -1017,18 +1043,18 @@ enum ValentineMarkdownHTMLConverter {
         let ns = text as NSString
         let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
         guard !matches.isEmpty else { return text }
-
+        
         let mutable = NSMutableString(string: text)
         for match in matches.reversed() {
             mutable.replaceCharacters(in: match.range, with: transform(match, ns))
         }
         return mutable as String
     }
-
+    
     private static let unescapedAmpersandRegex = try! NSRegularExpression(
         pattern: #"&(?!(?:lt|gt|amp|quot|apos|#\d+|#x[0-9a-fA-F]+);)"#
     )
-
+    
     private static func escapeHTML(_ text: String) -> String {
         let range = NSRange(location: 0, length: (text as NSString).length)
         let ampSafe = unescapedAmpersandRegex.stringByReplacingMatches(
@@ -1042,12 +1068,12 @@ enum ValentineMarkdownHTMLConverter {
             .replacingOccurrences(of: ">", with: "&gt;")
             .replacingOccurrences(of: "\"", with: "&quot;")
     }
-
+    
     private static func resolveImageSource(_ rawPath: String, relativeTo sourceFileURL: URL?) -> String {
         if rawPath.hasPrefix("http://") || rawPath.hasPrefix("https://") || rawPath.hasPrefix("data:") {
             return escapeHTML(rawPath)
         }
-
+        
         let decodedPath = rawPath.removingPercentEncoding ?? rawPath
         let resolvedURL: URL?
         if decodedPath.hasPrefix("/") {
@@ -1057,7 +1083,7 @@ enum ValentineMarkdownHTMLConverter {
         } else {
             resolvedURL = nil
         }
-
+        
         if let resolvedURL, let imageData = try? Data(contentsOf: resolvedURL) {
             let ext = resolvedURL.pathExtension.lowercased()
             let mimeType: String
@@ -1070,413 +1096,349 @@ enum ValentineMarkdownHTMLConverter {
             }
             return "data:\(mimeType);base64,\(imageData.base64EncodedString())"
         }
-
+        
         return escapeHTML(rawPath)
     }
-
-    private static func themeCSSBlock(for preset: ValentineBackgroundPreset) -> (colorSchemeMeta: String, cssVariables: String) {
-        switch preset {
-        case .valentine:
-            let vars = """
-              :root {
-                --bg: #F7F3E8;
-                --text: #1B1A18;
-                --secondary: #69655F;
-                --accent: #D92E29;
-                --border: rgba(217, 46, 41, 0.28);
-                --surface: rgba(217, 46, 41, 0.065);
-                --code-bg: rgba(217, 46, 41, 0.065);
-                --table-header: rgba(217, 46, 41, 0.08);
-                --table-even: rgba(27, 26, 24, 0.025);
-                --mark-bg: rgba(217, 46, 41, 0.14);
-                --mark-text: #D92E29;
-              }
-              @media (prefers-color-scheme: dark) {
-                :root {
-                  --bg: #1C1917;
-                  --text: #EDE8DF;
-                  --secondary: #A29C93;
-                  --accent: #F2443D;
-                  --border: rgba(242, 68, 61, 0.36);
-                  --surface: rgba(242, 68, 61, 0.12);
-                  --code-bg: rgba(242, 68, 61, 0.12);
-                  --table-header: rgba(242, 68, 61, 0.15);
-                  --table-even: rgba(237, 232, 223, 0.035);
-                  --mark-bg: rgba(242, 68, 61, 0.24);
-                  --mark-text: #F2443D;
-                }
-              }
-            """
-            return ("light dark", vars)
-
-        case .macintosh1984:
-            let vars = """
-              :root {
-                --bg: #FFFFFF;
-                --text: #000000;
-                --secondary: #595959;
-                --accent: #000000;
-                --border: rgba(0, 0, 0, 0.32);
-                --surface: rgba(0, 0, 0, 0.06);
-                --code-bg: rgba(0, 0, 0, 0.06);
-                --table-header: rgba(0, 0, 0, 0.08);
-                --table-even: rgba(0, 0, 0, 0.03);
-                --mark-bg: rgba(0, 0, 0, 0.92);
-                --mark-text: #FFFFFF;
-              }
-              @media (prefers-color-scheme: dark) {
-                :root {
-                  --bg: #0E0E0E;
-                  --text: #F5F5F5;
-                  --secondary: #A3A3A3;
-                  --accent: #FFFFFF;
-                  --border: rgba(255, 255, 255, 0.32);
-                  --surface: rgba(255, 255, 255, 0.09);
-                  --code-bg: rgba(255, 255, 255, 0.09);
-                  --table-header: rgba(255, 255, 255, 0.12);
-                  --table-even: rgba(255, 255, 255, 0.04);
-                  --mark-bg: rgba(255, 255, 255, 0.92);
-                  --mark-text: #0E0E0E;
-                }
-              }
-            """
-            return ("light dark", vars)
-
-        case .dosBlue:
-            let vars = """
-              :root {
-                --bg: #0000AA;
-                --text: #FFFFFF;
-                --secondary: #AAAAAA;
-                --accent: #55FFFF;
-                --border: rgba(170, 170, 170, 0.45);
-                --surface: rgba(0, 0, 0, 0.24);
-                --code-bg: rgba(0, 0, 0, 0.24);
-                --table-header: rgba(85, 255, 255, 0.16);
-                --table-even: rgba(0, 0, 0, 0.18);
-                --mark-bg: rgba(255, 255, 85, 0.90);
-                --mark-text: #1F1F1F;
-              }
-            """
-            return ("dark", vars)
-
-        case .wordStar:
-            let vars = """
-              :root {
-                --bg: #000000;
-                --text: #AAAAAA;
-                --secondary: #787878;
-                --accent: #FFFFFF;
-                --border: rgba(170, 170, 170, 0.40);
-                --surface: rgba(255, 255, 255, 0.08);
-                --code-bg: rgba(255, 255, 255, 0.08);
-                --table-header: rgba(255, 255, 255, 0.12);
-                --table-even: rgba(255, 255, 255, 0.04);
-                --mark-bg: rgba(219, 219, 219, 0.92);
-                --mark-text: #000000;
-              }
-            """
-            return ("dark", vars)
-
-        case .greenPhosphor:
-            let vars = """
-              :root {
-                --bg: #050C06;
-                --text: #33FF66;
-                --secondary: #25B84A;
-                --accent: #80FF9E;
-                --border: rgba(51, 255, 102, 0.38);
-                --surface: rgba(51, 255, 102, 0.09);
-                --code-bg: rgba(51, 255, 102, 0.09);
-                --table-header: rgba(51, 255, 102, 0.14);
-                --table-even: rgba(51, 255, 102, 0.05);
-                --mark-bg: rgba(51, 255, 102, 0.88);
-                --mark-text: #050C06;
-              }
-            """
-            return ("dark", vars)
-
-        case .amberTerminal:
-            let vars = """
-              :root {
-                --bg: #0F0902;
-                --text: #FFB000;
-                --secondary: #BD8000;
-                --accent: #FFD24D;
-                --border: rgba(255, 176, 0, 0.38);
-                --surface: rgba(255, 176, 0, 0.09);
-                --code-bg: rgba(255, 176, 0, 0.09);
-                --table-header: rgba(255, 176, 0, 0.14);
-                --table-even: rgba(255, 176, 0, 0.05);
-                --mark-bg: rgba(255, 176, 0, 0.88);
-                --mark-text: #0F0902;
-              }
-            """
-            return ("dark", vars)
-
-        case .system:
-            let vars = """
-              :root {
-                --bg: #FFFFFF;
-                --text: #1A1A1C;
-                --secondary: #5C5C62;
-                --accent: #575757;
-                --border: rgba(0, 0, 0, 0.14);
-                --surface: #F7F6F3;
-                --code-bg: rgba(0, 0, 0, 0.055);
-                --table-header: rgba(0, 0, 0, 0.05);
-                --table-even: rgba(0, 0, 0, 0.02);
-                --mark-bg: rgba(255, 240, 77, 0.85);
-                --mark-text: #1A1A1C;
-              }
-              @media (prefers-color-scheme: dark) {
-                :root {
-                  --bg: #1E1E20;
-                  --text: #E8E8E6;
-                  --secondary: #999999;
-                  --accent: #B8B8B8;
-                  --border: rgba(255, 255, 255, 0.16);
-                  --surface: rgba(255, 255, 255, 0.08);
-                  --code-bg: rgba(255, 255, 255, 0.08);
-                  --table-header: rgba(255, 255, 255, 0.06);
-                  --table-even: rgba(255, 255, 255, 0.03);
-                  --mark-bg: rgba(250, 217, 46, 0.28);
-                  --mark-text: #E8E8E6;
-                }
-              }
-            """
-            return ("light dark", vars)
-        }
+    
+    private static func lightExportCSSBlock() -> (colorSchemeMeta: String, cssVariables: String) {
+        let vars = """
+          :root {
+            --bg: #FFFFFF;
+            --text: #1A1A1C;
+            --secondary: #5C5C62;
+            --accent: #2563EB;
+            --border: rgba(0, 0, 0, 0.14);
+            --surface: #F7F6F3;
+            --code-bg: rgba(0, 0, 0, 0.055);
+            --table-header: rgba(0, 0, 0, 0.05);
+            --table-even: rgba(0, 0, 0, 0.02);
+            --mark-bg: rgba(255, 240, 77, 0.85);
+            --mark-text: #1A1A1C;
+          }
+        """
+        return ("light", vars)
     }
-
+    
+    private static func valentineCSSBlock() -> (colorSchemeMeta: String, cssVariables: String) {
+        let vars = """
+              :root {
+                --bg: \(ValentinePalette.backgroundHexLight);
+                --text: \(ValentinePalette.textHexLight);
+                --secondary: \(ValentinePalette.secondaryTextHexLight);
+                --accent: \(ValentinePalette.accentHexLight);
+                --link: \(ValentinePalette.linkCSSLight);
+                --border: \(ValentinePalette.borderCSSLight);
+                --surface: \(ValentinePalette.surfaceCSSLight);
+                --code-bg: \(ValentinePalette.surfaceCSSLight);
+                --table-header: \(ValentinePalette.tableHeaderCSSLight);
+                --table-even: \(ValentinePalette.tableEvenRowCSSLight);
+                --mark-bg: \(ValentinePalette.highlightFillCSSLight);
+                --mark-text: \(ValentinePalette.highlightTextCSSLight);
+                --h1: \(ValentinePalette.headingHex(for: 1, isDark: false));
+                --h2: \(ValentinePalette.headingHex(for: 2, isDark: false));
+                --h3: \(ValentinePalette.headingHex(for: 3, isDark: false));
+                --h4: \(ValentinePalette.headingHex(for: 4, isDark: false));
+                --h5: \(ValentinePalette.headingHex(for: 5, isDark: false));
+                --h6: \(ValentinePalette.headingHex(for: 6, isDark: false));
+              }
+              @media (prefers-color-scheme: dark) {
+                :root {
+                  --bg: \(ValentinePalette.backgroundHexDark);
+                  --text: \(ValentinePalette.textHexDark);
+                  --secondary: \(ValentinePalette.secondaryTextHexDark);
+                  --accent: \(ValentinePalette.accentHexDark);
+                  --link: \(ValentinePalette.linkCSSDark);
+                  --border: \(ValentinePalette.borderCSSDark);
+                  --surface: \(ValentinePalette.surfaceCSSDark);
+                  --code-bg: \(ValentinePalette.surfaceCSSDark);
+                  --table-header: \(ValentinePalette.tableHeaderCSSDark);
+                  --table-even: \(ValentinePalette.tableEvenRowCSSDark);
+                  --mark-bg: \(ValentinePalette.highlightFillCSSDark);
+                  --mark-text: \(ValentinePalette.highlightTextCSSDark);
+                  --h1: \(ValentinePalette.headingHex(for: 1, isDark: true));
+                  --h2: \(ValentinePalette.headingHex(for: 2, isDark: true));
+                  --h3: \(ValentinePalette.headingHex(for: 3, isDark: true));
+                  --h4: \(ValentinePalette.headingHex(for: 4, isDark: true));
+                  --h5: \(ValentinePalette.headingHex(for: 5, isDark: true));
+                  --h6: \(ValentinePalette.headingHex(for: 6, isDark: true));
+                }
+              }
+            """
+        return ("light dark", vars)
+    }
+    
+    private static func headingTypographyCSS(for headingFontFamily: ValentineHeadingFontFamily) -> (fontFaceRules: String, headingFontRule: String) {
+        return ("", "font-family: ui-serif, 'New York', Baskerville, Georgia, serif;")
+    }
+    
     private static func wrapInDocumentTemplate(
         title: String,
         bodyHTML: String,
-        backgroundPreset: ValentineBackgroundPreset
+        headingFontFamily: ValentineHeadingFontFamily,
+        firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters,
+        isHyphenationEnabled: Bool = ValentineTypographySettings.shared.isHyphenationEnabled,
+        forceLightTheme: Bool = false
     ) -> String {
         let escapedTitle = escapeHTML(title)
-        let theme = themeCSSBlock(for: backgroundPreset)
+        let theme = forceLightTheme ? lightExportCSSBlock() : valentineCSSBlock()
+        let headingTypo = headingTypographyCSS(for: headingFontFamily)
+        let indentValue = firstLineIndentCharacters > 0 ? "\(firstLineIndentCharacters)ch" : "0"
+        let hyphensValue = isHyphenationEnabled ? "auto" : "none"
         return """
-        <!DOCTYPE html>
-        <html lang="fr">
-        <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <meta name="color-scheme" content="\(theme.colorSchemeMeta)">
-        <title>\(escapedTitle)</title>
-        <style>
-        \(theme.cssVariables)
-          * {
-            box-sizing: border-box;
-          }
-          body {
-            margin: 0;
-            padding: 48px 28px 64px;
-            background: var(--bg);
-            color: var(--text);
-            font-family: Arial, "Helvetica Neue", Helvetica, -apple-system, sans-serif;
-            font-size: 16px;
-            line-height: 1.68;
-            -webkit-font-smoothing: antialiased;
-          }
-          main {
-            max-width: 68ch;
-            margin: 0 auto;
-          }
-          h1, h2, h3, h4, h5, h6 {
-            line-height: 1.25;
-            margin: 1.5em 0 0.55em;
-            font-weight: 700;
-            color: var(--text);
-          }
-          h1 { font-size: 40px; margin-top: 0; }
-          h2 { font-size: 32px; }
-          h3 { font-size: 28px; }
-          h4 { font-size: 24px; }
-          h5 { font-size: 20px; font-weight: 400; color: var(--secondary); }
-          h6 { font-size: 18px; font-weight: 400; color: var(--secondary); }
-          p {
-            margin: 0 0 1.1em;
-          }
-          a {
-            color: var(--accent);
-            text-decoration: underline;
-            text-underline-offset: 2px;
-          }
-          mark {
-            background: var(--mark-bg);
-            color: var(--mark-text);
-            padding: 1px 4px;
-            border-radius: 3px;
-          }
-          u, ins {
-            text-decoration: underline;
-            text-underline-offset: 2px;
-          }
-          del, s {
-            color: var(--secondary);
-          }
-          kbd {
-            font-family: "Source Code Pro", "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
-            font-size: 0.84em;
-            color: var(--text);
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-bottom-width: 2px;
-            border-radius: 4px;
-            padding: 1px 6px;
-          }
-          sub, sup {
-            font-size: 0.76em;
-            line-height: 0;
-          }
-          code {
-            font-family: "Source Code Pro", "Courier Prime", "IBM Plex Mono", "SF Mono", Menlo, monospace;
-            font-size: 0.90em;
-            color: var(--accent);
-            background: var(--code-bg);
-            padding: 2px 5px;
-            border-radius: 4px;
-          }
-          pre {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 6px;
-            padding: 14px 16px;
-            overflow-x: auto;
-            margin: 1.2em 0;
-          }
-          pre code {
-            background: none;
-            color: var(--text);
-            padding: 0;
-            font-size: 0.90em;
-          }
-          blockquote {
-            margin: 1.2em 0;
-            padding: 2px 0 2px 16px;
-            border-left: 2.5px solid var(--accent);
-            color: var(--secondary);
-          }
-          blockquote blockquote {
-            margin: 0.65em 0;
-          }
-          blockquote p {
-            margin: 0 0 0.6em;
-          }
-          blockquote p:last-child {
-            margin-bottom: 0;
-          }
-          dl {
-            margin: 0 0 1.2em;
-          }
-          dt {
-            font-weight: 700;
-            margin-top: 0.75em;
-            color: var(--text);
-          }
-          dd {
-            margin: 0.2em 0 0.5em 1.4em;
-            color: var(--secondary);
-          }
-          details {
-            margin: 1em 0;
-            padding: 10px 14px;
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 6px;
-          }
-          summary {
-            cursor: pointer;
-            font-weight: 700;
-          }
-          ul, ol {
-            margin: 0 0 1.2em;
-            padding-left: 1.6em;
-          }
-          li {
-            margin-bottom: 0.35em;
-          }
-          ul.task-list {
-            list-style: none;
-            padding-left: 0.35em;
-          }
-          li > ul, li > ol {
-            margin-top: 0.35em;
-            margin-bottom: 0.2em;
-          }
-          li.task-item {
-            display: flex;
-            align-items: baseline;
-            gap: 0.55em;
-          }
-          li.task-item input[type="checkbox"] {
-            accent-color: var(--accent);
-            width: 1em;
-            height: 1em;
-            margin: 0;
-            flex-shrink: 0;
-            transform: translateY(0.13em);
-          }
-          li.task-item.is-checked .task-label {
-            text-decoration: line-through;
-            color: var(--secondary);
-          }
-          hr {
-            border: none;
-            border-top: 1px solid var(--accent);
-            opacity: 0.65;
-            margin: 2em 0;
-          }
-          table {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 1.4em 0;
-            font-size: 0.94em;
-          }
-          th, td {
-            border: 1px solid var(--border);
-            padding: 8px 12px;
-          }
-          th {
-            background: var(--table-header);
-            font-weight: 700;
-            border-bottom: 1.5px solid var(--accent);
-          }
-          tbody tr:nth-child(even) {
-            background: var(--table-even);
-          }
-          figure {
-            margin: 1.5em 0;
-            text-align: center;
-          }
-          figure img {
-            max-width: 100%;
-            height: auto;
-            border-radius: 6px;
-          }
-          figcaption {
-            margin-top: 6px;
-            font-size: 0.85em;
-            color: var(--secondary);
-          }
-          .footnotes {
-            margin-top: 2.5em;
-            font-size: 0.88em;
-            color: var(--secondary);
-          }
-          .footnote-backref {
-            text-decoration: none;
-            margin-left: 4px;
-          }
-        </style>
-        </head>
-        <body>
-        <main>
-        \(bodyHTML)
-        </main>
-        </body>
-        </html>
-        """
+            <!DOCTYPE html>
+            <html lang="fr">
+            <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <meta name="color-scheme" content="\(theme.colorSchemeMeta)">
+            <title>\(escapedTitle)</title>
+            <style>
+            \(headingTypo.fontFaceRules)
+            \(theme.cssVariables)
+              :root {
+                --first-line-indent: \(indentValue);
+              }
+              * {
+                box-sizing: border-box;
+              }
+              body {
+                margin: 0;
+                padding: 48px 28px 64px;
+                background: var(--bg);
+                color: var(--text);
+                font-family: Arial, "Helvetica Neue", Helvetica, -apple-system, sans-serif;
+                font-size: 16px;
+                line-height: 1.68;
+                hyphens: \(hyphensValue);
+                -webkit-hyphens: \(hyphensValue);
+                -webkit-font-smoothing: antialiased;
+              }
+              main {
+                max-width: 68ch;
+                margin: 0 auto;
+              }
+              h1, h2, h3, h4, h5, h6 {
+                \(headingTypo.headingFontRule)
+                line-height: 1.25;
+                margin: 1.5em 0 0.55em;
+                font-weight: 700;
+                color: var(--text);
+                hyphens: none;
+                -webkit-hyphens: none;
+              }
+              h1 { font-size: 40px; margin-top: 0; color: var(--h1, var(--text)); }
+              h2 { font-size: 32px; color: var(--h2, var(--text)); }
+              h3 { font-size: 28px; color: var(--h3, var(--text)); }
+              h4 { font-size: 24px; color: var(--h4, var(--text)); }
+              h5 { font-size: 20px; font-weight: 400; color: var(--h5, var(--secondary)); }
+              h6 { font-size: 18px; font-weight: 400; color: var(--h6, var(--secondary)); }
+            p {
+                margin: 0 0 1.1em;
+                text-indent: var(--first-line-indent, 0);
+                text-align: justify;
+              }
+              blockquote p,
+              li p,
+              .footnotes p {
+                text-indent: 0;
+              }
+              a {
+                color: var(--link, var(--accent));
+                text-decoration: underline;
+                text-underline-offset: 2px;
+              }
+              mark {
+                background: var(--mark-bg);
+                color: var(--mark-text);
+                padding: 1px 4px;
+                border-radius: 3px;
+              }
+              u, ins {
+                text-decoration: underline;
+                text-underline-offset: 2px;
+              }
+              del, s {
+                color: var(--secondary);
+              }
+              kbd {
+                font-family: "Courier Prime", "SF Mono", Menlo, ui-monospace, monospace;
+                font-size: 0.84em;
+                color: var(--text);
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-bottom-width: 2px;
+                border-radius: 4px;
+                padding: 1px 6px;
+              }
+              sub, sup {
+                font-size: 0.76em;
+                line-height: 0;
+              }
+              code {
+                font-family: "Courier Prime", "SF Mono", Menlo, ui-monospace, monospace;
+                font-size: 0.90em;
+                color: var(--accent);
+                background: var(--code-bg);
+                padding: 2px 5px;
+                border-radius: 4px;
+                hyphens: none;
+                -webkit-hyphens: none;
+              }
+              pre {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: 6px;
+                padding: 14px 16px;
+                overflow-x: auto;
+                margin: 1.2em 0;
+                hyphens: none;
+                -webkit-hyphens: none;
+              }
+              pre code {
+                background: none;
+                color: var(--text);
+                padding: 0;
+                font-size: 0.90em;
+              }
+              blockquote {
+                margin: 1.2em 0;
+                padding: 2px 0 2px 16px;
+                border-left: 2.5px solid var(--accent);
+                color: var(--secondary);
+              }
+              blockquote blockquote {
+                margin: 0.65em 0;
+              }
+              blockquote p {
+                margin: 0 0 0.6em;
+              }
+              blockquote p:last-child {
+                margin-bottom: 0;
+              }
+              dl {
+                margin: 0 0 1.2em;
+              }
+              dt {
+                font-weight: 700;
+                margin-top: 0.75em;
+                color: var(--text);
+              }
+              dd {
+                margin: 0.2em 0 0.5em 1.4em;
+                color: var(--secondary);
+              }
+              details {
+                margin: 1em 0;
+                padding: 10px 14px;
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: 6px;
+              }
+              summary {
+                cursor: pointer;
+                font-weight: 700;
+              }
+              ul, ol {
+                margin: 0 0 1.2em;
+                padding-left: 1.6em;
+              }
+              li {
+                margin-bottom: 0.35em;
+              }
+            
+              ul {
+                list-style-type: disc;      /* Niveau 0 : rond plein ● */
+              }
+              ul ul {
+                list-style-type: square;    /* Niveau 1 : carré ■ */
+              }
+              ul ul ul {
+                list-style-type: circle;    /* Niveau 2 : rond creux ○ */
+              }
+              ul ul ul ul {
+                list-style-type: "–  ";     /* Niveau 3+ : tiret – */
+              }
+            
+              ul.task-list {
+                list-style: none;
+                padding-left: 0.35em;
+              }
+              li > ul, li > ol {
+                margin-top: 0.35em;
+                margin-bottom: 0.2em;
+              }
+              li.task-item {
+                display: flex;
+                align-items: baseline;
+                gap: 0.55em;
+              }
+              li.task-item input[type="checkbox"] {
+                accent-color: var(--accent);
+                width: 1em;
+                height: 1em;
+                margin: 0;
+                flex-shrink: 0;
+                transform: translateY(0.13em);
+              }
+              li.task-item.is-checked .task-label {
+                text-decoration: line-through;
+                color: var(--secondary);
+              }
+              hr {
+                border: none;
+                border-top: 1px solid var(--accent);
+                opacity: 0.65;
+                margin: 2em 0;
+              }
+              table {
+                width: 100%;
+                border-collapse: collapse;
+                margin: 1.4em 0;
+                font-size: 0.94em;
+              }
+              th, td {
+                border: 1px solid var(--border);
+                padding: 8px 12px;
+              }
+              th {
+                background: var(--table-header);
+                font-weight: 700;
+                border-bottom: 1.5px solid var(--accent);
+              }
+              tbody tr:nth-child(even) {
+                background: var(--table-even);
+              }
+              figure {
+                margin: 1.5em 0;
+                text-align: center;
+              }
+              figure img {
+                max-width: 100%;
+                height: auto;
+                border-radius: 6px;
+              }
+              figcaption {
+                margin-top: 6px;
+                font-size: 0.85em;
+                color: var(--secondary);
+              }
+              .footnotes {
+                margin-top: 2.5em;
+                font-size: 0.88em;
+                color: var(--secondary);
+              }
+              .footnote-backref {
+                text-decoration: none;
+                margin-left: 4px;
+              }
+            </style>
+            </head>
+            <body>
+            <main>
+            \(bodyHTML)
+            </main>
+            </body>
+            </html>
+            """
     }
 }

@@ -39,38 +39,63 @@ final class ValentineWorkspaceManager: ObservableObject {
     @Published private(set) var items: [ValentineFileNode] = []
 
     @Published var isImgFolderHidden: Bool {
-            didSet {
-                UserDefaults.standard.set(isImgFolderHidden, forKey: imgFolderHiddenKey)
-                refresh()
-            }
+        didSet {
+            UserDefaults.standard.set(isImgFolderHidden, forKey: imgFolderHiddenKey)
+            refresh()
         }
+    }
 
-        @Published var showFileExtensions: Bool {
-            didSet {
-                UserDefaults.standard.set(showFileExtensions, forKey: showFileExtensionsKey)
-            }
+    @Published var showFileExtensions: Bool {
+        didSet {
+            UserDefaults.standard.set(showFileExtensions, forKey: showFileExtensionsKey)
         }
+    }
 
-        @Published var sortOrder: ValentineWorkspaceSortOrder {
-            didSet {
-                UserDefaults.standard.set(sortOrder.rawValue, forKey: sortOrderKey)
-                refresh()
-            }
+    @Published var sortOrder: ValentineWorkspaceSortOrder {
+        didSet {
+            UserDefaults.standard.set(sortOrder.rawValue, forKey: sortOrderKey)
+            refresh()
         }
+    }
 
-        private let bookmarkKey = "valentine.workspace.rootFolderBookmark"
-        private let imgFolderHiddenKey = "valentine.workspace.isImgFolderHidden"
-        private let showFileExtensionsKey = "valentine.workspace.showFileExtensions"
-        private let sortOrderKey = "valentine.workspace.sortOrder"
-    
+    private let bookmarkKey = "valentine.workspace.rootFolderBookmark"
+    private let imgFolderHiddenKey = "valentine.workspace.isImgFolderHidden"
+    private let showFileExtensionsKey = "valentine.workspace.showFileExtensions"
+    private let sortOrderKey = "valentine.workspace.sortOrder"
+
     private let textExtensions: Set<String> = ["md", "markdown", "txt"]
+    private let exportedExtensions: Set<String> = ["html", "htm", "pdf"]
     private let autoRefreshInterval: TimeInterval = 3.0
     private var isAccessingSecurityScope = false
     private var refreshTimer: Timer?
     private var lifecycleObservers: [NSObjectProtocol] = []
 
+    static func isHTMLExtension(_ ext: String) -> Bool {
+        let lower = ext.lowercased()
+        return lower == "html" || lower == "htm"
+    }
+
+    static func isPDFExtension(_ ext: String) -> Bool {
+        ext.lowercased() == "pdf"
+    }
+
+    static func isHTMLFileURL(_ url: URL) -> Bool {
+        isHTMLExtension(url.pathExtension)
+    }
+
+    static func isPDFFileURL(_ url: URL) -> Bool {
+        isPDFExtension(url.pathExtension)
+    }
+
+    static func isExportedDocumentURL(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        return ext == "html" || ext == "htm" || ext == "pdf"
+    }
+
     private var allSupportedExtensions: Set<String> {
-        textExtensions.union(ValentineImageStore.supportedExtensions)
+        textExtensions
+            .union(exportedExtensions)
+            .union(ValentineImageStore.supportedExtensions)
     }
 
     private init() {
@@ -422,7 +447,9 @@ final class ValentineWorkspaceManager: ObservableObject {
                 )
             } else {
                 let ext = url.pathExtension.lowercased()
-                if textExtensions.contains(ext) || ValentineImageStore.isSupportedImageURL(url) {
+                if textExtensions.contains(ext)
+                    || exportedExtensions.contains(ext)
+                    || ValentineImageStore.isSupportedImageURL(url) {
                     files.append(
                         ValentineFileNode(
                             id: url,

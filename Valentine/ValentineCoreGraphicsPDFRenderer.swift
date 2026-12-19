@@ -19,17 +19,17 @@ enum ValentineCoreGraphicsPDFRenderer {
     private static var contentBottomY: CGFloat { bottomMargin }                      // 56.69 pt
     private static let quoteStepIndent: CGFloat = 14.0
 
-    // Palette éditoriale Valentine
-    private static let accentColor = NSColor(calibratedWhite: 0.34, alpha: 1.0)
-    private static let inkColor = NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.110, alpha: 1.0)
-    private static let secondaryColor = NSColor(calibratedWhite: 0.38, alpha: 1.0)
-    private static let codeFillColor = NSColor(calibratedRed: 0.969, green: 0.965, blue: 0.953, alpha: 1.0)
-    private static let codeBorderColor = NSColor(calibratedWhite: 0.84, alpha: 1.0)
-    private static let inlineCodeFill = NSColor(calibratedWhite: 0.93, alpha: 1.0)
-    private static let highlightFill = NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.30, alpha: 0.85)
-    private static let tableHeaderFill = NSColor(calibratedWhite: 0.945, alpha: 1.0)
-    private static let tableEvenRowFill = NSColor(calibratedWhite: 0.98, alpha: 1.0)
-    private static let tableGridColor = NSColor(calibratedWhite: 0.80, alpha: 1.0)
+    // Palette éditoriale Valentine (impression A4)
+    private static let accentColor = ValentinePalette.Print.accentNS
+    private static let inkColor = ValentinePalette.Print.inkNS
+    private static let secondaryColor = ValentinePalette.Print.secondaryNS
+    private static let codeFillColor = ValentinePalette.Print.codeFillNS
+    private static let codeBorderColor = ValentinePalette.Print.codeBorderNS
+    private static let inlineCodeFill = ValentinePalette.Print.inlineCodeFillNS
+    private static let highlightFill = ValentinePalette.Print.highlightFillNS
+    private static let tableHeaderFill = ValentinePalette.Print.tableHeaderFillNS
+    private static let tableEvenRowFill = ValentinePalette.Print.tableEvenRowFillNS
+    private static let tableGridColor = ValentinePalette.Print.tableGridNS
 
     // Regex inline pré-compilées
     private static let inlineLinkRegex = try! NSRegularExpression(pattern: #"(?<!!)\[([^\]]+)\]\(([^)\s]+)\)"#)
@@ -40,6 +40,9 @@ enum ValentineCoreGraphicsPDFRenderer {
     private static let inlineStrikeRegex = try! NSRegularExpression(pattern: #"~~([^~\n]+?)~~"#)
     private static let inlineUnderlineRegex = try! NSRegularExpression(pattern: #"(?<!~)~(?!~|\s)([^~\n]+?)(?<!~|\s)~(?!~)"#)
     private static let inlineHighlightRegex = try! NSRegularExpression(pattern: #"==([^=\n]+?)=="#)
+    private static let inlineTagRegex = try! NSRegularExpression(
+        pattern: #"(?:^|(?<=[\s(\[«]))#(?:[\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*(?:/[\p{L}\p{N}_-]+)*|\d{1,4}(?:/\d{1,4})+)"#
+    )
     private static let htmlKbdRegex = try! NSRegularExpression(pattern: #"<kbd>([^<\n]+)</kbd>"#, options: [.caseInsensitive])
     private static let htmlMarkRegex = try! NSRegularExpression(pattern: #"<mark>([^<\n]+)</mark>"#, options: [.caseInsensitive])
     private static let htmlSubRegex = try! NSRegularExpression(pattern: #"<sub>([^<\n]+)</sub>"#, options: [.caseInsensitive])
@@ -60,6 +63,15 @@ enum ValentineCoreGraphicsPDFRenderer {
             font = manager.convert(font, toHaveTrait: .italicFontMask)
         }
         return font
+    }
+    
+    private static func makePDFHeadingFont(
+        size: CGFloat,
+        weight: NSFont.Weight = .bold,
+        italic: Bool = false,
+        snapshot: ValentineTypographySnapshot
+    ) -> NSFont {
+        snapshot.headingFont(size: size, weight: weight, italic: italic)
     }
 
     private static func quoteMetrics(for depth: Int) -> (clampedDepth: Int, leftX: CGFloat, availableWidth: CGFloat) {
@@ -92,6 +104,8 @@ enum ValentineCoreGraphicsPDFRenderer {
         let parsed = ValentinePDFMarkdownParser.parseElements(from: markdown, sourceFileURL: sourceFileURL)
         let elements = parsed.elements
         let footnoteNumbers = parsed.footnoteNumbers
+        let typographySnapshot = ValentineTypographySettings.shared.snapshot
+        let bodyHyphenation: Float = typographySnapshot.isHyphenationEnabled ? 0.92 : 0.0
 
         let pdfData = NSMutableData()
         var mediaBox = CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight)
@@ -110,7 +124,7 @@ enum ValentineCoreGraphicsPDFRenderer {
         let boldFont = makePDFFont(size: baseSize, weight: .bold)
         let italicFont = makePDFFont(size: baseSize, weight: .regular, italic: true)
         let boldItalicFont = makePDFFont(size: baseSize, weight: .bold, italic: true)
-        let codeFont = ValentineFontFamily.courierPrime.makeFont(size: 9.5, weight: .regular)
+        let codeFont = ValentineFontFamily.menlo.makeFont(size: 9.5, weight: .regular)
 
         let cursor = ValentinePDFPageCursor(
             context: ctx,
@@ -119,6 +133,8 @@ enum ValentineCoreGraphicsPDFRenderer {
             bottomY: contentBottomY
         )
         cursor.beginNewPage()
+        
+        let pdfCharWidth = ("0" as NSString).size(withAttributes: [.font: regularFont]).width
 
         for (index, element) in elements.enumerated() {
             let isFirstOnPage = (cursor.y == contentTopY)
@@ -135,8 +151,9 @@ enum ValentineCoreGraphicsPDFRenderer {
                     6: 12.5
                 ]
                 let hSize = sizes[level] ?? 11.0
-                let hFont = makePDFFont(size: hSize, weight: level <= 4 ? .bold : .regular)
-                let hItalic = makePDFFont(size: hSize, weight: level <= 4 ? .bold : .regular, italic: true)
+                let hWeight: NSFont.Weight = level <= 4 ? .bold : .regular
+                let hFont = makePDFHeadingFont(size: hSize, weight: hWeight, italic: false, snapshot: typographySnapshot)
+                let hItalic = makePDFHeadingFont(size: hSize, weight: hWeight, italic: true, snapshot: typographySnapshot)
                 let hColor = level >= 5 ? secondaryColor : inkColor
 
                 let spaceBefore: CGFloat = isFirstOnPage ? 0 : (quoteDepth > 0 ? 8 : (level <= 2 ? 16 : 12))
@@ -195,6 +212,10 @@ enum ValentineCoreGraphicsPDFRenderer {
 
             case .paragraph(let rawText, let quoteDepth):
                 let q = quoteMetrics(for: quoteDepth)
+                let indentCharacters = ValentineTypographySettings.shared.firstLineIndentCharacters
+                let firstLineIndent: CGFloat = quoteDepth == 0
+                    ? round(pdfCharWidth * CGFloat(indentCharacters))
+                    : 0
                 let attr = makeStyledText(
                     rawText,
                     baseFont: quoteDepth > 0 ? italicFont : regularFont,
@@ -204,6 +225,8 @@ enum ValentineCoreGraphicsPDFRenderer {
                     codeFont: codeFont,
                     baseColor: quoteDepth > 0 ? secondaryColor : inkColor,
                     lineSpacing: 4.5,
+                    firstLineIndent: firstLineIndent,
+                    hyphenationFactor: bodyHyphenation,
                     footnoteNumbers: footnoteNumbers
                 )
                 drawPaginatedText(
@@ -250,6 +273,7 @@ enum ValentineCoreGraphicsPDFRenderer {
                         codeFont: codeFont,
                         baseColor: secondaryColor,
                         lineSpacing: 4,
+                        hyphenationFactor: bodyHyphenation,
                         footnoteNumbers: footnoteNumbers
                     )
                     let isLastDef = (defIdx == definitions.count - 1)
@@ -376,16 +400,23 @@ enum ValentineCoreGraphicsPDFRenderer {
                 )
 
                 ctx.saveGState()
-                if indentLevel == 0 {
+                switch indentLevel {
+                case 0:
                     ctx.setFillColor(accentColor.cgColor)
                     ctx.fillEllipse(in: bulletRect)
-                } else if indentLevel == 1 {
+                case 1:
+                    ctx.setFillColor(accentColor.cgColor)
+                    ctx.fill(bulletRect)
+                case 2:
                     ctx.setStrokeColor(accentColor.cgColor)
                     ctx.setLineWidth(0.9)
                     ctx.strokeEllipse(in: bulletRect)
-                } else {
-                    ctx.setFillColor(accentColor.cgColor)
-                    ctx.fill(bulletRect)
+                default:
+                    ctx.setStrokeColor(accentColor.cgColor)
+                    ctx.setLineWidth(1.1)
+                    ctx.move(to: CGPoint(x: bulletRect.minX - 1, y: bulletRect.midY))
+                    ctx.addLine(to: CGPoint(x: bulletRect.maxX + 1, y: bulletRect.midY))
+                    ctx.strokePath()
                 }
                 ctx.restoreGState()
 
@@ -445,6 +476,7 @@ enum ValentineCoreGraphicsPDFRenderer {
 
                 let pStyle = NSMutableParagraphStyle()
                 pStyle.lineSpacing = 3
+                pStyle.hyphenationFactor = 0.0
                 let codeAttr = NSAttributedString(
                     string: code.isEmpty ? " " : code,
                     attributes: [
@@ -819,75 +851,68 @@ enum ValentineCoreGraphicsPDFRenderer {
     }
 
     private static func drawText(_ attr: NSAttributedString, in rect: CGRect, context ctx: CGContext) {
-        guard attr.length > 0 else { return }
-        ctx.saveGState()
-        ctx.textMatrix = .identity
-        let path = CGPath(rect: rect, transform: nil)
-        let framesetter = CTFramesetterCreateWithAttributedString(attr)
-        let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: attr.length), path, nil)
-        CTFrameDraw(frame, ctx)
-        ctx.restoreGState()
+        drawAttributedTextWithAppKit(attr, in: rect, context: ctx)
     }
+    
 
     private static func drawPaginatedText(
-        _ attr: NSAttributedString,
-        x: CGFloat,
-        width: CGFloat,
-        spaceAfter: CGFloat,
-        quoteDepth: Int = 0,
-        cursor: ValentinePDFPageCursor
-    ) {
-        guard attr.length > 0 else { return }
-        let ctx = cursor.context
-        let framesetter = CTFramesetterCreateWithAttributedString(attr)
-        var currentIndex = 0
-        let totalLength = attr.length
+            _ attr: NSAttributedString,
+            x: CGFloat,
+            width: CGFloat,
+            spaceAfter: CGFloat,
+            quoteDepth: Int = 0,
+            cursor: ValentinePDFPageCursor
+        ) {
+            guard attr.length > 0 else { return }
+            let ctx = cursor.context
+            let framesetter = CTFramesetterCreateWithAttributedString(attr)
+            var currentIndex = 0
+            let totalLength = attr.length
 
-        while currentIndex < totalLength {
-            let availableHeight = cursor.y - contentBottomY
-            if availableHeight < 20 {
-                cursor.beginNewPage()
-                continue
+            while currentIndex < totalLength {
+                let availableHeight = cursor.y - contentBottomY
+                if availableHeight < 20 {
+                    cursor.beginNewPage()
+                    continue
+                }
+
+                let rect = CGRect(x: x, y: contentBottomY, width: width, height: availableHeight)
+                let path = CGPath(rect: rect, transform: nil)
+                let frame = CTFramesetterCreateFrame(
+                    framesetter,
+                    CFRange(location: currentIndex, length: totalLength - currentIndex),
+                    path,
+                    nil
+                )
+                let visibleRange = CTFrameGetVisibleStringRange(frame)
+                guard visibleRange.length > 0 else {
+                    cursor.beginNewPage()
+                    continue
+                }
+
+                let topY = cursor.y
+                let slice = attr.attributedSubstring(from: NSRange(location: visibleRange.location, length: visibleRange.length))
+                let usedHeight = measureTextHeight(slice, width: width)
+                let drawRect = CGRect(x: x, y: cursor.y - usedHeight, width: width, height: usedHeight)
+
+                drawAttributedTextWithAppKit(slice, in: drawRect, context: ctx)
+
+                cursor.y -= usedHeight
+                currentIndex += visibleRange.length
+
+                let isLastChunk = (currentIndex >= totalLength)
+                if quoteDepth > 0 {
+                    let barBottom = isLastChunk ? (cursor.y - (spaceAfter * 0.4)) : cursor.y
+                    drawQuoteBars(depth: quoteDepth, topY: topY, bottomY: barBottom, in: ctx)
+                }
+
+                if !isLastChunk {
+                    cursor.beginNewPage()
+                }
             }
 
-            let rect = CGRect(x: x, y: contentBottomY, width: width, height: availableHeight)
-            let path = CGPath(rect: rect, transform: nil)
-            let frame = CTFramesetterCreateFrame(
-                framesetter,
-                CFRange(location: currentIndex, length: totalLength - currentIndex),
-                path,
-                nil
-            )
-            let visibleRange = CTFrameGetVisibleStringRange(frame)
-            guard visibleRange.length > 0 else {
-                cursor.beginNewPage()
-                continue
-            }
-
-            let topY = cursor.y
-            ctx.saveGState()
-            ctx.textMatrix = .identity
-            CTFrameDraw(frame, ctx)
-            ctx.restoreGState()
-
-            let slice = attr.attributedSubstring(from: NSRange(location: visibleRange.location, length: visibleRange.length))
-            let usedHeight = measureTextHeight(slice, width: width)
-            cursor.y -= usedHeight
-            currentIndex += visibleRange.length
-
-            let isLastChunk = (currentIndex >= totalLength)
-            if quoteDepth > 0 {
-                let barBottom = isLastChunk ? (cursor.y - (spaceAfter * 0.4)) : cursor.y
-                drawQuoteBars(depth: quoteDepth, topY: topY, bottomY: barBottom, in: ctx)
-            }
-
-            if !isLastChunk {
-                cursor.beginNewPage()
-            }
+            cursor.y -= spaceAfter
         }
-
-        cursor.y -= spaceAfter
-    }
 
     // MARK: - Formatage inline
 
@@ -900,11 +925,14 @@ enum ValentineCoreGraphicsPDFRenderer {
         codeFont: NSFont,
         baseColor: NSColor,
         lineSpacing: CGFloat,
+        firstLineIndent: CGFloat = 0,
         alignment: NSTextAlignment = .left,
+        hyphenationFactor: Float = 0.0,
         footnoteNumbers: [String: Int]
     ) -> NSAttributedString {
         let pStyle = NSMutableParagraphStyle()
         pStyle.lineSpacing = lineSpacing
+        pStyle.firstLineHeadIndent = firstLineIndent
         pStyle.alignment = alignment
         pStyle.lineBreakMode = .byWordWrapping
 
@@ -1164,8 +1192,19 @@ enum ValentineCoreGraphicsPDFRenderer {
                 mutable.replaceCharacters(in: match.range, with: inner)
             }
         }
+            
+        if workingText.contains("#") {
+                  applyRegex(inlineTagRegex) { match, mutable in
+                      let rawTag = (mutable.string as NSString).substring(with: match.range)
+                      guard rawTag.hasPrefix("#"), match.range.length > 1 else { return }
+                      let hashRange = NSRange(location: match.range.location, length: 1)
+                      mutable.replaceCharacters(in: hashRange, with: "")
+                  }
+              }
 
-        for (tokenIndex, replacement) in protectedTokens.enumerated() {
+        pStyle.hyphenationFactor = hyphenationFactor
+
+              for (tokenIndex, replacement) in protectedTokens.enumerated() {
             let token = "\u{E000}\(tokenIndex)\u{E001}"
             while true {
                 let range = (attr.string as NSString).range(of: token)
@@ -1190,5 +1229,38 @@ enum ValentineCoreGraphicsPDFRenderer {
                (ch >= 58 && ch <= 64) ||
                (ch >= 91 && ch <= 96) ||
                (ch >= 123 && ch <= 126)
+    }
+    
+    private static func drawAttributedTextWithAppKit(
+        _ attr: NSAttributedString,
+        in rect: CGRect,
+        context ctx: CGContext
+    ) {
+        guard attr.length > 0 else { return }
+
+        let textStorage = NSTextStorage(attributedString: attr)
+        let layoutManager = NSLayoutManager()
+        let textContainer = NSTextContainer(size: CGSize(width: rect.width, height: rect.height))
+        textContainer.lineFragmentPadding = 0
+        layoutManager.addTextContainer(textContainer)
+        textStorage.addLayoutManager(layoutManager)
+
+        layoutManager.ensureLayout(for: textContainer)
+        let glyphRange = layoutManager.glyphRange(for: textContainer)
+
+        ctx.saveGState()
+        // Le CGContext PDF a l'origine en bas à gauche : on retourne le repère Y pour AppKit
+        ctx.translateBy(x: rect.origin.x, y: rect.origin.y + rect.height)
+        ctx.scaleBy(x: 1.0, y: -1.0)
+
+        let nsContext = NSGraphicsContext(cgContext: ctx, flipped: true)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = nsContext
+
+        layoutManager.drawBackground(forGlyphRange: glyphRange, at: .zero)
+        layoutManager.drawGlyphs(forGlyphRange: glyphRange, at: .zero)
+
+        NSGraphicsContext.restoreGraphicsState()
+        ctx.restoreGState()
     }
 }

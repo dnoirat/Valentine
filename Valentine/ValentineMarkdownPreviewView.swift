@@ -48,30 +48,54 @@ struct ValentineMarkdownPreviewView: View {
     }
     
     private func buildThemedHTML(from source: String) -> String {
-        let baseHTML = ValentineMarkdownHTMLConverter.convert(
-            markdown: source,
-            documentTitle: documentTitle,
-            sourceFileURL: sourceFileURL,
-            backgroundPreset: typography.backgroundPreset
-        )
-        
-        let squareCornersCSS: String
-        switch typography.backgroundPreset {
-        case .macintosh1984, .dosBlue, .wordStar, .greenPhosphor, .amberTerminal:
-            squareCornersCSS = "mark, code, pre, kbd, details, figure img { border-radius: 0; }"
-        case .system, .valentine:
-            squareCornersCSS = ""
+            let baseHTML = ValentineMarkdownHTMLConverter.convert(
+                markdown: source,
+                documentTitle: documentTitle,
+                sourceFileURL: sourceFileURL,
+                headingFontFamily: typography.headingFontFamily,
+                firstLineIndentCharacters: typography.firstLineIndentCharacters
+            )
+
+            let colorSchemeCSS: String
+            switch typography.themeMode {
+            case .light:     colorSchemeCSS = "light"
+            case .dark:      colorSchemeCSS = "dark"
+            case .automatic: colorSchemeCSS = "light dark"
+            }
+
+            let explicitDarkVars = typography.themeMode == .dark ? """
+                --bg: \(ValentinePalette.backgroundHexDark);
+                --text: \(ValentinePalette.textHexDark);
+                --secondary: \(ValentinePalette.secondaryTextHexDark);
+                --accent: \(ValentinePalette.accentHexDark);
+                --border: \(ValentinePalette.borderCSSDark);
+                --surface: \(ValentinePalette.surfaceCSSDark);
+                --code-bg: \(ValentinePalette.surfaceCSSDark);
+                --table-header: \(ValentinePalette.tableHeaderCSSDark);
+                --table-even: \(ValentinePalette.tableEvenRowCSSDark);
+                --mark-bg: \(ValentinePalette.highlightFillCSSDark);
+                --mark-text: \(ValentinePalette.accentHexDark);
+                --h1: \(ValentinePalette.headingHex(for: 1, isDark: true));
+                --h2: \(ValentinePalette.headingHex(for: 2, isDark: true));
+                --h3: \(ValentinePalette.headingHex(for: 3, isDark: true));
+                --h4: \(ValentinePalette.headingHex(for: 4, isDark: true));
+                --h5: \(ValentinePalette.headingHex(for: 5, isDark: true));
+                --h6: \(ValentinePalette.headingHex(for: 6, isDark: true));
+            """ : ""
+
+            let previewOverrideCSS = """
+                <style>
+                  :root, html {
+                    color-scheme: \(colorSchemeCSS);
+                    background-color: var(--bg, transparent);
+                    \(explicitDarkVars)
+                  }
+                  body { padding-top: 72px; }
+                </style>
+                """
+
+            return baseHTML.replacingOccurrences(of: "</head>", with: "\(previewOverrideCSS)\n</head>")
         }
-        
-        let previewOverrideCSS = """
-            <style>
-              body { padding-top: 72px; }
-              \(squareCornersCSS)
-            </style>
-            """
-        
-        return baseHTML.replacingOccurrences(of: "</head>", with: "\(previewOverrideCSS)\n</head>")
-    }
     
     // MARK: - Wrapper AppKit WKWebView
     
@@ -112,26 +136,32 @@ struct ValentineMarkdownPreviewView: View {
             userContentController.addUserScript(userScript)
             
             let config = WKWebViewConfiguration()
-            config.userContentController = userContentController
-            config.preferences.isElementFullscreenEnabled = false
-            
-            let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 640, height: 480), configuration: config)
-            webView.autoresizingMask = [.width, .height]
-            webView.navigationDelegate = context.coordinator
-            webView.appearance = appearance
-            webView.underPageBackgroundColor = backgroundColor
-            context.coordinator.loadInitial(html: html, into: webView)
-            return webView
-        }
-        
-        func updateNSView(_ webView: WKWebView, context: Context) {
-            context.coordinator.onScrollProgressChanged = onScrollProgressChanged
-            if webView.appearance?.name != appearance?.name {
-                webView.appearance = appearance
-            }
-            webView.underPageBackgroundColor = backgroundColor
-            context.coordinator.update(html: html, into: webView)
-        }
+                        config.userContentController = userContentController
+                        config.preferences.isElementFullscreenEnabled = false
+                        
+                        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 640, height: 480), configuration: config)
+                        let resolvedAppearance = appearance ?? NSApp.effectiveAppearance
+                        webView.autoresizingMask = [.width, .height]
+                        webView.navigationDelegate = context.coordinator
+                        webView.appearance = resolvedAppearance
+                        resolvedAppearance.performAsCurrentDrawingAppearance {
+                            webView.underPageBackgroundColor = backgroundColor
+                        }
+                        context.coordinator.loadInitial(html: html, into: webView)
+                        return webView
+                    }
+                    
+                    func updateNSView(_ nsView: WKWebView, context: Context) {
+                        context.coordinator.onScrollProgressChanged = onScrollProgressChanged
+                        let resolvedAppearance = appearance ?? NSApp.effectiveAppearance
+                        if nsView.appearance?.name != resolvedAppearance.name {
+                            nsView.appearance = resolvedAppearance
+                        }
+                        resolvedAppearance.performAsCurrentDrawingAppearance {
+                            nsView.underPageBackgroundColor = backgroundColor
+                        }
+                        context.coordinator.update(html: html, into: nsView)
+                    }
         
         static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
             webView.configuration.userContentController.removeScriptMessageHandler(forName: "valentineScroll")

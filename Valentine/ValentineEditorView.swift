@@ -12,6 +12,7 @@ struct ValentineEditorView: View {
     var fileURL: URL? = nil
     var isFocusModeEnabled: Bool = false
     var isPreviewModeEnabled: Bool = false
+    var isRawModeEnabled: Bool = false
     @Binding var scrollProgress: Double
 
     init(
@@ -20,6 +21,7 @@ struct ValentineEditorView: View {
         fileURL: URL? = nil,
         isFocusModeEnabled: Bool = false,
         isPreviewModeEnabled: Bool = false,
+        isRawModeEnabled: Bool = false,
         scrollProgress: Binding<Double> = .constant(0)
     ) {
         self._text = text
@@ -27,10 +29,12 @@ struct ValentineEditorView: View {
         self.fileURL = fileURL
         self.isFocusModeEnabled = isFocusModeEnabled
         self.isPreviewModeEnabled = isPreviewModeEnabled
+        self.isRawModeEnabled = isRawModeEnabled
         self._scrollProgress = scrollProgress
     }
 
     @StateObject private var selectionOverlay = ValentineSelectionOverlayState()
+    @StateObject private var findController = ValentineFindController()
     @ObservedObject private var typography = ValentineTypographySettings.shared
 
     var body: some View {
@@ -40,8 +44,10 @@ struct ValentineEditorView: View {
                 isModified: $isModified,
                 fileURL: fileURL,
                 isPreviewModeEnabled: isPreviewModeEnabled,
+                isRawModeEnabled: isRawModeEnabled,
                 scrollProgress: $scrollProgress,
-                selectionOverlay: selectionOverlay
+                selectionOverlay: selectionOverlay,
+                findController: findController
             )
 
             if !isFocusModeEnabled && !isPreviewModeEnabled && selectionOverlay.titlebarHeight > 0 && selectionOverlay.titlebarGlassOpacity > 0.001 {
@@ -53,8 +59,28 @@ struct ValentineEditorView: View {
                 .zIndex(10)
             }
 
+            if findController.isPresented && !isPreviewModeEnabled {
+                HStack {
+                    Spacer()
+                    ValentineFindReplaceBar(controller: findController)
+                }
+                .padding(.top, isFocusModeEnabled ? 20 : max(52, selectionOverlay.titlebarHeight + 8))
+                .padding(.trailing, 18)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+                .zIndex(30)
+            }
+
             bottomPaletteOverlay
         }
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: findController.isPresented)
+        .modifier(
+            ValentineFindEventsModifier(
+                findController: findController,
+                text: text,
+                fileURL: fileURL,
+                isPreviewModeEnabled: isPreviewModeEnabled
+            )
+        )
         .overlay(alignment: .bottomTrailing) {
             if !isPreviewModeEnabled {
                 ValentineEditorStatusHUD(text: text)
@@ -65,7 +91,7 @@ struct ValentineEditorView: View {
     }
 
     private var bottomPaletteOverlay: some View {
-        let isBarVisible = typography.isFormattingBarVisible && !isPreviewModeEnabled
+        let isBarVisible = typography.isFormattingBarVisible && !isPreviewModeEnabled && !isRawModeEnabled
 
         return VStack {
             Spacer()
@@ -90,15 +116,57 @@ struct ValentineEditorView: View {
     }
 }
 
+private struct ValentineFindEventsModifier: ViewModifier {
+    @ObservedObject var findController: ValentineFindController
+    let text: String
+    let fileURL: URL?
+    let isPreviewModeEnabled: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .valentineShowFind)) { _ in
+                guard !isPreviewModeEnabled else { return }
+                findController.open(showReplace: false)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .valentineShowFindAndReplace)) { _ in
+                guard !isPreviewModeEnabled else { return }
+                findController.open(showReplace: true)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .valentineFindNext)) { _ in
+                guard !isPreviewModeEnabled else { return }
+                findController.findNext()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .valentineFindPrevious)) { _ in
+                guard !isPreviewModeEnabled else { return }
+                findController.findPrevious()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .valentineUseSelectionForFind)) { _ in
+                guard !isPreviewModeEnabled else { return }
+                findController.useSelectionForFind()
+            }
+            .onChange(of: text) { _, _ in
+                if findController.isPresented {
+                    findController.refreshMatches(selectNearestToCaret: false)
+                }
+            }
+            .onChange(of: fileURL) { _, _ in
+                if findController.isPresented {
+                    findController.refreshMatches(selectNearestToCaret: true)
+                }
+            }
+    }
+}
+
 private struct ValentineEditorRepresentable: NSViewRepresentable {
     @Binding var text: String
     @Binding var isModified: Bool
     var fileURL: URL? = nil
     var isPreviewModeEnabled: Bool
+    var isRawModeEnabled: Bool
     @Binding var scrollProgress: Double
     @ObservedObject var selectionOverlay: ValentineSelectionOverlayState
+    @ObservedObject var findController: ValentineFindController
     @ObservedObject var typography = ValentineTypographySettings.shared
-    @FocusedValue(\.textView) private var focusedTextView
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
@@ -111,7 +179,13 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
     fileprivate func makeDefaultParagraphStyle(for snapshot: ValentineTypographySnapshot) -> NSMutableParagraphStyle {
         let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.lineSpacing = snapshot.lineSpacing
+        let baseFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
+        let naturalHeight = ceil(baseFont.ascender - baseFont.descender + baseFont.leading)
+        let targetLineHeight = naturalHeight + snapshot.lineSpacing
+
+        paragraphStyle.minimumLineHeight = targetLineHeight
+        paragraphStyle.maximumLineHeight = targetLineHeight
+        paragraphStyle.lineSpacing = 0
         paragraphStyle.paragraphSpacing = snapshot.paragraphSpacing
         paragraphStyle.firstLineHeadIndent = snapshot.firstLineIndentPoints
         paragraphStyle.lineBreakMode = .byWordWrapping
@@ -123,12 +197,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             guard let window = textView?.window else { return }
             if !window.styleMask.contains(.fullSizeContentView) {
                 window.styleMask.insert(.fullSizeContentView)
-            }
-            if window.appearance?.name != snapshot.appearance?.name {
-                window.appearance = snapshot.appearance
-            }
-            if window.backgroundColor != snapshot.backgroundColor {
-                window.backgroundColor = snapshot.backgroundColor
             }
             if !window.titlebarAppearsTransparent {
                 window.titlebarAppearsTransparent = true
@@ -163,14 +231,17 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         in scrollView: NSScrollView
     ) {
         let paragraphStyle = makeDefaultParagraphStyle(for: snapshot)
-        let linkColor = snapshot.usesThemedAccents ? snapshot.accentColor : snapshot.syntaxColor
 
+        textView.appearance = snapshot.appearance
         textView.maxColumnWidth = snapshot.maxColumnWidth
         textView.editorBackgroundColor = snapshot.backgroundColor
         textView.defaultParagraphStyle = paragraphStyle
         textView.insertionPointColor = snapshot.insertionPointColor
+        if !TableRenderer.isLocationInsideTable(textView.selectedRange().location, in: textView) {
+            textView.selectedTextAttributes = [.backgroundColor: ValentinePalette.selectionFillNS]
+        }
         textView.linkTextAttributes = [
-            .foregroundColor: linkColor,
+            .foregroundColor: ValentinePalette.linkNS,
             .underlineStyle: NSUnderlineStyle.single.rawValue,
             .cursor: NSCursor.pointingHand
         ]
@@ -181,15 +252,19 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         var typing = textView.typingAttributes
         typing[.paragraphStyle] = paragraphStyle
-        typing[.font] = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+        typing[.font] = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
         typing[.foregroundColor] = snapshot.textColor
+        typing[.baselineOffset] = round(snapshot.lineSpacing / 2.0)
         textView.typingAttributes = typing
 
         textView.isTypewriterScrollingEnabled = snapshot.isTypewriterScrollingEnabled
 
         if let storage = textView.textStorage, storage.length > 0 {
-            storage.edited(.editedAttributes, range: NSRange(location: 0, length: storage.length), changeInLength: 0)
-        }
+                  let fullRange = NSRange(location: 0, length: storage.length)
+                  storage.edited(.editedAttributes, range: fullRange, changeInLength: 0)
+                  textView.layoutManager?.invalidateGlyphs(forCharacterRange: fullRange, changeInLength: 0, actualCharacterRange: nil)
+                  textView.layoutManager?.invalidateLayout(forCharacterRange: fullRange, actualCharacterRange: nil)
+              }
         textView.needsLayout = true
         textView.needsDisplay = true
     }
@@ -207,6 +282,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textContainer: existingContainer
         )
         textView.activeDocumentURL = fileURL
+        findController.textView = textView
         textView.onToggleHeadingFold = { [weak textView, weak coordinator = context.coordinator] viewPoint in
             guard let textView, let coordinator else { return false }
             return coordinator.toggleHeadingFold(at: viewPoint, in: textView)
@@ -230,9 +306,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textView.updateImageResizeHandles()
         }
         scrollView.documentView = textView
+        textView.wantsLayer = false
 
         let currentTypography = typography.snapshot
-        let accentColor = currentTypography.accentColor
         context.coordinator.isFrenchQuotesEnabled = currentTypography.isFrenchQuotesEnabled
         context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
         context.coordinator.isSmartEllipsisEnabled = currentTypography.isSmartEllipsisEnabled
@@ -271,11 +347,15 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
 
         textView.textContainerInset = NSSize(width: 0, height: 28)
-        textView.insertionPointColor = accentColor
+        textView.insertionPointColor = currentTypography.insertionPointColor
+        textView.selectedTextAttributes = [.backgroundColor: ValentinePalette.selectionFillNS]
         textView.drawsBackground = false
         textView.backgroundColor = .clear
 
         applyTypography(currentTypography, to: textView, in: scrollView)
+
+        textView.isRawModeEnabled = isRawModeEnabled
+        context.coordinator.highlighter.isRawModeEnabled = isRawModeEnabled
 
         textView.string = text
         if let storage = textView.textStorage {
@@ -314,9 +394,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.updateFileURL(fileURL)
         guard let textView = nsView.documentView as? ValentineTextView else { return }
         textView.activeDocumentURL = fileURL
+        findController.textView = textView
 
-        // Ne jamais interrompre une touche morte ou une composition clavier en cours (^, ¨, `, etc.)
-        if textView.hasMarkedText() {
+        if !fileChanged && textView.hasMarkedText() {
             return
         }
 
@@ -327,6 +407,10 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
 
         let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
+        let rawModeChanged = textView.isRawModeEnabled != isRawModeEnabled
+            || context.coordinator.highlighter.isRawModeEnabled != isRawModeEnabled
+        let appearanceChanged = textView.appearance?.name != currentTypography.appearance?.name
+            || nsView.appearance?.name != currentTypography.appearance?.name
 
         let textChanged: Bool
         if !fileChanged,
@@ -343,50 +427,60 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             textView.window?.makeFirstResponder(textView)
         }
 
-        let linkColor = typography.snapshot.usesThemedAccents ? typography.snapshot.accentColor : typography.snapshot.syntaxColor
         textView.linkTextAttributes = [
-            .foregroundColor: linkColor,
+            .foregroundColor: ValentinePalette.linkNS,
             .underlineStyle: NSUnderlineStyle.single.rawValue,
             .cursor: NSCursor.pointingHand
         ]
 
-        guard typographyChanged || textChanged else { return }
+        guard fileChanged || typographyChanged || appearanceChanged || textChanged || rawModeChanged else { return }
 
         context.coordinator.isUpdatingFromSwiftUI = true
         defer { context.coordinator.isUpdatingFromSwiftUI = false }
 
         if fileChanged {
             HeadingRenderer.clearCollapsedState(in: textView)
+            context.coordinator.resetForOpenedDocument()
         }
 
-        if typographyChanged {
-            applyTypography(currentTypography, to: textView, in: nsView)
-            if let storage = textView.textStorage {
-                context.coordinator.highlighter.highlight(
-                    storage,
-                    selectedRange: textView.selectedRange(),
-                    editorColumnWidth: currentTypography.maxColumnWidth,
-                    documentURL: fileURL,
-                    in: textView,
-                    onAsyncImageReady: { [weak textView] in
-                        textView?.needsDisplay = true
-                        textView?.updateImageResizeHandles()
-                    }
-                )
-            }
-            scheduleWindowAppearanceUpdate(currentTypography, for: textView)
+        if rawModeChanged {
+            textView.isRawModeEnabled = isRawModeEnabled
+            context.coordinator.highlighter.isRawModeEnabled = isRawModeEnabled
         }
 
-        if textChanged {
+        if typographyChanged || appearanceChanged || rawModeChanged {
+                  applyTypography(currentTypography, to: textView, in: nsView)
+                  if let storage = textView.textStorage, storage.length > 0 {
+                      let fullRange = NSRange(location: 0, length: storage.length)
+                      context.coordinator.highlighter.highlight(
+                          storage,
+                          editedRange: fullRange,
+                          selectedRange: textView.selectedRange(),
+                          editorColumnWidth: currentTypography.maxColumnWidth,
+                          documentURL: fileURL,
+                          in: textView,
+                          onAsyncImageReady: { [weak textView] in
+                              textView?.needsDisplay = true
+                              textView?.updateImageResizeHandles()
+                          }
+                      )
+                      textView.layoutManager?.invalidateDisplay(forCharacterRange: fullRange)
+                  }
+                  scheduleWindowAppearanceUpdate(currentTypography, for: textView)
+              }
+
+        if fileChanged || textChanged {
             let currentSelection = textView.selectedRange()
-            textView.string = text
+            if textView.string != text {
+                textView.string = text
+            }
 
             let nsLen = (textView.string as NSString).length
             let safeLocation = fileChanged ? 0 : min(currentSelection.location, nsLen)
             let safeRange = NSRange(location: safeLocation, length: 0)
             textView.setSelectedRange(safeRange)
 
-            if let storage = textView.textStorage {
+            if let storage = textView.textStorage, storage.length > 0 {
                 let visibleCap = NSRange(location: 0, length: min(nsLen, 6_000))
                 context.coordinator.highlighter.highlight(
                     storage,
@@ -397,15 +491,30 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                     in: textView,
                     onAsyncImageReady: { [weak textView] in
                         textView?.needsDisplay = true
+                        textView?.updateImageResizeHandles()
                     }
                 )
             }
 
+            if let layoutManager = textView.layoutManager, let textContainer = textView.textContainer {
+                let origin = textView.textContainerOrigin
+                let visibleRect = textView.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)
+                layoutManager.ensureLayout(forBoundingRect: visibleRect, in: textContainer)
+            }
+
+            textView.updateCenteredColumnInset()
+            textView.updateNativeInsertionIndicatorVisibility()
+            textView.updateImageResizeHandles()
+            textView.updateTableCellHandle()
+
             if fileChanged {
                 textView.scrollRangeToVisible(safeRange)
+                textView.window?.makeFirstResponder(textView)
             }
             textView.centerCurrentLineIfNeeded(animated: false)
+            textView.needsLayout = true
             textView.needsDisplay = true
+            context.coordinator.notifyDocumentReloaded(for: textView)
         }
 
         DispatchQueue.main.async { [weak textView] in
@@ -431,6 +540,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         private var selectionNotificationWorkItem: DispatchWorkItem?
         private var navigationObserver: NSObjectProtocol?
+        private var tagHighlightObserver: NSObjectProtocol?
         private var replaceDocumentObserver: NSObjectProtocol?
         private var insertImageObserver: NSObjectProtocol?
         private var boundsObserver: NSObjectProtocol?
@@ -540,6 +650,21 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 textView.needsDisplay = true
             }
 
+            tagHighlightObserver = NotificationCenter.default.addObserver(
+                forName: .valentineHighlightTagOccurrence,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let self,
+                      let valentineTextView = self.activeTextView as? ValentineTextView,
+                      let window = valentineTextView.window,
+                      window.isKeyWindow || window.isMainWindow,
+                      let rangeValue = notification.object as? NSValue else {
+                    return
+                }
+                valentineTextView.flashTagPill(at: rangeValue.rangeValue)
+            }
+
             replaceDocumentObserver = NotificationCenter.default.addObserver(
                 forName: .valentineReplaceDocumentText,
                 object: nil,
@@ -611,6 +736,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             if let navigationObserver {
                 NotificationCenter.default.removeObserver(navigationObserver)
             }
+            if let tagHighlightObserver {
+                NotificationCenter.default.removeObserver(tagHighlightObserver)
+            }
             if let replaceDocumentObserver {
                 NotificationCenter.default.removeObserver(replaceDocumentObserver)
             }
@@ -621,12 +749,12 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
         private func handleSystemAppearanceChange() {
             let snapshot = parent.typography.snapshot
-            guard !snapshot.isRetroTerminal,
-                  let textView = activeTextView as? ValentineTextView,
+            guard let textView = activeTextView as? ValentineTextView,
                   let scrollView = textView.enclosingScrollView else {
                 return
             }
 
+            textView.appearance = snapshot.appearance
             parent.applyTypography(snapshot, to: textView, in: scrollView)
             parent.scheduleWindowAppearanceUpdate(snapshot, for: textView)
 
@@ -709,6 +837,15 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                     self.highlightVisibleRange(in: textView)
                 }
             }
+        }
+
+        func resetForOpenedDocument() {
+            previousCaretLineRange = nil
+            lastEditorEmittedText = nil
+        }
+
+        func notifyDocumentReloaded(for textView: NSTextView) {
+            postSelectionChangeImmediately(for: textView)
         }
 
         private func publishScrollProgress(for textView: NSTextView) {
@@ -811,11 +948,12 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                        lineFont.pointSize > 1.0 {
                         targetFont = lineFont
                     } else {
-                        targetFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
-                    }
-                } else {
-                    targetFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
-                }
+                                          targetFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
+                                      }
+                                  } else {
+                                      targetFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
+                                  }
+            
                 if (typing[.font] as? NSFont) != targetFont {
                     typing[.font] = targetFont
                     textView.typingAttributes = typing
@@ -884,7 +1022,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 }
             }
 
-            if isSmartEmDashEnabled, replacementString == " " {
+            if isSmartEmDashEnabled, (replacementString == " " || replacementString == "\n") {
                 let fullText = textStorage.string
                 let nsText = fullText as NSString
                 let loc = affectedCharRange.location
@@ -897,22 +1035,29 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 if (2...4).contains(hyphenCount),
                    !isLocationInsideCode(loc, in: fullText, nsText: nsText),
                    !isTableLine(at: loc, in: nsText) {
-                    let replacement: String
-                    switch hyphenCount {
-                    case 2:
-                        replacement = "– "
-                    case 3:
-                        replacement = "— "
-                    default: // 4
-                        replacement = "---- \n"
-                    }
+                    if hyphenCount == 4 {
+                        let lineRange = nsText.lineRange(for: NSRange(location: loc, length: 0))
+                        let prefixBeforeHyphens = nsText.substring(
+                            with: NSRange(location: lineRange.location, length: (loc - hyphenCount) - lineRange.location)
+                        )
+                        let isValidRulePrefix = prefixBeforeHyphens.allSatisfy { $0 == " " || $0 == "\t" || $0 == ">" }
+                        guard isValidRulePrefix else { return true }
 
-                    let targetRange = NSRange(
-                        location: loc - hyphenCount,
-                        length: affectedCharRange.length + hyphenCount
-                    )
-                    applyTypographicReplacement(replacement, to: targetRange, in: textView, textStorage: textStorage)
-                    return false
+                        let targetRange = NSRange(
+                            location: loc - hyphenCount,
+                            length: affectedCharRange.length + hyphenCount
+                        )
+                        applyTypographicReplacement("----\n\n", to: targetRange, in: textView, textStorage: textStorage)
+                        return false
+                    } else if replacementString == " " {
+                        let replacement = (hyphenCount == 2) ? "– " : "— "
+                        let targetRange = NSRange(
+                            location: loc - hyphenCount,
+                            length: affectedCharRange.length + hyphenCount
+                        )
+                        applyTypographicReplacement(replacement, to: targetRange, in: textView, textStorage: textStorage)
+                        return false
+                    }
                 }
             }
 
@@ -1038,7 +1183,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             guard let textView = notification.object as? NSTextView else { return }
             let selection = textView.selectedRange()
 
-            // Laisser AppKit terminer la composition de la touche morte (^, ¨, `) avant de modifier les attributs du textStorage
             if textView.hasMarkedText() {
                 return
             }
@@ -1070,7 +1214,11 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             selectionNotificationWorkItem = nil
             NotificationCenter.default.post(
                 name: .valentineEditorSelectionDidChange,
-                object: textView.selectedRange().location
+                object: nil,
+                userInfo: [
+                    "location": textView.selectedRange().location,
+                    "text": textView.string
+                ]
             )
         }
 
@@ -1167,18 +1315,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 clipView.setBoundsOrigin(NSPoint(x: savedOrigin.x, y: clampedY))
                 scrollView.reflectScrolledClipView(clipView)
             }
-        }
-
-        func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-            if let url = link as? URL {
-                NSWorkspace.shared.open(url)
-                return true
-            }
-            if let urlString = link as? String, let url = URL(string: urlString) {
-                NSWorkspace.shared.open(url)
-                return true
-            }
-            return false
         }
     }
 }

@@ -88,7 +88,6 @@ final class ValentineImageResizeHandleView: NSView {
     func updateAppearance() {
         let settings = ValentineTypographySettings.shared
         let colors = ValentineFloatingHandlePalette.colors(
-            preset: settings.backgroundPreset,
             accent: settings.snapshot.accentColor,
             isHovered: isPointerInside,
             isActive: isDragging

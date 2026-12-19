@@ -7,7 +7,6 @@ struct ValentineLeftSidebarView: View {
     }
 
     @ObservedObject private var workspace = ValentineWorkspaceManager.shared
-    @ObservedObject private var typography = ValentineTypographySettings.shared
     let activeFileURL: URL?
     let onSelectFile: (URL) -> Void
     let onItemRenamed: (URL, URL) -> Void
@@ -23,16 +22,11 @@ struct ValentineLeftSidebarView: View {
     @State private var itemPendingDeletion: ValentineFileNode?
 
     static var accentColor: Color {
-        let settings = ValentineTypographySettings.shared
-        return settings.backgroundPreset == .system
-            ? .accentColor
-            : Color(nsColor: settings.snapshot.accentColor)
+        Color.accentColor
     }
 
     private var themeAccentColor: Color {
-        typography.backgroundPreset == .system
-            ? .accentColor
-            : Color(nsColor: typography.snapshot.accentColor)
+        Color.accentColor
     }
 
     private var activeCreationDirectory: URL? {
@@ -56,14 +50,15 @@ struct ValentineLeftSidebarView: View {
 
         return rootURL
     }
-    
+
     private var exportableActiveFileURL: URL? {
-            guard let url = activeFileURL,
-                  !ValentineImageStore.isSupportedImageURL(url) else {
-                return nil
-            }
-            return url
+        guard let url = activeFileURL,
+              !ValentineImageStore.isSupportedImageURL(url),
+              !ValentineWorkspaceManager.isExportedDocumentURL(url) else {
+            return nil
         }
+        return url
+    }
 
     var body: some View {
         Group {
@@ -73,8 +68,8 @@ struct ValentineLeftSidebarView: View {
                 emptyStateView
             }
         }
+        .background(Color(nsColor: .windowBackgroundColor))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .tint(themeAccentColor)
         .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
         .onChange(of: workspace.rootFolderURL) { _, _ in
             expandedFolderIDs.removeAll()
@@ -139,14 +134,6 @@ struct ValentineLeftSidebarView: View {
 
                     Menu {
                         Button {
-                            workspace.chooseRootFolder()
-                        } label: {
-                            Label("Choisir un dossier racine…", systemImage: "folder")
-                        }
-
-                        Divider()
-
-                        Button {
                             startInlineCreation(isDirectory: false)
                         } label: {
                             Label("Nouveau fichier", systemImage: "doc.badge.plus")
@@ -201,28 +188,35 @@ struct ValentineLeftSidebarView: View {
                         }
 
                         Divider()
-                        
-                        Menu {
-                                Button {
-                                    if let fileURL = exportableActiveFileURL {
-                                        ValentineDocumentExporter.shared.exportFile(at: fileURL, format: .html)
-                                    }
-                                } label: {
-                                    Label("HTML…", systemImage: "doc.richtext")
-                                }
 
-                                Button {
-                                    if let fileURL = exportableActiveFileURL {
-                                        ValentineDocumentExporter.shared.exportFile(at: fileURL, format: .pdf)
-                                                        }
-                                } label: {
-                                                        Label("PDF…", systemImage: "doc.fill")
-                                                    }
+                        Menu {
+                            Button {
+                                if let fileURL = exportableActiveFileURL {
+                                    ValentineDocumentExporter.shared.exportFile(at: fileURL, format: .html)
+                                }
                             } label: {
-                                Label("Exporter", systemImage: "square.and.arrow.up")
-                                                }
-                                                .disabled(exportableActiveFileURL == nil)
-                        
+                                Label("HTML…", systemImage: "doc.richtext")
+                            }
+
+                            Button {
+                                if let fileURL = exportableActiveFileURL {
+                                    ValentineDocumentExporter.shared.exportFile(at: fileURL, format: .pdf)
+                                }
+                            } label: {
+                                Label("PDF…", systemImage: "doc.fill")
+                            }
+                        } label: {
+                            Label("Exporter", systemImage: "square.and.arrow.up")
+                        }
+                        .disabled(exportableActiveFileURL == nil)
+
+                        Divider()
+
+                        Button {
+                            workspace.chooseRootFolder()
+                        } label: {
+                            Label("Choisir un dossier racine…", systemImage: "folder")
+                        }
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 12, weight: .semibold))
@@ -246,7 +240,7 @@ struct ValentineLeftSidebarView: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
 
-                        Text("Formats pris en charge : .md, .markdown, .txt, .jpg et .png")
+                        Text("Formats pris en charge : .md, .markdown, .txt, .html, .pdf, .jpg et .png")
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
                             .multilineTextAlignment(.center)
@@ -447,7 +441,6 @@ struct ValentineLeftSidebarView: View {
 // MARK: - Ligne de création inline
 
 private struct ValentineInlineCreationRow: View {
-    @ObservedObject private var typography = ValentineTypographySettings.shared
     let isDirectory: Bool
     let depth: Int
     @Binding var draft: String
@@ -457,9 +450,7 @@ private struct ValentineInlineCreationRow: View {
     @FocusState private var isFieldFocused: Bool
 
     private var rowAccentColor: Color {
-        typography.backgroundPreset == .system
-            ? .accentColor
-            : Color(nsColor: typography.snapshot.accentColor)
+        Color.accentColor
     }
 
     var body: some View {
@@ -619,7 +610,6 @@ private struct ValentineFileBranchView: View {
 
 private struct ValentineFileRowView: View {
     @ObservedObject private var workspace = ValentineWorkspaceManager.shared
-    @ObservedObject private var typography = ValentineTypographySettings.shared
     let node: ValentineFileNode
     let depth: Int
     let isExpanded: Bool
@@ -636,42 +626,63 @@ private struct ValentineFileRowView: View {
     @State private var isHovering = false
     @FocusState private var isRenameFieldFocused: Bool
 
+    private var isExportedDocument: Bool {
+        ValentineWorkspaceManager.isExportedDocumentURL(node.url)
+    }
+
     private var fileIconName: String {
-        ValentineImageStore.isSupportedImageURL(node.url) ? "photo" : "doc.text"
+        if ValentineImageStore.isSupportedImageURL(node.url) {
+            return "photo"
+        }
+        if ValentineWorkspaceManager.isPDFFileURL(node.url) {
+            return "doc.fill"
+        }
+        if ValentineWorkspaceManager.isHTMLFileURL(node.url) {
+            return "doc.richtext"
+        }
+        return "doc.text"
     }
 
     private var rowAccentColor: Color {
-        typography.backgroundPreset == .system
-            ? .accentColor
-            : Color(nsColor: typography.snapshot.accentColor)
+        Color.accentColor
+    }
+
+    private var rowLabelColor: Color {
+        if isActive && !node.isDirectory {
+            return rowAccentColor
+        }
+        if !node.isDirectory && isExportedDocument {
+            return .secondary
+        }
+        return .primary
     }
 
     var body: some View {
-            HStack(spacing: 6) {
-                if node.isDirectory {
-                    Button(action: onToggleExpand) {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                            .frame(width: 10, height: 18)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    Image(systemName: isExpanded ? "folder.fill" : "folder")
-                        .font(.system(size: 11))
-                        .foregroundStyle(isActive ? rowAccentColor : .secondary)
-                        .frame(width: 14)
-                } else {
-                    Spacer()
-                        .frame(width: 10)
-
-                    Image(systemName: fileIconName)
-                        .font(.system(size: 11))
-                        .foregroundStyle(isActive ? rowAccentColor : .secondary)
-                        .frame(width: 14)
+        HStack(spacing: 6) {
+            if node.isDirectory {
+                Button(action: onToggleExpand) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .frame(width: 10, height: 18)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+
+                Image(systemName: isExpanded ? "folder.fill" : "folder")
+                    .font(.system(size: 11))
+                    .foregroundStyle(isActive ? rowAccentColor : .secondary)
+                    .frame(width: 14)
+            } else {
+                Spacer()
+                    .frame(width: 10)
+
+                Image(systemName: fileIconName)
+                    .font(.system(size: 11))
+                    .foregroundStyle(isActive ? rowAccentColor : .secondary)
+                    .frame(width: 14)
+            }
 
             if isRenaming {
                 TextField("", text: $renameDraft)
@@ -709,7 +720,7 @@ private struct ValentineFileRowView: View {
                     HStack(spacing: 0) {
                         Text(workspace.showFileExtensions ? node.name : node.displayName)
                             .font(.system(size: 12, weight: isActive && !node.isDirectory ? .semibold : .regular))
-                            .foregroundStyle(isActive && !node.isDirectory ? rowAccentColor : .primary)
+                            .foregroundStyle(rowLabelColor)
                             .lineLimit(1)
                             .truncationMode(.tail)
 
@@ -732,7 +743,9 @@ private struct ValentineFileRowView: View {
             isHovering = hovering
         }
         .contextMenu {
-            if !node.isDirectory && !ValentineImageStore.isSupportedImageURL(node.url) {
+            if !node.isDirectory
+                && !ValentineImageStore.isSupportedImageURL(node.url)
+                && !ValentineWorkspaceManager.isExportedDocumentURL(node.url) {
                 Menu {
                     Button {
                         ValentineDocumentExporter.shared.exportFile(at: node.url, format: .html)

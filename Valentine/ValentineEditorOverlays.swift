@@ -97,10 +97,9 @@ final class ValentineSelectionOverlayState: ObservableObject {
     }
 }
 
-// MARK: - Style unifié des surfaces flottantes selon le thème actif
+// MARK: - Style unifié des surfaces flottantes Valentine
 
 private struct ValentineFloatingChromeStyle {
-    let isSystem: Bool
     let fillColor: Color
     let borderColor: Color
     let textColor: Color
@@ -114,123 +113,24 @@ private struct ValentineFloatingChromeStyle {
     let shadowOpacity: Double
 
     init(typography: ValentineTypographySettings) {
-        let preset = typography.backgroundPreset
         let snapshot = typography.snapshot
         let accent = Color(nsColor: snapshot.accentColor)
-        self.isSystem = (preset == .system)
         self.accentColor = accent
-
-        switch preset {
-        case .dosBlue:
-            let dosBg = Color(red: 0.0, green: 0.0, blue: 0.667)
-            let yellowHighlight = Color(red: 1.0, green: 1.0, blue: 0.333)
-            self.fillColor = snapshot.floatingBarBackgroundColor
-            self.borderColor = snapshot.floatingBarBorderColor
-            self.textColor = Color(nsColor: snapshot.textColor)
-            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
-            self.hoverFillColor = accent
-            self.hoverIconColor = dosBg
-            self.activeFillColor = yellowHighlight
-            self.activeIconColor = dosBg
-            self.dividerOpacity = 0.55
-            self.shadowOpacity = 0.35
-
-        case .wordStar:
-            let wsBlack = Color.black
-            self.fillColor = snapshot.floatingBarBackgroundColor
-            self.borderColor = snapshot.floatingBarBorderColor
-            self.textColor = Color(nsColor: snapshot.textColor)
-            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
-            self.hoverFillColor = Color(white: 0.84)
-            self.hoverIconColor = wsBlack
-            self.activeFillColor = accent
-            self.activeIconColor = wsBlack
-            self.dividerOpacity = 0.55
-            self.shadowOpacity = 0.35
-
-        case .greenPhosphor:
-            let crtBg = Color(red: 0.020, green: 0.047, blue: 0.024)
-            let phosphor = Color(red: 0.200, green: 1.0, blue: 0.400)
-            self.fillColor = snapshot.floatingBarBackgroundColor
-            self.borderColor = snapshot.floatingBarBorderColor
-            self.textColor = Color(nsColor: snapshot.textColor)
-            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
-            self.hoverFillColor = phosphor
-            self.hoverIconColor = crtBg
-            self.activeFillColor = accent
-            self.activeIconColor = crtBg
-            self.dividerOpacity = 0.55
-            self.shadowOpacity = 0.35
-
-        case .amberTerminal:
-            let crtBg = Color(red: 0.059, green: 0.035, blue: 0.008)
-            let amber = Color(red: 1.0, green: 0.690, blue: 0.0)
-            self.fillColor = snapshot.floatingBarBackgroundColor
-            self.borderColor = snapshot.floatingBarBorderColor
-            self.textColor = Color(nsColor: snapshot.textColor)
-            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
-            self.hoverFillColor = amber
-            self.hoverIconColor = crtBg
-            self.activeFillColor = accent
-            self.activeIconColor = crtBg
-            self.dividerOpacity = 0.55
-            self.shadowOpacity = 0.35
-
-        case .macintosh1984:
-            self.fillColor = snapshot.floatingBarBackgroundColor
-            self.borderColor = snapshot.floatingBarBorderColor
-            self.textColor = Color(nsColor: snapshot.textColor)
-            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
-            self.hoverFillColor = .black
-            self.hoverIconColor = .white
-            self.activeFillColor = .black
-            self.activeIconColor = .white
-            self.dividerOpacity = 0.38
-            self.shadowOpacity = 0.12
-
-        case .valentine:
-            self.fillColor = snapshot.floatingBarBackgroundColor
-            self.borderColor = snapshot.floatingBarBorderColor
-            self.textColor = Color(nsColor: snapshot.textColor)
-            self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
-            self.hoverFillColor = accent
-            self.hoverIconColor = .white
-            self.activeFillColor = accent
-            self.activeIconColor = .white
-            self.dividerOpacity = 0.38
-            self.shadowOpacity = 0.12
-
-        case .system:
-        // Effet vidéo inverse dynamique (noir sur blanc en mode clair, blanc sur noir en mode sombre)
-            let inverseBg = Color(nsColor: .labelColor)
-            let inverseFg = Color(nsColor: .windowBackgroundColor)
-
-            self.fillColor = Color(nsColor: .windowBackgroundColor)
-            self.borderColor = Color(nsColor: .separatorColor)
-            self.textColor = .primary
-            self.secondaryTextColor = .secondary
-            self.hoverFillColor = inverseBg.opacity(0.85)
-            self.hoverIconColor = inverseFg
-            self.activeFillColor = inverseBg
-            self.activeIconColor = inverseFg
-            self.dividerOpacity = 0.35
-            self.shadowOpacity = 0.14
-        }
+        self.fillColor = snapshot.floatingBarBackgroundColor
+        self.borderColor = snapshot.floatingBarBorderColor
+        self.textColor = Color(nsColor: snapshot.textColor)
+        self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
+        self.hoverFillColor = accent
+        self.hoverIconColor = Color(nsColor: snapshot.backgroundColor)
+        self.activeFillColor = accent
+        self.activeIconColor = Color(nsColor: snapshot.backgroundColor)
+        self.dividerOpacity = 0.38
+        self.shadowOpacity = 0.12
     }
 }
 
-
-
 struct ValentineEmptyEditorView: View {
     @ObservedObject private var typography = ValentineTypographySettings.shared
-
-    private let olivettiRed = Color(red: 0.85, green: 0.18, blue: 0.16)
-
-    private var keycapNSImage: NSImage? {
-        NSImage(named: "ValentineKeyIcon")
-            ?? NSImage(named: "icon_1024")
-            ?? NSApp.applicationIconImage
-    }
 
     var body: some View {
         let snapshot = typography.snapshot
@@ -239,32 +139,13 @@ struct ValentineEmptyEditorView: View {
             Color(nsColor: snapshot.backgroundColor)
                 .ignoresSafeArea()
 
-            VStack(spacing: 22) {
-                if let image = keycapNSImage {
-                    Image(nsImage: image)
-                        .resizable()
-                        .interpolation(.high)
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 96, height: 96)
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .shadow(
-                            color: Color.black.opacity(0.28),
-                            radius: 14,
-                            x: 0,
-                            y: 8
-                        )
-                        .accessibilityHidden(true)
-                }
-
-                VStack(spacing: 8) {
-                    Text("VALENTINE")
-                        .font(Font(snapshot.fontFamily.makeFont(size: 40, weight: .bold)))
-                        .tracking(6)
-                        .foregroundStyle(olivettiRed)
-                        .accessibilityLabel("Valentine")
-                }
-            }
+            Text("VALENTINE")
+                .font(Font(snapshot.fontFamily.makeFont(size: 40, weight: .bold)))
+                .tracking(6)
+                .foregroundStyle(ValentinePalette.olivettiRed)
+                .accessibilityLabel("Valentine")
         }
+        .preferredColorScheme(snapshot.colorScheme)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(ValentineWindowChromeConfigurator(snapshot: snapshot))
     }
@@ -360,24 +241,15 @@ struct ValentineFocusModeExitButton: View {
                 .foregroundStyle(isHovered ? style.accentColor : style.textColor)
                 .frame(width: 34, height: 34)
                 .background {
-                    if style.isSystem {
-                        GlassEffectContainer(spacing: 4) {
+                    Circle()
+                        .fill(style.fillColor)
+                        .overlay(
                             Circle()
-                                .fill(.clear)
-                                .glassEffect(.regular.interactive(), in: .circle)
-                        }
-                        .allowsHitTesting(false)
-                    } else {
-                        Circle()
-                            .fill(style.fillColor)
-                            .overlay(
-                                Circle()
-                                    .strokeBorder(
-                                        isHovered ? style.accentColor : style.borderColor,
-                                        lineWidth: 1
-                                    )
-                            )
-                    }
+                                .strokeBorder(
+                                    isHovered ? style.accentColor : style.borderColor,
+                                    lineWidth: 1
+                                )
+                        )
                 }
                 .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 10, x: 0, y: 4)
                 .contentShape(Circle())
@@ -506,21 +378,12 @@ struct ValentineBottomFormattingPalette: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background {
-            if style.isSystem {
-                GlassEffectContainer(spacing: 4) {
+            Capsule()
+                .fill(style.fillColor)
+                .overlay(
                     Capsule()
-                        .fill(.clear)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                }
-                .allowsHitTesting(false)
-            } else {
-                Capsule()
-                    .fill(style.fillColor)
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(style.borderColor, lineWidth: 1)
-                    )
-            }
+                        .strokeBorder(style.borderColor, lineWidth: 1)
+                )
         }
         .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 12, x: 0, y: 4)
     }
@@ -605,21 +468,12 @@ private struct ValentineHeadingHoverButton: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 4)
                     .background {
-                        if style.isSystem {
-                            GlassEffectContainer(spacing: 2) {
+                        Capsule()
+                            .fill(style.fillColor)
+                            .overlay(
                                 Capsule()
-                                    .fill(.clear)
-                                    .glassEffect(.regular.interactive(), in: .capsule)
-                            }
-                            .allowsHitTesting(false)
-                        } else {
-                            Capsule()
-                                .fill(style.fillColor)
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(style.borderColor, lineWidth: 1)
-                                )
-                        }
+                                    .strokeBorder(style.borderColor, lineWidth: 1)
+                            )
                     }
                     .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 10, x: 0, y: 4)
 
@@ -742,13 +596,13 @@ private struct ValentinePaletteButton: View {
         .help(help)
     }
 }
-// MARK: - Indicateur discret d'objectif et de Pomodoro (bas droite de l'éditeur)
+
+// MARK: - Indicateur discret d'objectif (bas droite de l'éditeur)
 
 struct ValentineEditorStatusHUD: View {
     let text: String
 
     @ObservedObject private var typography = ValentineTypographySettings.shared
-    @ObservedObject private var pomodoro = ValentinePomodoroTimer.shared
 
     @AppStorage("valentine.goal.isEnabled") private var isGoalEnabled: Bool = true
     @AppStorage("valentine.goal.unit") private var goalUnitRaw: String = ValentineGoalUnit.words.rawValue
@@ -766,16 +620,6 @@ struct ValentineEditorStatusHUD: View {
         ValentineGoalUnit(rawValue: goalUnitRaw) ?? .words
     }
 
-    private var shouldShowPomodoro: Bool {
-        pomodoro.isRunning
-            || pomodoro.isCompletedAlertVisible
-            || pomodoro.remainingSeconds < Int(ValentinePomodoroTimer.defaultDuration)
-    }
-
-    private var isVisible: Bool {
-        isGoalEnabled || shouldShowPomodoro
-    }
-
     var body: some View {
         let style = chrome
         let safeTarget = max(1, goalTarget)
@@ -784,108 +628,49 @@ struct ValentineEditorStatusHUD: View {
         let percentage = Int((rawRatio * 100).rounded(.down))
         let isGoalCompleted = currentCount >= safeTarget
         let goalRingColor = isGoalCompleted ? Color(nsColor: .systemGreen) : style.accentColor
-        let pomodoroColor = pomodoro.isCompletedAlertVisible ? Color(nsColor: .systemGreen) : style.accentColor
 
         Group {
-            if isVisible {
-                HStack(spacing: 10) {
-                    if isGoalEnabled {
-                        HStack(spacing: 6) {
-                            ZStack {
-                                Circle()
-                                    .stroke(style.secondaryTextColor.opacity(0.28), lineWidth: 2.2)
+            if isGoalEnabled {
+                HStack(spacing: 6) {
+                    ZStack {
+                        Circle()
+                            .stroke(style.secondaryTextColor.opacity(0.28), lineWidth: 2.2)
 
-                                Circle()
-                                    .trim(from: 0, to: clampedProgress)
-                                    .stroke(
-                                        goalRingColor,
-                                        style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
-                                    )
-                                    .rotationEffect(.degrees(-90))
-                                    .animation(.easeOut(duration: 0.25), value: clampedProgress)
+                        Circle()
+                            .trim(from: 0, to: clampedProgress)
+                            .stroke(
+                                goalRingColor,
+                                style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .animation(.easeOut(duration: 0.25), value: clampedProgress)
 
-                                if isGoalCompleted {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 7.5, weight: .bold))
-                                        .foregroundStyle(goalRingColor)
-                                }
-                            }
-                            .frame(width: 15, height: 15)
-
-                            Text(isHovered ? "\(currentCount) / \(safeTarget)" : "\(percentage) %")
-                                .font(.system(size: 11, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(isGoalCompleted ? goalRingColor : style.textColor)
+                        if isGoalCompleted {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 7.5, weight: .bold))
+                                .foregroundStyle(goalRingColor)
                         }
-                        .help("Objectif : \(currentCount) / \(safeTarget) \(goalUnit == .words ? "mots" : "signes")")
                     }
+                    .frame(width: 15, height: 15)
 
-                    if isGoalEnabled && shouldShowPomodoro {
-                        Rectangle()
-                            .fill(style.borderColor == .clear ? Color.primary.opacity(0.18) : style.borderColor)
-                            .frame(width: 1, height: 12)
-                    }
-
-                    if shouldShowPomodoro {
-                        Button {
-                            if pomodoro.isCompletedAlertVisible {
-                                pomodoro.reset()
-                            } else {
-                                pomodoro.toggleStartPause()
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                ZStack {
-                                    Circle()
-                                        .stroke(style.secondaryTextColor.opacity(0.28), lineWidth: 2.2)
-
-                                    Circle()
-                                        .trim(from: 0, to: pomodoro.progress)
-                                        .stroke(
-                                            pomodoroColor,
-                                            style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
-                                        )
-                                        .rotationEffect(.degrees(-90))
-                                        .animation(.linear(duration: 0.2), value: pomodoro.progress)
-
-                                    Image(systemName: pomodoro.isCompletedAlertVisible ? "bell.fill" : (pomodoro.isRunning ? "timer" : "pause.fill"))
-                                        .font(.system(size: 7, weight: .bold))
-                                        .foregroundStyle(pomodoroColor)
-                                }
-                                .frame(width: 15, height: 15)
-
-                                Text(pomodoro.isCompletedAlertVisible ? "Terminé" : pomodoro.formattedRemaining)
-                                    .font(.system(size: 11, weight: .medium))
-                                    .monospacedDigit()
-                                    .foregroundStyle(pomodoro.isCompletedAlertVisible ? pomodoroColor : style.textColor)
-                            }
-                            .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .help(pomodoro.isCompletedAlertVisible ? "Session terminée — cliquer pour réinitialiser" : (pomodoro.isRunning ? "Mettre le Pomodoro en pause" : "Reprendre le Pomodoro"))
-                    }
+                    Text(isHovered ? "\(currentCount) / \(safeTarget)" : "\(percentage) %")
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(isGoalCompleted ? goalRingColor : style.textColor)
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
                 .background {
-                    if style.isSystem {
-                        Capsule()
-                            .fill(.regularMaterial)
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.8)
-                            )
-                    } else {
-                        Capsule()
-                            .fill(style.fillColor)
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(style.borderColor, lineWidth: 1)
-                            )
-                    }
+                    Capsule()
+                        .fill(style.fillColor)
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(style.borderColor, lineWidth: 1)
+                        )
                 }
-                .shadow(color: Color.black.opacity(0.14), radius: 8, x: 0, y: 3)
-                .opacity(isHovered || pomodoro.isCompletedAlertVisible ? 1.0 : 0.92)
+                .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 8, x: 0, y: 3)
+                .opacity(isHovered ? 1.0 : 0.92)
+                .help("Objectif : \(currentCount) / \(safeTarget) \(goalUnit == .words ? "mots" : "signes")")
                 .onHover { hovering in
                     withAnimation(.easeOut(duration: 0.14)) {
                         isHovered = hovering

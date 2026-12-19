@@ -9,9 +9,9 @@ enum BlockquoteRenderer {
     nonisolated static let barInsetFromMargin: CGFloat = 2
     nonisolated static let indentPerLevel: CGFloat = 16
     nonisolated static let verticalPadding: CGFloat = 1
-    
 
-    /// Dessine les barres verticales accentuées pour chaque niveau d'imbrication des citations visibles.
+    /// Dessine les barres verticales accentuées pour chaque niveau d'imbrication des citations visibles
+    /// (niveau 1 = couleur H1, niveau 2 = couleur H2, ..., niveau 6 = couleur H6).
     static func drawBars(in textView: NSTextView, dirtyRect: NSRect) {
         guard let textStorage = textView.textStorage,
               let layoutManager = textView.layoutManager else {
@@ -24,7 +24,10 @@ enum BlockquoteRenderer {
         let nsString = textStorage.string as NSString
         let origin = textView.textContainerOrigin
         let insetX = origin.x
-        let baseBarColor = ValentineTypographySettings.shared.snapshot.syntaxColor
+
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let referenceFont = snapshot.fontFamily.makeFont(size: snapshot.fontSize, weight: .regular)
+        let minimumLineHeight = ceil(referenceFont.ascender - referenceFont.descender + referenceFont.leading) + snapshot.lineSpacing
 
         // Regroupe les plages contiguës appartenant au même niveau minimum de citation
         var leveledRanges: [(range: NSRange, depth: Int)] = []
@@ -71,6 +74,10 @@ enum BlockquoteRenderer {
 
             guard minY < maxY else { continue }
 
+            if (maxY - minY) < minimumLineHeight {
+                maxY = minY + minimumLineHeight
+            }
+
             let clampedDepth = min(max(1, item.depth), 6)
             for level in 0..<clampedDepth {
                 let barX = insetX + barInsetFromMargin + (CGFloat(level) * indentPerLevel)
@@ -83,8 +90,8 @@ enum BlockquoteRenderer {
 
                 guard barRect.intersects(dirtyRect) else { continue }
 
-                let alpha = max(0.35, 0.85 - (CGFloat(level) * 0.14))
-                baseBarColor.withAlphaComponent(alpha).setFill()
+                let levelColor = ValentinePalette.blockquoteBarNS(forLevel: level + 1)
+                levelColor.withAlphaComponent(0.90).setFill()
                 let path = NSBezierPath(roundedRect: barRect, xRadius: barWidth / 2, yRadius: barWidth / 2)
                 path.fill()
             }

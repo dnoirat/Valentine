@@ -154,43 +154,124 @@ enum HeadingRenderer {
         return true
     }
 
-    /// Retourne le rectangle cliquable du triangle d'un titre donné.
-        static func badgeRect(for heading: ValentineRenderedHeading, in textView: NSTextView) -> NSRect? {
-            guard let layoutManager = textView.layoutManager else { return nil }
-
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: heading.lineRange, actualCharacterRange: nil)
-            guard glyphRange.length > 0 else { return nil }
-
-            var firstLineRect: NSRect?
-            var firstGlyphIndex: Int?
-            layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, _, _, lineGlyphRange, stop in
-                firstLineRect = lineRect
-                firstGlyphIndex = lineGlyphRange.location
-                stop.pointee = true
-            }
-            guard let lineRect = firstLineRect, let glyphIdx = firstGlyphIndex else { return nil }
-
-            let origin = textView.textContainerOrigin
-            let linePadding = textView.textContainer?.lineFragmentPadding ?? 5
-            let textLeftX = origin.x + linePadding
-            let snapshot = ValentineTypographySettings.shared.snapshot
-            let titleFont = headingFont(for: heading.level, snapshot: snapshot)
-
-            let badgeHeight: CGFloat = 28
-            let badgeWidth: CGFloat = 32
-            let marginGap: CGFloat = 10
-
-            let glyphBaselineOffset = layoutManager.location(forGlyphAt: glyphIdx).y
-            let baselineY = lineRect.minY + origin.y + glyphBaselineOffset
-            let capCenterY = baselineY - (titleFont.capHeight / 2)
-
-            return NSRect(
-                x: floor(textLeftX - badgeWidth - marginGap),
-                y: round(capCenterY - (badgeHeight / 2)),
-                width: badgeWidth,
-                height: badgeHeight
-            )
+    /// Étend une sélection non vide pour englober l'intégralité des sections de titres repliés qu'elle touche.
+    static func expandedSelectionRange(for selection: NSRange, in textView: NSTextView) -> NSRange {
+        guard selection.length > 0,
+              let textStorage = textView.textStorage else {
+            return selection
         }
+
+        let id = ObjectIdentifier(textView)
+        guard let offsets = collapsedHeadingOffsets[id], !offsets.isEmpty else {
+            return selection
+        }
+
+        let nsText = textStorage.string as NSString
+        guard nsText.length > 0 else { return selection }
+
+        let allHeadings = scanHeadings(in: nsText)
+        var effectiveStart = selection.location
+        var effectiveEnd = NSMaxRange(selection)
+
+        for (index, item) in allHeadings.enumerated() where offsets.contains(item.lineRange.location) {
+            let sectionEnd = fullSectionEnd(forHeadingAt: index, in: allHeadings, textLength: nsText.length)
+            let headingSectionRange = NSRange(
+                location: item.lineRange.location,
+                length: max(item.fullLineRange.length, sectionEnd - item.lineRange.location)
+            )
+
+            // Si la sélection touche la ligne du titre replié (ou son contenu masqué), englober toute la section
+            if NSIntersectionRange(selection, headingSectionRange).length > 0 {
+                effectiveStart = min(effectiveStart, headingSectionRange.location)
+                effectiveEnd = max(effectiveEnd, NSMaxRange(headingSectionRange))
+            }
+        }
+
+        return NSRange(location: effectiveStart, length: max(0, effectiveEnd - effectiveStart))
+    }
+
+    /// Si le curseur est placé sur un titre replié (ex. en fin de ligne), redirige l'insertion après toute la section repliée.
+    static func adjustedPasteLocation(for selection: NSRange, in textView: NSTextView) -> Int {
+        guard let textStorage = textView.textStorage else { return selection.location }
+        let id = ObjectIdentifier(textView)
+        guard let offsets = collapsedHeadingOffsets[id], !offsets.isEmpty else {
+            return selection.location
+        }
+
+        let nsText = textStorage.string as NSString
+        guard nsText.length > 0 else { return selection.location }
+
+        let allHeadings = scanHeadings(in: nsText)
+        for (index, item) in allHeadings.enumerated() where offsets.contains(item.lineRange.location) {
+            let sectionEnd = fullSectionEnd(forHeadingAt: index, in: allHeadings, textLength: nsText.length)
+            // Curseur au milieu ou à la fin de la ligne du titre replié -> coller après le bloc replié complet
+            if selection.location > item.lineRange.location && selection.location <= sectionEnd {
+                return sectionEnd
+            }
+        }
+        return selection.location
+    }
+
+    private static func fullSectionEnd(forHeadingAt idx: Int, in headings: [ScannedHeading], textLength: Int) -> Int {
+        guard idx >= 0, idx < headings.count else { return textLength }
+        let current = headings[idx]
+        if idx + 1 < headings.count {
+            for nextIdx in (idx + 1)..<headings.count {
+                if headings[nextIdx].level <= current.level {
+                    return headings[nextIdx].lineRange.location
+                }
+            }
+        }
+        return textLength
+    }
+
+    /// Retourne le rectangle cliquable du triangle d'un titre donné.
+    static func badgeRect(
+        for heading: ValentineRenderedHeading,
+        attributeRange: NSRange? = nil,
+        in textView: NSTextView
+    ) -> NSRect? {
+        guard let layoutManager = textView.layoutManager,
+              let textStorage = textView.textStorage else { return nil }
+
+        let nsString = textStorage.string as NSString
+        guard nsString.length > 0 else { return nil }
+
+        let anchorLocation = (attributeRange ?? heading.lineRange).location
+        let clampedLocation = min(max(0, anchorLocation), nsString.length - 1)
+        let liveLineRange = nsString.lineRange(for: NSRange(location: clampedLocation, length: 0))
+        guard liveLineRange.length > 0 else { return nil }
+
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: liveLineRange, actualCharacterRange: nil)
+        guard glyphRange.length > 0 else { return nil }
+
+        var firstUsedRect: NSRect?
+        layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { _, usedRect, _, _, stop in
+            firstUsedRect = usedRect
+            stop.pointee = true
+        }
+        guard let usedRect = firstUsedRect else { return nil }
+
+        let origin = textView.textContainerOrigin
+        let linePadding = textView.textContainer?.lineFragmentPadding ?? 5
+        let textLeftX = origin.x + linePadding
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let titleFont = headingFont(for: heading.level, snapshot: snapshot)
+
+        let badgeHeight: CGFloat = 28
+        let badgeWidth: CGFloat = 32
+        let marginGap: CGFloat = 10
+
+        let baselineY = usedRect.maxY + origin.y + titleFont.descender
+              let opticalCenterY = baselineY - (titleFont.capHeight * 0.48)
+
+              return NSRect(
+                  x: floor(textLeftX - badgeWidth - marginGap),
+                  y: round(opticalCenterY - (badgeHeight / 2)),
+                  width: badgeWidth,
+                  height: badgeHeight
+              )
+    }
 
     /// Vérifie si un point de la vue survole un triangle de titre.
     static func headingBadge(at viewPoint: NSPoint, in textView: NSTextView) -> ValentineRenderedHeading? {
@@ -199,9 +280,9 @@ enum HeadingRenderer {
         guard fullRange.length > 0 else { return nil }
 
         var matched: ValentineRenderedHeading?
-        textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, _, stop in
+        textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, attrRange, stop in
             guard let heading = value as? ValentineRenderedHeading,
-                  let rect = badgeRect(for: heading, in: textView) else {
+                  let rect = badgeRect(for: heading, attributeRange: attrRange, in: textView) else {
                 return
             }
             if rect.insetBy(dx: -4, dy: -4).contains(viewPoint) {
@@ -469,19 +550,9 @@ enum HeadingRenderer {
 
     // MARK: - Rendu graphique
 
-    private static func headingFont(for level: Int, snapshot: ValentineTypographySnapshot) -> NSFont {
-        let sizes: [Int: CGFloat] = [
-            1: 40,
-            2: 32,
-            3: 28,
-            4: 24,
-            5: 20,
-            6: 18
-        ]
-        let size = sizes[level] ?? snapshot.fontSize
-        let weight: NSFont.Weight = level >= 5 ? .regular : .bold
-        return snapshot.fontFamily.makeFont(size: size, weight: weight)
-    }
+    static func headingFont(for level: Int, snapshot: ValentineTypographySnapshot) -> NSFont {
+          snapshot.headingFont(forLevel: level)
+      }
 
     static func drawBadges(in textView: NSTextView, dirtyRect: NSRect) {
         guard !isCapturingSnapshot else { return }
@@ -494,18 +565,25 @@ enum HeadingRenderer {
         let fullRange = NSRange(location: 0, length: textStorage.length)
         guard fullRange.length > 0 else { return }
 
+        if let textContainer = textView.textContainer {
+            let origin = textView.textContainerOrigin
+            let visibleBottomY = max(dirtyRect.maxY, textView.visibleRect.maxY) - origin.y + 120
+            let layoutRect = NSRect(x: 0, y: 0, width: textContainer.size.width, height: max(200, visibleBottomY))
+            layoutManager.ensureLayout(forBoundingRect: layoutRect, in: textContainer)
+        }
+
         let id = ObjectIdentifier(textView)
         let activeAnims = visualAnimations[id] ?? [:]
 
         let snapshot = ValentineTypographySettings.shared.snapshot
-        let fillColor = snapshot.usesThemedAccents ? snapshot.accentColor : snapshot.syntaxColor
 
         textView.effectiveAppearance.performAsCurrentDrawingAppearance {
-            textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, _, _ in
+            textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, attrRange, _ in
                 guard let heading = value as? ValentineRenderedHeading,
-                      var badgeRect = badgeRect(for: heading, in: textView) else {
+                      var badgeRect = badgeRect(for: heading, attributeRange: attrRange, in: textView) else {
                     return
                 }
+                let headingColor = ValentinePalette.headingNS(for: heading.level)
 
                 var verticalOffset: CGFloat = 0
                 var isClippedByUnfoldingParent = false
@@ -541,7 +619,7 @@ enum HeadingRenderer {
                         foldProgress: progress,
                         hasContent: heading.hasFoldableContent,
                         snapshot: snapshot,
-                        fillColor: fillColor
+                        fillColor: headingColor
                     )
                 }
 
@@ -549,10 +627,11 @@ enum HeadingRenderer {
                     let pillAlpha = min(1.0, (0.85 - progress) / 0.55)
                     drawCollapsedEllipsis(
                         for: heading,
+                        attributeRange: attrRange,
                         in: textView,
                         layoutManager: layoutManager,
                         snapshot: snapshot,
-                        color: fillColor,
+                        color: headingColor,
                         alpha: pillAlpha,
                         verticalOffset: verticalOffset,
                         dirtyRect: dirtyRect
@@ -628,6 +707,7 @@ enum HeadingRenderer {
 
     private static func drawCollapsedEllipsis(
         for heading: ValentineRenderedHeading,
+        attributeRange: NSRange,
         in textView: NSTextView,
         layoutManager: NSLayoutManager,
         snapshot: ValentineTypographySnapshot,
@@ -636,23 +716,23 @@ enum HeadingRenderer {
         verticalOffset: CGFloat = 0,
         dirtyRect: NSRect
     ) {
-        let glyphRange = layoutManager.glyphRange(forCharacterRange: heading.lineRange, actualCharacterRange: nil)
+        let nsString = (textView.textStorage?.string ?? "") as NSString
+        guard nsString.length > 0 else { return }
+        let clampedLoc = min(max(0, attributeRange.location), nsString.length - 1)
+        let liveLineRange = nsString.lineRange(for: NSRange(location: clampedLoc, length: 0))
+
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: liveLineRange, actualCharacterRange: nil)
         guard glyphRange.length > 0 else { return }
 
-        var lastLineRect: NSRect?
         var lastUsedRect: NSRect?
-        var lastGlyphIndex: Int?
-        layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, usedRect, _, lineGlyphRange, _ in
-            lastLineRect = lineRect
+        layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { _, usedRect, _, _, _ in
             lastUsedRect = usedRect
-            lastGlyphIndex = lineGlyphRange.location
         }
-        guard let lineRect = lastLineRect, let usedRect = lastUsedRect, let glyphIdx = lastGlyphIndex else { return }
+        guard let usedRect = lastUsedRect else { return }
 
         let origin = textView.textContainerOrigin
-                let titleFont = headingFont(for: heading.level, snapshot: snapshot)
-                let baselineOffset = layoutManager.typesetter.baselineOffset(in: layoutManager, glyphIndex: glyphIdx)
-                let baselineY = lineRect.minY + origin.y + baselineOffset
+        let titleFont = headingFont(for: heading.level, snapshot: snapshot)
+        let baselineY = usedRect.maxY + origin.y + titleFont.descender
         let pillFont = snapshot.fontFamily.makeFont(size: max(12, round(titleFont.pointSize * 0.45)), weight: .bold)
         let pillLabel = " … " as NSString
         let pillAttrs: [NSAttributedString.Key: Any] = [
@@ -711,7 +791,7 @@ enum HeadingRenderer {
 
         let trianglePath = roundedTrianglePath(p1: rp1, p2: rp2, p3: rp3, cornerRadius: 2.4)
 
-        let baseAlpha: CGFloat = level <= 2 ? 0.88 : (level <= 4 ? 0.78 : 0.68)
+        let baseAlpha: CGFloat = level <= 2 ? 0.90 : (level <= 4 ? 0.82 : 0.74)
         let alpha: CGFloat = hasContent ? baseAlpha : baseAlpha * 0.45
         ctx.setFillColor(fillColor.withAlphaComponent(alpha).cgColor)
         ctx.addPath(trianglePath)
