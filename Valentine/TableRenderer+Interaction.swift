@@ -1,6 +1,128 @@
 import AppKit
 
 extension TableRenderer {
+    // MARK: - Helpers privés de géométrie & recherche
+
+    private struct ResolvedRow {
+        let isHeader: Bool
+        let bodyRowIndex: Int?
+        let row: MarkdownTableBlock.RowLayout
+    }
+
+    private struct HitCell {
+        let columnIndex: Int
+        let isHeader: Bool
+        let bodyRowIndex: Int?
+        let row: MarkdownTableBlock.RowLayout?
+        let bandTopY: CGFloat
+        let bandHeight: CGFloat
+    }
+
+    private static func rowContaining(
+        location: Int,
+        in table: MarkdownTableBlock,
+        nsString: NSString
+    ) -> ResolvedRow? {
+        if location >= table.headerRow.lineRange.location && location < NSMaxRange(table.headerRow.lineRange) {
+            return ResolvedRow(isHeader: true, bodyRowIndex: nil, row: table.headerRow)
+        }
+        if let foundIdx = table.bodyRows.firstIndex(where: {
+            location >= $0.lineRange.location && location < NSMaxRange($0.lineRange)
+        }) {
+            return ResolvedRow(isHeader: false, bodyRowIndex: foundIdx, row: table.bodyRows[foundIdx])
+        }
+        if !table.bodyRows.isEmpty,
+           let lastRow = table.bodyRows.last,
+           location == NSMaxRange(lastRow.lineRange),
+           !lineEndsWithNewline(lastRow.lineRange, in: nsString) {
+            return ResolvedRow(isHeader: false, bodyRowIndex: table.bodyRows.count - 1, row: lastRow)
+        }
+        return nil
+    }
+
+    private static func rowAndColumn(
+        at point: NSPoint,
+        in table: MarkdownTableBlock,
+        tableRect: NSRect,
+        lineRects: [NSRect],
+        origin: NSPoint,
+        equalColWidth: CGFloat
+    ) -> HitCell {
+        let relativeX = point.x - tableRect.minX
+        let colIdx = min(max(0, Int(floor(relativeX / equalColWidth))), max(0, table.columnCount - 1))
+
+        let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
+        let bodyRectCount = max(0, lineRects.count - 2)
+
+        if point.y < headerBottomY || bodyRectCount == 0 || table.bodyRows.isEmpty {
+            return HitCell(
+                columnIndex: colIdx,
+                isHeader: true,
+                bodyRowIndex: nil,
+                row: table.headerRow,
+                bandTopY: tableRect.minY,
+                bandHeight: max(0, headerBottomY - tableRect.minY)
+            )
+        }
+
+        var matchedIdx: Int?
+        let maxBodyRows = min(bodyRectCount, table.bodyRows.count)
+        for rowIdx in 0..<maxBodyRows {
+            let rect = lineRects[rowIdx + 2]
+            let rowTop = rect.minY + origin.y
+            let rowBottom = (rowIdx == bodyRectCount - 1) ? tableRect.maxY : (rect.maxY + origin.y)
+            if point.y >= rowTop && point.y <= rowBottom {
+                matchedIdx = rowIdx
+                break
+            }
+        }
+
+        let finalIdx = matchedIdx ?? max(0, table.bodyRows.count - 1)
+        let targetRow = finalIdx < table.bodyRows.count ? table.bodyRows[finalIdx] : nil
+        let rect = lineRects[min(finalIdx, bodyRectCount - 1) + 2]
+        return HitCell(
+            columnIndex: colIdx,
+            isHeader: false,
+            bodyRowIndex: finalIdx,
+            row: targetRow,
+            bandTopY: rect.minY + origin.y,
+            bandHeight: rect.height
+        )
+    }
+
+    private static func nearestCharacterOffset(
+        forClickOffsetX clickOffsetX: CGFloat,
+        in nsCellText: NSString,
+        attributes: [NSAttributedString.Key: Any],
+        fullWidth: CGFloat
+    ) -> Int {
+        if clickOffsetX <= 0 { return 0 }
+        if clickOffsetX >= fullWidth { return nsCellText.length }
+
+        var low = 0
+        var high = nsCellText.length
+        while low < high {
+            let mid = (low + high) / 2
+            let w = (nsCellText.substring(to: mid) as NSString).size(withAttributes: attributes).width
+            if w < clickOffsetX {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+
+        if low > 0 {
+            let wPrev = (nsCellText.substring(to: low - 1) as NSString).size(withAttributes: attributes).width
+            let wCurr = (nsCellText.substring(to: low) as NSString).size(withAttributes: attributes).width
+            if abs(clickOffsetX - wPrev) <= abs(wCurr - clickOffsetX) {
+                return low - 1
+            }
+        }
+        return low
+    }
+
+    // MARK: - API publique
+
     /// Renvoie le contexte complet (coordonnées visuelles, indices de ligne/colonne, alignement) de la cellule active.
     static func activeCellContext(in textView: NSTextView) -> ActiveTableCellContext? {
         guard let textStorage = textView.textStorage, textStorage.length > 0 else { return nil }
@@ -12,40 +134,19 @@ extension TableRenderer {
             return nil
         }
 
+        let nsString = textStorage.string as NSString
         var resolvedContext: ActiveTableCellContext?
 
         forEachTableGeometry(in: textView, dirtyRect: nil) { table, tableRect, lineRects, origin, equalColWidth in
             guard resolvedContext == nil else { return }
             guard location >= table.fullRange.location && location <= NSMaxRange(table.fullRange) else { return }
 
-            let nsString = textStorage.string as NSString
-            let isHeader: Bool
-            let bodyRowIndex: Int?
-            let currentRow: MarkdownTableBlock.RowLayout
-
-            if location >= table.headerRow.lineRange.location && location < NSMaxRange(table.headerRow.lineRange) {
-                isHeader = true
-                bodyRowIndex = nil
-                currentRow = table.headerRow
-            } else if let foundIdx = table.bodyRows.firstIndex(where: {
-                location >= $0.lineRange.location && location < NSMaxRange($0.lineRange)
-            }) {
-                isHeader = false
-                bodyRowIndex = foundIdx
-                currentRow = table.bodyRows[foundIdx]
-            } else if !table.bodyRows.isEmpty,
-                      let lastRow = table.bodyRows.last,
-                      location == NSMaxRange(lastRow.lineRange),
-                      !lineEndsWithNewline(lastRow.lineRange, in: nsString) {
-                isHeader = false
-                bodyRowIndex = table.bodyRows.count - 1
-                currentRow = lastRow
-            } else {
+            guard let resolved = rowContaining(location: location, in: table, nsString: nsString) else {
                 return
             }
 
             var colIdx = 0
-            for cell in currentRow.cells {
+            for cell in resolved.row.cells {
                 let start = cell.leadingPipeRange?.location ?? cell.contentRange.location
                 let end = cell.trailingPipeRange.map(NSMaxRange) ?? NSMaxRange(cell.contentRange)
                 if location >= start && location <= end {
@@ -56,15 +157,15 @@ extension TableRenderer {
 
             let clampedCol = min(max(0, colIdx), max(0, table.columnCount - 1))
             let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
-            let visibleBodyRects = Array(lineRects.dropFirst(2))
+            let bodyRectCount = max(0, lineRects.count - 2)
 
             let bandTopY: CGFloat
             let bandHeight: CGFloat
-            if isHeader {
+            if resolved.isHeader {
                 bandTopY = tableRect.minY
                 bandHeight = max(0, headerBottomY - tableRect.minY)
-            } else if let rIdx = bodyRowIndex, rIdx < visibleBodyRects.count {
-                let rect = visibleBodyRects[rIdx]
+            } else if let rIdx = resolved.bodyRowIndex, rIdx < bodyRectCount {
+                let rect = lineRects[rIdx + 2]
                 bandTopY = rect.minY + origin.y
                 bandHeight = rect.height
             } else {
@@ -78,14 +179,14 @@ extension TableRenderer {
                 height: bandHeight
             )
             let alignment = clampedCol < table.alignments.count ? table.alignments[clampedCol] : .left
-            let cellInsertionLocation = currentRow.cells
+            let cellInsertionLocation = resolved.row.cells
                 .first(where: { $0.columnIndex == clampedCol })
                 .map { NSMaxRange($0.contentRange) } ?? location
 
             resolvedContext = ActiveTableCellContext(
                 tableFullRange: table.fullRange,
-                isHeader: isHeader,
-                bodyRowIndex: bodyRowIndex,
+                isHeader: resolved.isHeader,
+                bodyRowIndex: resolved.bodyRowIndex,
                 columnIndex: clampedCol,
                 columnCount: table.columnCount,
                 alignment: alignment,
@@ -104,60 +205,31 @@ extension TableRenderer {
         forEachTableGeometry(in: textView, dirtyRect: nil) { table, tableRect, lineRects, origin, equalColWidth in
             guard resolvedContext == nil, tableRect.contains(point) else { return }
 
-            let relativeX = point.x - tableRect.minX
-            let colIdx = min(max(0, Int(floor(relativeX / equalColWidth))), max(0, table.columnCount - 1))
-
-            let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
-            let visibleBodyRects = Array(lineRects.dropFirst(2))
-
-            let isHeader: Bool
-            let bodyRowIndex: Int?
-            let targetRow: MarkdownTableBlock.RowLayout?
-            let bandTopY: CGFloat
-            let bandHeight: CGFloat
-
-            if point.y < headerBottomY || visibleBodyRects.isEmpty || table.bodyRows.isEmpty {
-                isHeader = true
-                bodyRowIndex = nil
-                targetRow = table.headerRow
-                bandTopY = tableRect.minY
-                bandHeight = max(0, headerBottomY - tableRect.minY)
-            } else {
-                isHeader = false
-                var matchedIdx: Int?
-                for (rowIdx, rect) in visibleBodyRects.enumerated() {
-                    guard rowIdx < table.bodyRows.count else { break }
-                    let rowTop = rect.minY + origin.y
-                    let rowBottom = rowIdx == visibleBodyRects.count - 1 ? tableRect.maxY : (rect.maxY + origin.y)
-                    if point.y >= rowTop && point.y <= rowBottom {
-                        matchedIdx = rowIdx
-                        break
-                    }
-                }
-                let finalIdx = matchedIdx ?? max(0, table.bodyRows.count - 1)
-                bodyRowIndex = finalIdx
-                targetRow = finalIdx < table.bodyRows.count ? table.bodyRows[finalIdx] : nil
-                let rect = visibleBodyRects[min(finalIdx, visibleBodyRects.count - 1)]
-                bandTopY = rect.minY + origin.y
-                bandHeight = rect.height
-            }
+            let hit = rowAndColumn(
+                at: point,
+                in: table,
+                tableRect: tableRect,
+                lineRects: lineRects,
+                origin: origin,
+                equalColWidth: equalColWidth
+            )
 
             let cellRect = NSRect(
-                x: tableRect.minX + (CGFloat(colIdx) * equalColWidth),
-                y: bandTopY,
+                x: tableRect.minX + (CGFloat(hit.columnIndex) * equalColWidth),
+                y: hit.bandTopY,
                 width: equalColWidth,
-                height: bandHeight
+                height: hit.bandHeight
             )
-            let alignment = colIdx < table.alignments.count ? table.alignments[colIdx] : .left
-            let insertionLoc = targetRow?.cells
-                .first(where: { $0.columnIndex == colIdx })
+            let alignment = hit.columnIndex < table.alignments.count ? table.alignments[hit.columnIndex] : .left
+            let insertionLoc = hit.row?.cells
+                .first(where: { $0.columnIndex == hit.columnIndex })
                 .map { NSMaxRange($0.contentRange) } ?? table.fullRange.location
 
             resolvedContext = ActiveTableCellContext(
                 tableFullRange: table.fullRange,
-                isHeader: isHeader,
-                bodyRowIndex: bodyRowIndex,
-                columnIndex: colIdx,
+                isHeader: hit.isHeader,
+                bodyRowIndex: hit.bodyRowIndex,
+                columnIndex: hit.columnIndex,
                 columnCount: table.columnCount,
                 alignment: alignment,
                 cellRect: cellRect,
@@ -175,36 +247,22 @@ extension TableRenderer {
         forEachTableGeometry(in: textView, dirtyRect: nil) { table, tableRect, lineRects, origin, equalColWidth in
             guard resolvedURL == nil, tableRect.contains(point) else { return }
 
-            let relativeX = point.x - tableRect.minX
-            let colIdx = min(max(0, Int(floor(relativeX / equalColWidth))), max(0, table.columnCount - 1))
+            let hit = rowAndColumn(
+                at: point,
+                in: table,
+                tableRect: tableRect,
+                lineRects: lineRects,
+                origin: origin,
+                equalColWidth: equalColWidth
+            )
 
-            let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
-            let visibleBodyRects = Array(lineRects.dropFirst(2))
-
-            let targetRow: MarkdownTableBlock.RowLayout?
-            if point.y < headerBottomY || visibleBodyRects.isEmpty || table.bodyRows.isEmpty {
-                targetRow = table.headerRow
-            } else {
-                var matchedRow: MarkdownTableBlock.RowLayout?
-                for (rowIdx, rect) in visibleBodyRects.enumerated() {
-                    guard rowIdx < table.bodyRows.count else { break }
-                    let rowTop = rect.minY + origin.y
-                    let rowBottom = rowIdx == visibleBodyRects.count - 1 ? tableRect.maxY : (rect.maxY + origin.y)
-                    if point.y >= rowTop && point.y <= rowBottom {
-                        matchedRow = table.bodyRows[rowIdx]
-                        break
-                    }
-                }
-                targetRow = matchedRow ?? table.bodyRows.last
-            }
-
-            guard let cell = targetRow?.cells.first(where: { $0.columnIndex == colIdx }),
+            guard let cell = hit.row?.cells.first(where: { $0.columnIndex == hit.columnIndex }),
                   cell.renderedAttributedText.length > 0 else { return }
 
-            let alignment = colIdx < table.alignments.count ? table.alignments[colIdx] : .left
+            let alignment = hit.columnIndex < table.alignments.count ? table.alignments[hit.columnIndex] : .left
             let cellInnerLeft = alignedTextStartX(
                 tableStartX: tableRect.minX,
-                colIdx: colIdx,
+                colIdx: hit.columnIndex,
                 equalColWidth: equalColWidth,
                 textWidth: cell.renderedWidth,
                 alignment: alignment,
@@ -244,41 +302,24 @@ extension TableRenderer {
         forEachTableGeometry(in: textView, dirtyRect: nil) { table, tableRect, lineRects, origin, equalColWidth in
             guard resolvedLocation == nil, tableRect.contains(point) else { return }
 
-            let relativeX = point.x - tableRect.minX
-            let colIdx = min(max(0, Int(floor(relativeX / equalColWidth))), max(0, table.columnCount - 1))
+            let hit = rowAndColumn(
+                at: point,
+                in: table,
+                tableRect: tableRect,
+                lineRects: lineRects,
+                origin: origin,
+                equalColWidth: equalColWidth
+            )
 
-            let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
-            let visibleBodyRects = Array(lineRects.dropFirst(2))
+            guard let cell = hit.row?.cells.first(where: { $0.columnIndex == hit.columnIndex }) else { return }
 
-            let isHeader: Bool
-            let targetRow: MarkdownTableBlock.RowLayout?
-            if point.y < headerBottomY || visibleBodyRects.isEmpty || table.bodyRows.isEmpty {
-                isHeader = true
-                targetRow = table.headerRow
-            } else {
-                isHeader = false
-                var matchedRow: MarkdownTableBlock.RowLayout?
-                for (rowIdx, rect) in visibleBodyRects.enumerated() {
-                    guard rowIdx < table.bodyRows.count else { break }
-                    let rowTop = rect.minY + origin.y
-                    let rowBottom = rowIdx == visibleBodyRects.count - 1 ? tableRect.maxY : (rect.maxY + origin.y)
-                    if point.y >= rowTop && point.y <= rowBottom {
-                        matchedRow = table.bodyRows[rowIdx]
-                        break
-                    }
-                }
-                targetRow = matchedRow ?? table.bodyRows.last
-            }
-
-            guard let cell = targetRow?.cells.first(where: { $0.columnIndex == colIdx }) else { return }
-
-            if isHeader {
+            if hit.isHeader {
                 resolvedLocation = wrappedCharacterOffset(
                     at: point,
                     in: cell,
                     table: table,
                     tableRect: tableRect,
-                    headerBandHeight: max(0, headerBottomY - tableRect.minY),
+                    headerBandHeight: hit.bandHeight,
                     equalColWidth: equalColWidth
                 )
                 return
@@ -290,16 +331,15 @@ extension TableRenderer {
                 return
             }
 
-            let font = table.regularFont
-            let rawAttrs: [NSAttributedString.Key: Any] = [.font: font]
+            let rawAttrs: [NSAttributedString.Key: Any] = [.font: table.regularFont]
             let fullRawWidth = nsCellText.size(withAttributes: rawAttrs).width
-            let alignment = colIdx < table.alignments.count ? table.alignments[colIdx] : .left
+            let alignment = hit.columnIndex < table.alignments.count ? table.alignments[hit.columnIndex] : .left
 
             let wasAlreadyActive = currentSelection.location >= cell.contentRange.location
                 && currentSelection.location <= NSMaxRange(cell.contentRange)
 
             let trailingPad = max(cellHorizontalPadding, activeCellTrailingReserve)
-            let cellClipLeft = tableRect.minX + (CGFloat(colIdx) * equalColWidth) + cellHorizontalPadding
+            let cellClipLeft = tableRect.minX + (CGFloat(hit.columnIndex) * equalColWidth) + cellHorizontalPadding
             let cellClipWidth = max(10, equalColWidth - cellHorizontalPadding - trailingPad)
 
             let scrollX: CGFloat
@@ -320,7 +360,7 @@ extension TableRenderer {
             let baseDrawX = (fullRawWidth <= cellClipWidth)
                 ? alignedTextStartX(
                     tableStartX: tableRect.minX,
-                    colIdx: colIdx,
+                    colIdx: hit.columnIndex,
                     equalColWidth: equalColWidth,
                     textWidth: fullRawWidth,
                     alignment: alignment,
@@ -328,37 +368,13 @@ extension TableRenderer {
                 )
                 : (cellClipLeft - scrollX)
 
-            let clickOffsetX = point.x - baseDrawX
-            if clickOffsetX <= 0 {
-                resolvedLocation = cell.contentRange.location
-                return
-            }
-            if clickOffsetX >= fullRawWidth {
-                resolvedLocation = NSMaxRange(cell.contentRange)
-                return
-            }
-
-            var low = 0
-            var high = nsCellText.length
-            while low < high {
-                let mid = (low + high) / 2
-                let w = (nsCellText.substring(to: mid) as NSString).size(withAttributes: rawAttrs).width
-                if w < clickOffsetX {
-                    low = mid + 1
-                } else {
-                    high = mid
-                }
-            }
-
-            if low > 0 {
-                let wPrev = (nsCellText.substring(to: low - 1) as NSString).size(withAttributes: rawAttrs).width
-                let wCurr = (nsCellText.substring(to: low) as NSString).size(withAttributes: rawAttrs).width
-                if abs(clickOffsetX - wPrev) <= abs(wCurr - clickOffsetX) {
-                    resolvedLocation = cell.contentRange.location + (low - 1)
-                    return
-                }
-            }
-            resolvedLocation = cell.contentRange.location + low
+            let localOffset = nearestCharacterOffset(
+                forClickOffsetX: point.x - baseDrawX,
+                in: nsCellText,
+                attributes: rawAttrs,
+                fullWidth: fullRawWidth
+            )
+            resolvedLocation = cell.contentRange.location + localOffset
         }
 
         return resolvedLocation
@@ -418,14 +434,12 @@ extension TableRenderer {
 
     /// Confine ⌘← / ⌘→ (début/fin de cellule), ⌥← / ⌥→ (mot précédent/suivant), ↑ / ↓ et ⌘A (selectAll) à la cellule active.
     static func handleCellNavigationKey(_ selector: Selector, in textView: NSTextView) -> Bool {
-        guard let textStorage = textView.textStorage, textStorage.length > 0 else { return false }
-        let sel = textView.selectedRange()
-        let safeIndex = min(max(0, sel.location), textStorage.length - 1)
-        guard textStorage.attribute(.valentineTable, at: safeIndex, effectiveRange: nil) != nil else {
+        guard let textStorage = textView.textStorage, textStorage.length > 0,
+              let cellRange = activeCellContentRange(in: textView) else {
             return false
         }
-        guard let cellRange = activeCellContentRange(in: textView) else { return true }
 
+        let sel = textView.selectedRange()
         let cellStart = cellRange.location
         let cellEnd = NSMaxRange(cellRange)
         let nsString = textStorage.string as NSString
@@ -576,35 +590,18 @@ extension TableRenderer {
         in table: MarkdownTableBlock,
         nsString: NSString
     ) -> (cell: MarkdownTableBlock.CellSpan, isHeader: Bool)? {
-        let isHeader: Bool
-        let currentRow: MarkdownTableBlock.RowLayout
-
-        if location >= table.headerRow.lineRange.location && location < NSMaxRange(table.headerRow.lineRange) {
-            isHeader = true
-            currentRow = table.headerRow
-        } else if let foundRow = table.bodyRows.first(where: {
-            location >= $0.lineRange.location && location < NSMaxRange($0.lineRange)
-        }) {
-            isHeader = false
-            currentRow = foundRow
-        } else if !table.bodyRows.isEmpty,
-                  let lastRow = table.bodyRows.last,
-                  location == NSMaxRange(lastRow.lineRange),
-                  !lineEndsWithNewline(lastRow.lineRange, in: nsString) {
-            isHeader = false
-            currentRow = lastRow
-        } else {
+        guard let resolved = rowContaining(location: location, in: table, nsString: nsString) else {
             return nil
         }
 
-        for cell in currentRow.cells {
+        for cell in resolved.row.cells {
             let start = cell.leadingPipeRange?.location ?? cell.contentRange.location
             let end = cell.trailingPipeRange.map(NSMaxRange) ?? NSMaxRange(cell.contentRange)
             if location >= start && location <= end {
-                return (cell, isHeader)
+                return (cell, resolved.isHeader)
             }
         }
-        return currentRow.cells.first.map { ($0, isHeader) }
+        return resolved.row.cells.first.map { ($0, resolved.isHeader) }
     }
 
     private static func wrappedCharacterOffset(
@@ -679,8 +676,7 @@ extension TableRenderer {
         let nsCellText = cell.text as NSString
         guard nsCellText.length > 0 else { return cell.contentRange.location }
 
-        let font = table.regularFont
-        let rawAttrs: [NSAttributedString.Key: Any] = [.font: font]
+        let rawAttrs: [NSAttributedString.Key: Any] = [.font: table.regularFont]
         let fullRawWidth = nsCellText.size(withAttributes: rawAttrs).width
         let colIdx = cell.columnIndex
         let alignment = colIdx < table.alignments.count ? table.alignments[colIdx] : .left
@@ -731,30 +727,13 @@ extension TableRenderer {
             }
         }
 
-        let clickOffsetX = pointX - baseDrawX
-        if clickOffsetX <= 0 { return cell.contentRange.location }
-        if clickOffsetX >= fullRawWidth { return NSMaxRange(cell.contentRange) }
-
-        var low = 0
-        var high = nsCellText.length
-        while low < high {
-            let mid = (low + high) / 2
-            let w = (nsCellText.substring(to: mid) as NSString).size(withAttributes: rawAttrs).width
-            if w < clickOffsetX {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-
-        if low > 0 {
-            let wPrev = (nsCellText.substring(to: low - 1) as NSString).size(withAttributes: rawAttrs).width
-            let wCurr = (nsCellText.substring(to: low) as NSString).size(withAttributes: rawAttrs).width
-            if abs(clickOffsetX - wPrev) <= abs(wCurr - clickOffsetX) {
-                return cell.contentRange.location + (low - 1)
-            }
-        }
-        return cell.contentRange.location + low
+        let localOffset = nearestCharacterOffset(
+            forClickOffsetX: pointX - baseDrawX,
+            in: nsCellText,
+            attributes: rawAttrs,
+            fullWidth: fullRawWidth
+        )
+        return cell.contentRange.location + localOffset
     }
 
     private static func previousWordBoundary(from location: Int, minLocation: Int, in nsString: NSString) -> Int {
@@ -786,30 +765,16 @@ extension TableRenderer {
         forEachTableGeometry(in: textView, dirtyRect: nil) { table, tableRect, lineRects, origin, equalColWidth in
             guard resolvedRange == nil, tableRect.contains(point) else { return }
 
-            let relativeX = point.x - tableRect.minX
-            let colIdx = min(max(0, Int(floor(relativeX / equalColWidth))), max(0, table.columnCount - 1))
+            let hit = rowAndColumn(
+                at: point,
+                in: table,
+                tableRect: tableRect,
+                lineRects: lineRects,
+                origin: origin,
+                equalColWidth: equalColWidth
+            )
 
-            let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
-            let visibleBodyRects = Array(lineRects.dropFirst(2))
-
-            let targetRow: MarkdownTableBlock.RowLayout?
-            if point.y < headerBottomY || visibleBodyRects.isEmpty || table.bodyRows.isEmpty {
-                targetRow = table.headerRow
-            } else {
-                var matchedRow: MarkdownTableBlock.RowLayout?
-                for (rowIdx, rect) in visibleBodyRects.enumerated() {
-                    guard rowIdx < table.bodyRows.count else { break }
-                    let rowTop = rect.minY + origin.y
-                    let rowBottom = rowIdx == visibleBodyRects.count - 1 ? tableRect.maxY : (rect.maxY + origin.y)
-                    if point.y >= rowTop && point.y <= rowBottom {
-                        matchedRow = table.bodyRows[rowIdx]
-                        break
-                    }
-                }
-                targetRow = matchedRow ?? table.bodyRows.last
-            }
-
-            guard let cell = targetRow?.cells.first(where: { $0.columnIndex == colIdx }) else { return }
+            guard let cell = hit.row?.cells.first(where: { $0.columnIndex == hit.columnIndex }) else { return }
             let renderedAttr = cell.renderedAttributedText
             let nsRenderedStr = renderedAttr.string as NSString
             guard nsRenderedStr.length > 0 else {
@@ -817,13 +782,12 @@ extension TableRenderer {
                 return
             }
 
-            let alignment = colIdx < table.alignments.count ? table.alignments[colIdx] : .left
-            let textWidth = cell.renderedWidth
+            let alignment = hit.columnIndex < table.alignments.count ? table.alignments[hit.columnIndex] : .left
             let cellInnerLeft = alignedTextStartX(
                 tableStartX: tableRect.minX,
-                colIdx: colIdx,
+                colIdx: hit.columnIndex,
                 equalColWidth: equalColWidth,
-                textWidth: textWidth,
+                textWidth: cell.renderedWidth,
                 alignment: alignment,
                 reserveTrailingHandle: false
             )
@@ -871,14 +835,14 @@ extension TableRenderer {
             guard resolvedRect == nil, NSIntersectionRange(table.fullRange, selectedRange).length > 0 else { return }
 
             let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
-            let visibleBodyRects = Array(lineRects.dropFirst(2))
+            let bodyRectCount = max(0, lineRects.count - 2)
 
             var candidates: [(row: MarkdownTableBlock.RowLayout, topY: CGFloat, height: CGFloat)] = [
                 (table.headerRow, tableRect.minY, max(0, headerBottomY - tableRect.minY))
             ]
 
-            for (rowIdx, bodyRow) in table.bodyRows.enumerated() where rowIdx < visibleBodyRects.count {
-                let rect = visibleBodyRects[rowIdx]
+            for (rowIdx, bodyRow) in table.bodyRows.enumerated() where rowIdx < bodyRectCount {
+                let rect = lineRects[rowIdx + 2]
                 candidates.append((bodyRow, rect.minY + origin.y, rect.height))
             }
 
@@ -946,35 +910,12 @@ extension TableRenderer {
         let location = selectedRange.location
         let safeIndex = min(max(0, location), textStorage.length - 1)
 
-        guard let table = textStorage.attribute(.valentineTable, at: safeIndex, effectiveRange: nil) as? MarkdownTableBlock else {
+        guard let table = textStorage.attribute(.valentineTable, at: safeIndex, effectiveRange: nil) as? MarkdownTableBlock,
+              let resolved = rowContaining(location: location, in: table, nsString: textStorage.string as NSString) else {
             return false
         }
 
-        let isHeader: Bool
-        let bodyRowIndex: Int?
-        let currentRow: MarkdownTableBlock.RowLayout
-
-        if location >= table.headerRow.lineRange.location && location < NSMaxRange(table.headerRow.lineRange) {
-            isHeader = true
-            bodyRowIndex = nil
-            currentRow = table.headerRow
-        } else if let foundIdx = table.bodyRows.firstIndex(where: {
-            location >= $0.lineRange.location && location < NSMaxRange($0.lineRange)
-        }) {
-            isHeader = false
-            bodyRowIndex = foundIdx
-            currentRow = table.bodyRows[foundIdx]
-        } else if !table.bodyRows.isEmpty,
-                  let lastRow = table.bodyRows.last,
-                  location == NSMaxRange(lastRow.lineRange),
-                  !lineEndsWithNewline(lastRow.lineRange, in: textStorage.string as NSString) {
-            isHeader = false
-            bodyRowIndex = table.bodyRows.count - 1
-            currentRow = lastRow
-        } else {
-            return false
-        }
-
+        let currentRow = resolved.row
         let colIdx: Int = {
             for cell in currentRow.cells {
                 let start = cell.leadingPipeRange?.location ?? cell.contentRange.location
@@ -992,7 +933,7 @@ extension TableRenderer {
                 moveCaret(to: NSMaxRange(currentRow.cells[colIdx + 1].contentRange), in: textView)
                 return true
             }
-            if isHeader {
+            if resolved.isHeader {
                 if let firstBody = table.bodyRows.first, let firstCell = firstBody.cells.first {
                     moveCaret(to: NSMaxRange(firstCell.contentRange), in: textView)
                 } else {
@@ -1000,7 +941,7 @@ extension TableRenderer {
                 }
                 return true
             }
-            if let rIdx = bodyRowIndex {
+            if let rIdx = resolved.bodyRowIndex {
                 if rIdx + 1 < table.bodyRows.count, let firstCell = table.bodyRows[rIdx + 1].cells.first {
                     moveCaret(to: NSMaxRange(firstCell.contentRange), in: textView)
                 } else {
@@ -1015,7 +956,7 @@ extension TableRenderer {
                 moveCaret(to: NSMaxRange(currentRow.cells[colIdx - 1].contentRange), in: textView)
                 return true
             }
-            if let rIdx = bodyRowIndex {
+            if let rIdx = resolved.bodyRowIndex {
                 if rIdx > 0, let lastCell = table.bodyRows[rIdx - 1].cells.last {
                     moveCaret(to: NSMaxRange(lastCell.contentRange), in: textView)
                 } else if let lastHeaderCell = table.headerRow.cells.last {
@@ -1029,7 +970,7 @@ extension TableRenderer {
             return true
 
         case .newRowOrExit:
-            if isHeader {
+            if resolved.isHeader {
                 if let firstBody = table.bodyRows.first {
                     let targetCol = min(colIdx, max(0, firstBody.cells.count - 1))
                     moveCaret(to: NSMaxRange(firstBody.cells[targetCol].contentRange), in: textView)
@@ -1039,7 +980,7 @@ extension TableRenderer {
                 return true
             }
 
-            if let rIdx = bodyRowIndex {
+            if let rIdx = resolved.bodyRowIndex {
                 let isRowEmpty = currentRow.cells.allSatisfy { $0.text.isEmpty }
                 let isLastRow = (rIdx == table.bodyRows.count - 1)
 

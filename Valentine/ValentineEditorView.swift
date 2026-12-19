@@ -347,8 +347,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
         
         textView.textContainerInset = NSSize(width: 0, height: 28)
-        textView.insertionPointColor = currentTypography.insertionPointColor
-        textView.selectedTextAttributes = [.backgroundColor: ValentinePalette.selectionFillNS]
         textView.drawsBackground = false
         textView.backgroundColor = .clear
         
@@ -426,12 +424,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             context.coordinator.applyScrollProgress(scrollProgress, to: textView)
             textView.window?.makeFirstResponder(textView)
         }
-        
-        textView.linkTextAttributes = [
-            .foregroundColor: ValentinePalette.linkNS,
-            .underlineStyle: NSUnderlineStyle.single.rawValue,
-            .cursor: NSCursor.pointingHand
-        ]
         
         guard fileChanged || typographyChanged || appearanceChanged || textChanged || rawModeChanged else { return }
         
@@ -538,7 +530,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         var wasPreviewModeEnabled = false
         var lastEditorEmittedText: String?
         
-        private var selectionNotificationWorkItem: DispatchWorkItem?
         private var navigationObserver: NSObjectProtocol?
         private var tagHighlightObserver: NSObjectProtocol?
         private var replaceDocumentObserver: NSObjectProtocol?
@@ -547,6 +538,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         private var appearanceCancellable: AnyCancellable?
         private var isApplyingTypographicSubstitution = false
         private var previousCaretLineRange: NSRange?
+        private var lastHighlightedVisibleRange: NSRange?
         private var isHandlingTextChange = false
         
         init(
@@ -633,32 +625,29 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                     )
                 }
                 
-                if let valentineTextView = textView as? ValentineTextView {
-                    valentineTextView.updateNativeInsertionIndicatorVisibility()
-                    if valentineTextView.isTypewriterScrollingEnabled {
-                        valentineTextView.centerCurrentLineIfNeeded(animated: true)
-                    } else {
-                        let visibleLength = min(targetRange.length, maxLen - safeLocation)
-                        valentineTextView.scrollRangeToVisible(NSRange(location: safeLocation, length: visibleLength))
-                    }
-                    
-                    let nsText = textView.string as NSString
-                    var flashRange = nsText.lineRange(for: NSRange(location: safeLocation, length: 0))
-                    while flashRange.length > 0 {
-                        let lastChar = nsText.character(at: NSMaxRange(flashRange) - 1)
-                        if lastChar == 10 || lastChar == 13 {
-                            flashRange.length -= 1
-                        } else {
-                            break
-                        }
-                    }
-                    if flashRange.length > 0 {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak valentineTextView] in
-                            valentineTextView?.flashMovedTaskGroup(at: flashRange)
-                        }
-                    }
+                guard let valentineTextView = textView as? ValentineTextView else { return }
+                valentineTextView.updateNativeInsertionIndicatorVisibility()
+                if valentineTextView.isTypewriterScrollingEnabled {
+                    valentineTextView.centerCurrentLineIfNeeded(animated: true)
                 } else {
-                    textView.scrollRangeToVisible(caretRange)
+                    let visibleLength = min(targetRange.length, maxLen - safeLocation)
+                    valentineTextView.scrollRangeToVisible(NSRange(location: safeLocation, length: visibleLength))
+                }
+                
+                let nsText = textView.string as NSString
+                var flashRange = nsText.lineRange(for: NSRange(location: safeLocation, length: 0))
+                while flashRange.length > 0 {
+                    let lastChar = nsText.character(at: NSMaxRange(flashRange) - 1)
+                    if lastChar == 10 || lastChar == 13 {
+                        flashRange.length -= 1
+                    } else {
+                        break
+                    }
+                }
+                if flashRange.length > 0 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak valentineTextView] in
+                        valentineTextView?.flashMovedTaskGroup(at: flashRange)
+                    }
                 }
             }
             
@@ -728,8 +717,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                         } else {
                             textView.scrollRangeToVisible(caretRange)
                         }
-                    } else {
-                        textView.scrollRangeToVisible(caretRange)
                     }
                     
                     self.updateTitlebarGlass(for: textView)
@@ -741,7 +728,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         
         deinit {
             appearanceCancellable?.cancel()
-            selectionNotificationWorkItem?.cancel()
             if let insertImageObserver {
                 NotificationCenter.default.removeObserver(insertImageObserver)
             }
@@ -853,6 +839,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         
         func resetForOpenedDocument() {
             previousCaretLineRange = nil
+            lastHighlightedVisibleRange = nil
             lastEditorEmittedText = nil
         }
         
@@ -904,6 +891,12 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             let paddedStart = max(0, charRange.location - 500)
             let paddedEnd = min(storage.length, NSMaxRange(charRange) + 500)
             let paddedRange = NSRange(location: paddedStart, length: paddedEnd - paddedStart)
+            
+            if let last = lastHighlightedVisibleRange,
+               NSEqualRanges(last, paddedRange) {
+                return
+            }
+            lastHighlightedVisibleRange = paddedRange
             
             highlighter.highlight(
                 storage,
@@ -1222,8 +1215,6 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
         
         private func postSelectionChangeImmediately(for textView: NSTextView) {
-            selectionNotificationWorkItem?.cancel()
-            selectionNotificationWorkItem = nil
             NotificationCenter.default.post(
                 name: .valentineEditorSelectionDidChange,
                 object: nil,
@@ -1295,21 +1286,26 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
 
             postSelectionChangeImmediately(for: textView)
         }
+        
         private func highlightPreservingScroll(in textView: NSTextView, selection: NSRange) {
             guard let storage = textView.textStorage else { return }
             let scrollView = textView.enclosingScrollView
             let clipView = scrollView?.contentView
             let savedOrigin = clipView?.bounds.origin
             
+            let fallbackRange: NSRange
             if storage.length > 0 {
                 let nsText = storage.string as NSString
                 let safeLoc = min(max(0, selection.location), nsText.length)
-                previousCaretLineRange = nsText.lineRange(for: NSRange(location: safeLoc, length: 0))
+                let currentLineRange = nsText.lineRange(for: NSRange(location: safeLoc, length: 0))
+                previousCaretLineRange = currentLineRange
+                fallbackRange = currentLineRange
             } else {
                 previousCaretLineRange = nil
+                fallbackRange = selection
             }
             
-            let edited = storage.editedRange.location != NSNotFound ? storage.editedRange : selection
+            let edited = storage.editedRange.location != NSNotFound ? storage.editedRange : fallbackRange
             highlighter.highlight(
                 storage,
                 editedRange: edited,

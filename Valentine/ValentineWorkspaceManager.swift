@@ -64,7 +64,10 @@ final class ValentineWorkspaceManager: ObservableObject {
     private let sortOrderKey = "valentine.workspace.sortOrder"
 
     private let textExtensions: Set<String> = ["md", "markdown", "txt"]
-    private let exportedExtensions: Set<String> = ["html", "htm", "pdf"]
+    private static let exportedExtensions: Set<String> = ["html", "htm", "pdf"]
+    private static let scanResourceKeys: [URLResourceKey] = [.isDirectoryKey, .creationDateKey, .contentModificationDateKey]
+    private static let scanResourceKeySet = Set(scanResourceKeys)
+
     private let autoRefreshInterval: TimeInterval = 3.0
     private var isAccessingSecurityScope = false
     private var refreshTimer: Timer?
@@ -88,13 +91,12 @@ final class ValentineWorkspaceManager: ObservableObject {
     }
 
     static func isExportedDocumentURL(_ url: URL) -> Bool {
-        let ext = url.pathExtension.lowercased()
-        return ext == "html" || ext == "htm" || ext == "pdf"
+        exportedExtensions.contains(url.pathExtension.lowercased())
     }
 
     private var allSupportedExtensions: Set<String> {
         textExtensions
-            .union(exportedExtensions)
+            .union(Self.exportedExtensions)
             .union(ValentineImageStore.supportedExtensions)
     }
 
@@ -167,6 +169,13 @@ final class ValentineWorkspaceManager: ObservableObject {
         }
     }
 
+    private func sanitizeName(_ rawName: String) -> String {
+        rawName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+    }
+
     private func observeAppLifecycle() {
         let center = NotificationCenter.default
         let becomeActive = center.addObserver(
@@ -213,11 +222,7 @@ final class ValentineWorkspaceManager: ObservableObject {
     func createNewFile(named rawName: String, in directoryURL: URL? = nil) -> URL? {
         guard let targetDirectory = directoryURL ?? rootFolderURL else { return nil }
 
-        let sanitized = rawName
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "/", with: "-")
-            .replacingOccurrences(of: ":", with: "-")
-
+        let sanitized = sanitizeName(rawName)
         let baseInput = sanitized.isEmpty ? "Sans titre" : sanitized
         let nsName = baseInput as NSString
         let existingExt = nsName.pathExtension.lowercased()
@@ -253,11 +258,7 @@ final class ValentineWorkspaceManager: ObservableObject {
     func createNewFolder(named rawName: String, in directoryURL: URL? = nil) -> URL? {
         guard let targetDirectory = directoryURL ?? rootFolderURL else { return nil }
 
-        let sanitized = rawName
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "/", with: "-")
-            .replacingOccurrences(of: ":", with: "-")
-
+        let sanitized = sanitizeName(rawName)
         let baseName = sanitized.isEmpty ? "Nouveau dossier" : sanitized
         var candidateURL = targetDirectory.appendingPathComponent(baseName, isDirectory: true)
         var counter = 2
@@ -277,11 +278,7 @@ final class ValentineWorkspaceManager: ObservableObject {
 
     @discardableResult
     func renameItem(at url: URL, to rawName: String) -> URL? {
-        let sanitized = rawName
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "/", with: "-")
-            .replacingOccurrences(of: ":", with: "-")
-
+        let sanitized = sanitizeName(rawName)
         guard !sanitized.isEmpty else { return nil }
 
         var isDirectory: ObjCBool = false
@@ -407,10 +404,9 @@ final class ValentineWorkspaceManager: ObservableObject {
         hideImgFolder: Bool,
         sortOrder: ValentineWorkspaceSortOrder
     ) -> [ValentineFileNode] {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isHiddenKey, .creationDateKey, .contentModificationDateKey]
         guard let contents = try? FileManager.default.contentsOfDirectory(
             at: directoryURL,
-            includingPropertiesForKeys: keys,
+            includingPropertiesForKeys: Self.scanResourceKeys,
             options: [.skipsHiddenFiles, .skipsPackageDescendants]
         ) else {
             return []
@@ -420,7 +416,7 @@ final class ValentineWorkspaceManager: ObservableObject {
         var files: [ValentineFileNode] = []
 
         for url in contents {
-            let values = try? url.resourceValues(forKeys: Set(keys))
+            let values = try? url.resourceValues(forKeys: Self.scanResourceKeySet)
             let isDir = values?.isDirectory ?? false
             let created = values?.creationDate ?? .distantPast
             let modified = values?.contentModificationDate ?? created
@@ -448,7 +444,7 @@ final class ValentineWorkspaceManager: ObservableObject {
             } else {
                 let ext = url.pathExtension.lowercased()
                 if textExtensions.contains(ext)
-                    || exportedExtensions.contains(ext)
+                    || Self.exportedExtensions.contains(ext)
                     || ValentineImageStore.isSupportedImageURL(url) {
                     files.append(
                         ValentineFileNode(
