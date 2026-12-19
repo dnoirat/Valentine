@@ -86,7 +86,7 @@ final class MarkdownHighlighter {
         options: [.anchorsMatchLines]
     )
     private static let inlineCodeRegex = try! NSRegularExpression(
-        pattern: #"(?<!`|\\)`([^`\n]+)`(?!`)"#,
+        pattern: #"(?<!`|\\)(`)([^`\n]+)(`)(?!`)"#,
         options: [.anchorsMatchLines]
     )
     private static let commentRegex = try! NSRegularExpression(
@@ -389,60 +389,60 @@ final class MarkdownHighlighter {
         textStorage.removeAttribute(.valentineBulletLevel, range: targetRange)
         textStorage.removeAttribute(.valentineLink, range: targetRange)
 
+        var delimiterVisibilityOps: [(open: NSRange, close: NSRange, full: NSRange)] = []
+
         // 2. Blocs de code clôturés (``` ... ``` et ~~~ ... ~~~)
-                let collapsedFenceStyle = NSMutableParagraphStyle()
-                collapsedFenceStyle.minimumLineHeight = 0.01
-                collapsedFenceStyle.maximumLineHeight = 0.01
-                collapsedFenceStyle.lineSpacing = 0
-                collapsedFenceStyle.paragraphSpacing = 0
-                collapsedFenceStyle.paragraphSpacingBefore = 0
+        let collapsedFenceStyle = NSMutableParagraphStyle()
+        collapsedFenceStyle.minimumLineHeight = 0.01
+        collapsedFenceStyle.maximumLineHeight = 0.01
+        collapsedFenceStyle.lineSpacing = 0
+        collapsedFenceStyle.paragraphSpacing = 0
+        collapsedFenceStyle.paragraphSpacingBefore = 0
 
-                for blockRange in codeBlockRanges {
-                    let intersection = NSIntersectionRange(blockRange, targetRange)
-                    guard intersection.length > 0 else { continue }
+        for blockRange in codeBlockRanges {
+            let intersection = NSIntersectionRange(blockRange, targetRange)
+            guard intersection.length > 0 else { continue }
+            textStorage.addAttributes([
+                .font: m.baseFont,
+                .foregroundColor: m.secondaryColor,
+                .paragraphStyle: m.codeBlockParagraphStyle,
+                .strikethroughStyle: 0,
+                .underlineStyle: 0,
+                .valentineCodeBlock: true
+            ], range: intersection)
+
+            let openLineRange = nsText.lineRange(for: NSRange(location: blockRange.location, length: 0))
+            let closeAnchor = max(blockRange.location, NSMaxRange(blockRange) - 1)
+            let closeLineRange = nsText.lineRange(for: NSRange(location: closeAnchor, length: 0))
+            let isCaretInBlock = isSelectionInBlock(blockRange, selectedRange: selectedRange, textLength: nsText.length)
+
+            let openVisible = NSIntersectionRange(openLineRange, targetRange)
+            if openVisible.length > 0 {
+                if isCaretInBlock {
                     textStorage.addAttributes([
-                        .font: m.baseFont,
-                        .foregroundColor: m.secondaryColor,
-                        .paragraphStyle: m.codeBlockParagraphStyle,
-                        .strikethroughStyle: 0,
-                        .underlineStyle: 0,
-                        .valentineCodeBlock: true
-                    ], range: intersection)
+                        .font: m.monoInlineFont,
+                        .foregroundColor: m.syntaxColor
+                    ], range: openVisible)
+                } else {
+                    hideRange(openVisible, in: textStorage)
+                    textStorage.addAttribute(.paragraphStyle, value: collapsedFenceStyle, range: openVisible)
+                }
+            }
 
-                    let openLineRange = nsText.lineRange(for: NSRange(location: blockRange.location, length: 0))
-                    let closeAnchor = max(blockRange.location, NSMaxRange(blockRange) - 1)
-                    let closeLineRange = nsText.lineRange(for: NSRange(location: closeAnchor, length: 0))
-                    let isCaretInBlock = isSelectionInBlock(blockRange, selectedRange: selectedRange, textLength: nsText.length)
-
-                    let openVisible = NSIntersectionRange(openLineRange, targetRange)
-                    if openVisible.length > 0 {
-                        if isCaretInBlock {
-                            textStorage.addAttributes([
-                                .font: m.monoInlineFont,
-                                .foregroundColor: m.syntaxColor
-                            ], range: openVisible)
-                        } else {
-                            hideRange(openVisible, in: textStorage)
-                            textStorage.addAttribute(.paragraphStyle, value: collapsedFenceStyle, range: openVisible)
-                        }
+            if closeLineRange.location > openLineRange.location {
+                let closeVisible = NSIntersectionRange(closeLineRange, targetRange)
+                if closeVisible.length > 0 {
+                    if isCaretInBlock {
+                        textStorage.addAttributes([
+                            .font: m.monoInlineFont,
+                            .foregroundColor: m.syntaxColor
+                        ], range: closeVisible)
+                    } else {
+                        hideRange(closeVisible, in: textStorage)
+                        textStorage.addAttribute(.paragraphStyle, value: collapsedFenceStyle, range: closeVisible)
                     }
-
-                    if closeLineRange.location > openLineRange.location {
-                        let closeVisible = NSIntersectionRange(closeLineRange, targetRange)
-                        if closeVisible.length > 0 {
-                            if isCaretInBlock {
-                                textStorage.addAttributes([
-                                    .font: m.monoInlineFont,
-                                    .foregroundColor: m.syntaxColor
-                                ], range: closeVisible)
-                            } else {
-                                hideRange(closeVisible, in: textStorage)
-                                textStorage.addAttribute(.paragraphStyle, value: collapsedFenceStyle, range: closeVisible)
-                            }
-                        }
-                    }
-
-                    // Coloration syntaxique du corps du bloc (entre openLineRange et closeLineRange)
+                }
+            }
 
             // Coloration syntaxique du corps du bloc (entre openLineRange et closeLineRange)
             let bodyStart = NSMaxRange(openLineRange)
@@ -589,43 +589,43 @@ final class MarkdownHighlighter {
             ], range: intersection)
 
             let openLineRange = nsText.lineRange(for: NSRange(location: item.range.location, length: 0))
-                        let closeAnchor = max(item.range.location, NSMaxRange(item.range) - 1)
-                        let closeLineRange = nsText.lineRange(for: NSRange(location: closeAnchor, length: 0))
-                        let isCaretInBlock = isSelectionInBlock(item.range, selectedRange: selectedRange, textLength: nsText.length)
+            let closeAnchor = max(item.range.location, NSMaxRange(item.range) - 1)
+            let closeLineRange = nsText.lineRange(for: NSRange(location: closeAnchor, length: 0))
+            let isCaretInBlock = isSelectionInBlock(item.range, selectedRange: selectedRange, textLength: nsText.length)
 
-                        let openVisible = NSIntersectionRange(openLineRange, targetRange)
-                        if openVisible.length > 0 {
-                            if isCaretInBlock {
-                                textStorage.addAttributes([
-                                    .font: m.monoInlineFont,
-                                    .foregroundColor: m.syntaxColor
-                                ], range: openVisible)
-                            } else {
-                                hideRange(openVisible, in: textStorage)
-                                textStorage.addAttributes([
-                                    .backgroundColor: NSColor.clear,
-                                    .paragraphStyle: collapsedFenceStyle
-                                ], range: openVisible)
-                            }
-                        }
+            let openVisible = NSIntersectionRange(openLineRange, targetRange)
+            if openVisible.length > 0 {
+                if isCaretInBlock {
+                    textStorage.addAttributes([
+                        .font: m.monoInlineFont,
+                        .foregroundColor: m.syntaxColor
+                    ], range: openVisible)
+                } else {
+                    hideRange(openVisible, in: textStorage)
+                    textStorage.addAttributes([
+                        .backgroundColor: NSColor.clear,
+                        .paragraphStyle: collapsedFenceStyle
+                    ], range: openVisible)
+                }
+            }
 
-                        if closeLineRange.location > openLineRange.location {
-                            let closeVisible = NSIntersectionRange(closeLineRange, targetRange)
-                            if closeVisible.length > 0 {
-                                if isCaretInBlock {
-                                    textStorage.addAttributes([
-                                        .font: m.monoInlineFont,
-                                        .foregroundColor: m.syntaxColor
-                                    ], range: closeVisible)
-                                } else {
-                                    hideRange(closeVisible, in: textStorage)
-                                    textStorage.addAttributes([
-                                        .backgroundColor: NSColor.clear,
-                                        .paragraphStyle: collapsedFenceStyle
-                                    ], range: closeVisible)
-                                }
-                            }
-                        }
+            if closeLineRange.location > openLineRange.location {
+                let closeVisible = NSIntersectionRange(closeLineRange, targetRange)
+                if closeVisible.length > 0 {
+                    if isCaretInBlock {
+                        textStorage.addAttributes([
+                            .font: m.monoInlineFont,
+                            .foregroundColor: m.syntaxColor
+                        ], range: closeVisible)
+                    } else {
+                        hideRange(closeVisible, in: textStorage)
+                        textStorage.addAttributes([
+                            .backgroundColor: NSColor.clear,
+                            .paragraphStyle: collapsedFenceStyle
+                        ], range: closeVisible)
+                    }
+                }
+            }
 
             var scanPos = NSMaxRange(openLineRange)
             let scanEnd = closeLineRange.location
@@ -877,74 +877,75 @@ final class MarkdownHighlighter {
         }
 
         // 10. Liens ([texte](url))
-                applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-                    let fullLinkRange = match.range(at: 0)
-                    let openBracket = match.range(at: 1)
-                    let labelRange = match.range(at: 2)
-                    let closingPartRange = NSRange(
-                        location: match.range(at: 3).location,
-                        length: NSMaxRange(match.range(at: 5)) - match.range(at: 3).location
-                    )
-                    let urlString = nsText.substring(with: match.range(at: 4))
+        applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let fullLinkRange = match.range(at: 0)
+            let openBracket = match.range(at: 1)
+            let labelRange = match.range(at: 2)
+            let closingPartRange = NSRange(
+                location: match.range(at: 3).location,
+                length: NSMaxRange(match.range(at: 5)) - match.range(at: 3).location
+            )
+            let urlString = nsText.substring(with: match.range(at: 4))
 
-                    textStorage.addAttribute(.foregroundColor, value: ValentinePalette.linkNS, range: labelRange)
-                    textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
+            textStorage.addAttribute(.foregroundColor, value: ValentinePalette.linkNS, range: labelRange)
+            textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
 
-                    self.hideRange(openBracket, in: textStorage)
-                                  self.hideRange(closingPartRange, in: textStorage)
+            self.hideRange(openBracket, in: textStorage)
+            self.hideRange(closingPartRange, in: textStorage)
 
-                                  if closingPartRange.length > 0 {
-                                      let lastHiddenChar = NSRange(location: NSMaxRange(closingPartRange) - 1, length: 1)
-                                      textStorage.addAttribute(.kern, value: 22.0, range: lastHiddenChar)
-                                  }
+            if closingPartRange.length > 0 {
+                let lastHiddenChar = NSRange(location: NSMaxRange(closingPartRange) - 1, length: 1)
+                textStorage.addAttribute(.kern, value: 24.0, range: lastHiddenChar)
+            }
 
-                                  if let url = URL(string: urlString) {
-                        let rendered = ValentineRenderedLink(
-                            fullRange: fullLinkRange,
-                            labelRange: labelRange,
-                            url: url
-                        )
-                        textStorage.addAttribute(.valentineLink, value: rendered, range: labelRange)
-                    }
-                }
-        
+            if let url = URL(string: urlString) {
+                let rendered = ValentineRenderedLink(
+                    fullRange: fullLinkRange,
+                    labelRange: labelRange,
+                    url: url
+                )
+                textStorage.addAttribute(.valentineLink, value: rendered, range: labelRange)
+            }
+        }
+
         // 11. Surlignage (==texte==)
         applyRegex(Self.highlightRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let fullMatchRange = match.range(at: 0)
             let openMarker = match.range(at: 1)
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
 
             textStorage.addAttribute(.backgroundColor, value: m.highlightFillColor, range: contentRange)
             textStorage.addAttribute(.foregroundColor, value: m.highlightTextColor, range: contentRange)
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: openMarker)
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: closeMarker)
+            delimiterVisibilityOps.append((open: openMarker, close: closeMarker, full: fullMatchRange))
         }
 
         // 12. Biffé (~~texte~~)
         applyRegex(Self.strikethroughRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let fullMatchRange = match.range(at: 0)
             let openMarker = match.range(at: 1)
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
 
             textStorage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: contentRange)
             textStorage.addAttribute(.foregroundColor, value: m.secondaryColor, range: contentRange)
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: openMarker)
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: closeMarker)
+            delimiterVisibilityOps.append((open: openMarker, close: closeMarker, full: fullMatchRange))
         }
 
         // 12 bis. Souligné (~texte~)
         applyRegex(Self.underlineRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let fullMatchRange = match.range(at: 0)
             let openMarker = match.range(at: 1)
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
 
             textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: contentRange)
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: openMarker)
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: closeMarker)
+            delimiterVisibilityOps.append((open: openMarker, close: closeMarker, full: fullMatchRange))
         }
 
         // 12 ter. Gras italique (***texte*** ou ___texte___)
         applyRegex(Self.boldItalicRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let fullMatchRange = match.range(at: 0)
             let openMarker = match.range(at: 1)
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
@@ -956,12 +957,12 @@ final class MarkdownHighlighter {
             } else {
                 textStorage.addAttribute(.font, value: m.boldItalicFont, range: contentRange)
             }
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: openMarker)
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: closeMarker)
+            delimiterVisibilityOps.append((open: openMarker, close: closeMarker, full: fullMatchRange))
         }
 
         // 13. Gras (**texte**)
         applyRegex(Self.boldRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let fullMatchRange = match.range(at: 0)
             let openMarker = match.range(at: 1)
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
@@ -979,12 +980,12 @@ final class MarkdownHighlighter {
             } else {
                 textStorage.addAttribute(.font, value: isAlreadyItalic ? m.boldItalicFont : m.boldFont, range: contentRange)
             }
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: openMarker)
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: closeMarker)
+            delimiterVisibilityOps.append((open: openMarker, close: closeMarker, full: fullMatchRange))
         }
 
         // 14. Italique (*texte* ou _texte_)
         applyRegex(Self.italicRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let fullMatchRange = match.range(at: 0)
             let openMarker = match.range(at: 1)
             let contentRange = match.range(at: 2)
             let closeMarker = match.range(at: 3)
@@ -999,8 +1000,7 @@ final class MarkdownHighlighter {
             } else {
                 textStorage.addAttribute(.font, value: isAlreadyBold ? m.boldItalicFont : m.italicFont, range: contentRange)
             }
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: openMarker)
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: closeMarker)
+            delimiterVisibilityOps.append((open: openMarker, close: closeMarker, full: fullMatchRange))
         }
 
         // 14 bis. Balises HTML brutes (blocs conteneurs + balises inline)
@@ -1080,26 +1080,61 @@ final class MarkdownHighlighter {
         var inlineCodeRanges: [NSRange] = []
         applyRegex(Self.inlineCodeRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let fullCodeRange = match.range(at: 0)
+            let openTick = match.range(at: 1)
+            let contentRange = match.range(at: 2)
+            let closeTick = match.range(at: 3)
             inlineCodeRanges.append(fullCodeRange)
-            textStorage.addAttribute(.foregroundColor, value: ValentinePalette.codeTextNS, range: fullCodeRange)
-            textStorage.addAttribute(.backgroundColor, value: m.codeFillColor, range: fullCodeRange)
+
+            let isCaretInside = self.isSelectionInSpan(fullCodeRange, selectedRange: selectedRange, textLength: nsText.length)
+            textStorage.addAttribute(.foregroundColor, value: ValentinePalette.codeTextNS, range: contentRange)
+            textStorage.addAttribute(.backgroundColor, value: m.codeFillColor, range: isCaretInside ? fullCodeRange : contentRange)
+
+            if isCaretInside {
+                textStorage.addAttributes([
+                    .font: m.baseFont,
+                    .foregroundColor: m.syntaxColor
+                ], range: openTick)
+                textStorage.addAttributes([
+                    .font: m.baseFont,
+                    .foregroundColor: m.syntaxColor
+                ], range: closeTick)
+            } else {
+                self.hideRange(openTick, in: textStorage)
+                self.hideRange(closeTick, in: textStorage)
+            }
         }
 
         // 15 bis. Étiquettes inline (#tag, #projet/v1.4)
-        applyRegex(Self.inlineTagRegex, in: text, searchRange: targetRange, excluding: excludedRanges + inlineCodeRanges) { match in
-            let tagRange = match.range
-            let loc = tagRange.location
+                applyRegex(Self.inlineTagRegex, in: text, searchRange: targetRange, excluding: excludedRanges + inlineCodeRanges) { match in
+                    let tagRange = match.range
+                    let loc = tagRange.location
 
-            let isLink = textStorage.attribute(.valentineLink, at: loc, effectiveRange: nil) != nil
-            let isHeading = textStorage.attribute(.valentineHeading, at: loc, effectiveRange: nil) != nil
-            guard !isLink, !isHeading else { return }
+                    let isLink = textStorage.attribute(.valentineLink, at: loc, effectiveRange: nil) != nil
+                    let isHeading = textStorage.attribute(.valentineHeading, at: loc, effectiveRange: nil) != nil
+                    guard !isLink, !isHeading else { return }
 
-            textStorage.addAttributes([
-                .foregroundColor: ValentinePalette.tagTextNS,
-                .font: m.tagFont,
-                .valentineTag: true
-            ], range: tagRange)
-        }
+                    let existingFont = textStorage.attribute(.font, at: loc, effectiveRange: nil) as? NSFont
+                    let traits = existingFont?.fontDescriptor.symbolicTraits ?? []
+                    let isBold = traits.contains(.bold)
+                    let isItalic = traits.contains(.italic)
+
+                    let tagFont: NSFont
+                    if isBold && isItalic {
+                        tagFont = m.boldItalicFont
+                    } else if isBold {
+                        tagFont = m.boldFont
+                    } else if isItalic {
+                        tagFont = m.italicFont
+                    } else {
+                        tagFont = m.tagFont
+                    }
+
+                    textStorage.addAttributes([
+                        .foregroundColor: ValentinePalette.tagTextNS,
+                        .font: tagFont,
+                        .valentineTag: true
+                    ], range: tagRange)
+                }
 
         // 16. Commentaires (%%texte%%)
         if let commentMatches = allCommentMatches {
@@ -1117,9 +1152,24 @@ final class MarkdownHighlighter {
                     .font: m.italicFont,
                     .foregroundColor: m.secondaryColor
                 ], range: commentBodyRange)
-                textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: openMarker)
-                textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: closeMarker)
+                delimiterVisibilityOps.append((open: openMarker, close: closeMarker, full: match.range))
             }
+        }
+
+        // 16.0. Application finale de la visibilité des balises inline (2 passes pour éviter tout écrasement)
+        for op in delimiterVisibilityOps {
+            hideRange(op.open, in: textStorage)
+            hideRange(op.close, in: textStorage)
+        }
+        for op in delimiterVisibilityOps where isSelectionInSpan(op.full, selectedRange: selectedRange, textLength: nsText.length) {
+            textStorage.addAttributes([
+                .font: m.baseFont,
+                .foregroundColor: m.syntaxColor
+            ], range: op.open)
+            textStorage.addAttributes([
+                .font: m.baseFont,
+                .foregroundColor: m.syntaxColor
+            ], range: op.close)
         }
 
         // 16 bis. Esprit machine à écrire : alinéa en début de paragraphe (après ligne vide ou juste sous un titre)
@@ -1357,23 +1407,32 @@ final class MarkdownHighlighter {
     }
 
     private func isSelectionOnLine(_ lineRange: NSRange, selectedRange: NSRange?, textLength: Int) -> Bool {
-            guard let selectedRange else { return false }
-            if selectedRange.length == 0 {
-                return selectedRange.location >= lineRange.location
-                    && selectedRange.location <= NSMaxRange(lineRange)
-                    && (selectedRange.location < NSMaxRange(lineRange) || NSMaxRange(lineRange) == textLength)
-            }
-            return NSIntersectionRange(selectedRange, lineRange).length > 0
+        guard let selectedRange else { return false }
+        if selectedRange.length == 0 {
+            return selectedRange.location >= lineRange.location
+                && selectedRange.location <= NSMaxRange(lineRange)
+                && (selectedRange.location < NSMaxRange(lineRange) || NSMaxRange(lineRange) == textLength)
         }
+        return NSIntersectionRange(selectedRange, lineRange).length > 0
+    }
 
-        private func isSelectionInBlock(_ blockRange: NSRange, selectedRange: NSRange?, textLength: Int) -> Bool {
+    private func isSelectionInBlock(_ blockRange: NSRange, selectedRange: NSRange?, textLength: Int) -> Bool {
+        guard let selectedRange else { return false }
+        if selectedRange.length == 0 {
+            return selectedRange.location >= blockRange.location
+                && (selectedRange.location < NSMaxRange(blockRange)
+                    || (selectedRange.location == NSMaxRange(blockRange) && NSMaxRange(blockRange) == textLength))
+        }
+        return NSIntersectionRange(selectedRange, blockRange).length > 0
+    }
+
+    private func isSelectionInSpan(_ spanRange: NSRange, selectedRange: NSRange?, textLength: Int) -> Bool {
             guard let selectedRange else { return false }
             if selectedRange.length == 0 {
-                return selectedRange.location >= blockRange.location
-                    && (selectedRange.location < NSMaxRange(blockRange)
-                        || (selectedRange.location == NSMaxRange(blockRange) && NSMaxRange(blockRange) == textLength))
+                return selectedRange.location >= spanRange.location
+                    && selectedRange.location < min(NSMaxRange(spanRange), textLength)
             }
-            return NSIntersectionRange(selectedRange, blockRange).length > 0
+            return NSIntersectionRange(selectedRange, spanRange).length > 0
         }
 
     private func bulletListParagraphStyle(forIndentColumns indentColumns: Int, quoteDepth: Int = 0) -> NSParagraphStyle {
