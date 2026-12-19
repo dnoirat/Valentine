@@ -62,27 +62,27 @@ final class MarkdownHighlighter {
         options: [.anchorsMatchLines]
     )
     private static let highlightRegex = try! NSRegularExpression(
-        pattern: #"(?<!\\)(==)([^=\n]+?)(?<!\\)(==)"#,
+        pattern: #"(?<!\\)(==)((?:(?!\n\n)[^=])+?)(?<!\\)(==)"#,
         options: [.anchorsMatchLines]
     )
     private static let strikethroughRegex = try! NSRegularExpression(
-        pattern: #"(?<!\\)(~~)([^~\n]+?)(?<!\\)(~~)"#,
+        pattern: #"(?<!\\)(~~)((?:(?!\n\n)[^~])+?)(?<!\\)(~~)"#,
         options: [.anchorsMatchLines]
     )
     private static let underlineRegex = try! NSRegularExpression(
-        pattern: #"(?<!~|\\)(~)(?!~|\s)([^~\n]+?)(?<!~|\s|\\)(~)(?!~)"#,
+        pattern: #"(?<!~|\\)(~)(?!~|\s)((?:(?!\n\n)[^~])+?)(?<!~|\s|\\)(~)(?!~)"#,
         options: [.anchorsMatchLines]
     )
     private static let boldItalicRegex = try! NSRegularExpression(
-        pattern: #"(?<!\*|_|\\)(\*\*\*|___)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s|\\)(\1)(?!\*|_)"#,
+        pattern: #"(?<!\*|_|\\)(\*\*\*|___)(?!\*|_|\s)((?:(?!\n\n)[^\*_])+?)(?<!\*|_|\s|\\)(\1)(?!\*|_)"#,
         options: [.anchorsMatchLines]
     )
     private static let boldRegex = try! NSRegularExpression(
-        pattern: #"(?<!\\)(\*\*)([^\*\n]+?)(?<!\\)(\*\*)"#,
+        pattern: #"(?<!\\)(\*\*)((?:(?!\n\n)[^\*])+?)(?<!\\)(\*\*)"#,
         options: [.anchorsMatchLines]
     )
     private static let italicRegex = try! NSRegularExpression(
-        pattern: #"(?<!\*|_|\\)(\*|_)(?!\*|_|\s)([^\*_\n]+?)(?<!\*|_|\s|\\)(\1)(?!\*|_)"#,
+        pattern: #"(?<!\*|_|\\)(\*|_)(?!\*|_|\s)((?:(?!\n\n)[^\*_])+?)(?<!\*|_|\s|\\)(\1)(?!\*|_)"#,
         options: [.anchorsMatchLines]
     )
     private static let inlineCodeRegex = try! NSRegularExpression(
@@ -877,50 +877,50 @@ final class MarkdownHighlighter {
         }
 
         // 10. Liens ([texte](url))
-                applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-                    let fullLinkRange = match.range(at: 0)
-                    let openBracket = match.range(at: 1)
-                    let labelRange = match.range(at: 2)
-                    let closingPartRange = NSRange(
-                        location: match.range(at: 3).location,
-                        length: NSMaxRange(match.range(at: 5)) - match.range(at: 3).location
-                    )
-                    let urlString = nsText.substring(with: match.range(at: 4))
-                    let isCaretInside = self.isSelectionInSpan(fullLinkRange, selectedRange: selectedRange, textLength: nsText.length)
+        applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+            let fullLinkRange = match.range(at: 0)
+            let openBracket = match.range(at: 1)
+            let labelRange = match.range(at: 2)
+            let closingPartRange = NSRange(
+                location: match.range(at: 3).location,
+                length: NSMaxRange(match.range(at: 5)) - match.range(at: 3).location
+            )
+            let urlString = nsText.substring(with: match.range(at: 4))
+            let isCaretInside = self.isSelectionInSpan(fullLinkRange, selectedRange: selectedRange, textLength: nsText.length)
 
-                    textStorage.addAttribute(.foregroundColor, value: ValentinePalette.linkNS, range: labelRange)
-                    textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
+            textStorage.addAttribute(.foregroundColor, value: ValentinePalette.linkNS, range: labelRange)
+            textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
 
-                    if isCaretInside {
-                        textStorage.addAttributes([
-                            .font: m.baseFont,
-                            .foregroundColor: m.syntaxColor
-                        ], range: openBracket)
-                        textStorage.addAttributes([
-                            .font: m.baseFont,
-                            .foregroundColor: m.syntaxColor,
-                            .kern: 0.0
-                        ], range: closingPartRange)
-                    } else {
-                        self.hideRange(openBracket, in: textStorage)
-                        self.hideRange(closingPartRange, in: textStorage)
+            if isCaretInside {
+                textStorage.addAttributes([
+                    .font: m.baseFont,
+                    .foregroundColor: m.syntaxColor
+                ], range: openBracket)
+                textStorage.addAttributes([
+                    .font: m.baseFont,
+                    .foregroundColor: m.syntaxColor,
+                    .kern: 0.0
+                ], range: closingPartRange)
+            } else {
+                self.hideRange(openBracket, in: textStorage)
+                self.hideRange(closingPartRange, in: textStorage)
 
-                        if closingPartRange.length > 0 {
-                            let lastHiddenChar = NSRange(location: NSMaxRange(closingPartRange) - 1, length: 1)
-                            textStorage.addAttribute(.kern, value: 24.0, range: lastHiddenChar)
-                        }
-
-                        if let url = URL(string: urlString) {
-                            let rendered = ValentineRenderedLink(
-                                fullRange: fullLinkRange,
-                                labelRange: labelRange,
-                                url: url
-                            )
-                            textStorage.addAttribute(.valentineLink, value: rendered, range: labelRange)
-                        }
-                    }
+                if closingPartRange.length > 0 {
+                    let lastHiddenChar = NSRange(location: NSMaxRange(closingPartRange) - 1, length: 1)
+                    textStorage.addAttribute(.kern, value: 24.0, range: lastHiddenChar)
                 }
-        
+
+                if let url = URL(string: urlString) {
+                    let rendered = ValentineRenderedLink(
+                        fullRange: fullLinkRange,
+                        labelRange: labelRange,
+                        url: url
+                    )
+                    textStorage.addAttribute(.valentineLink, value: rendered, range: labelRange)
+                }
+            }
+        }
+
         // 11. Surlignage (==texte==)
         applyRegex(Self.highlightRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let fullMatchRange = match.range(at: 0)
@@ -1118,36 +1118,36 @@ final class MarkdownHighlighter {
         }
 
         // 15 bis. Étiquettes inline (#tag, #projet/v1.4)
-                applyRegex(Self.inlineTagRegex, in: text, searchRange: targetRange, excluding: excludedRanges + inlineCodeRanges) { match in
-                    let tagRange = match.range
-                    let loc = tagRange.location
+        applyRegex(Self.inlineTagRegex, in: text, searchRange: targetRange, excluding: excludedRanges + inlineCodeRanges) { match in
+            let tagRange = match.range
+            let loc = tagRange.location
 
-                    let isLink = textStorage.attribute(.valentineLink, at: loc, effectiveRange: nil) != nil
-                    let isHeading = textStorage.attribute(.valentineHeading, at: loc, effectiveRange: nil) != nil
-                    guard !isLink, !isHeading else { return }
+            let isLink = textStorage.attribute(.valentineLink, at: loc, effectiveRange: nil) != nil
+            let isHeading = textStorage.attribute(.valentineHeading, at: loc, effectiveRange: nil) != nil
+            guard !isLink, !isHeading else { return }
 
-                    let existingFont = textStorage.attribute(.font, at: loc, effectiveRange: nil) as? NSFont
-                    let traits = existingFont?.fontDescriptor.symbolicTraits ?? []
-                    let isBold = traits.contains(.bold)
-                    let isItalic = self.isFontItalicOrOblique(existingFont)
+            let existingFont = textStorage.attribute(.font, at: loc, effectiveRange: nil) as? NSFont
+            let traits = existingFont?.fontDescriptor.symbolicTraits ?? []
+            let isBold = traits.contains(.bold)
+            let isItalic = self.isFontItalicOrOblique(existingFont)
 
-                    let tagFont: NSFont
-                    if isBold && isItalic {
-                        tagFont = m.boldItalicFont
-                    } else if isBold {
-                        tagFont = m.boldFont
-                    } else if isItalic {
-                        tagFont = m.italicFont
-                    } else {
-                        tagFont = m.tagFont
-                    }
+            let tagFont: NSFont
+            if isBold && isItalic {
+                tagFont = m.boldItalicFont
+            } else if isBold {
+                tagFont = m.boldFont
+            } else if isItalic {
+                tagFont = m.italicFont
+            } else {
+                tagFont = m.tagFont
+            }
 
-                    textStorage.addAttributes([
-                        .foregroundColor: ValentinePalette.tagTextNS,
-                        .font: tagFont,
-                        .valentineTag: true
-                    ], range: tagRange)
-                }
+            textStorage.addAttributes([
+                .foregroundColor: ValentinePalette.tagTextNS,
+                .font: tagFont,
+                .valentineTag: true
+            ], range: tagRange)
+        }
 
         // 16. Commentaires (%%texte%%)
         if let commentMatches = allCommentMatches {
@@ -1170,27 +1170,27 @@ final class MarkdownHighlighter {
         }
 
         // 16.0. Application finale de la visibilité des balises inline (2 passes pour éviter tout écrasement)
-                for op in delimiterVisibilityOps {
-                    hideRange(op.open, in: textStorage)
-                    hideRange(op.close, in: textStorage)
-                }
-                for op in delimiterVisibilityOps where isSelectionInSpan(op.full, selectedRange: selectedRange, textLength: nsText.length) {
-                    let revealFont: NSFont
-                    if let heading = textStorage.attribute(.valentineHeading, at: op.open.location, effectiveRange: nil) as? ValentineRenderedHeading,
-                       let hFont = m.headingFonts[heading.level] {
-                        revealFont = hFont
-                    } else {
-                        revealFont = m.baseFont
-                    }
-                    textStorage.addAttributes([
-                        .font: revealFont,
-                        .foregroundColor: m.syntaxColor
-                    ], range: op.open)
-                    textStorage.addAttributes([
-                        .font: revealFont,
-                        .foregroundColor: m.syntaxColor
-                    ], range: op.close)
-                }
+        for op in delimiterVisibilityOps {
+            hideRange(op.open, in: textStorage)
+            hideRange(op.close, in: textStorage)
+        }
+        for op in delimiterVisibilityOps where isSelectionInSpan(op.full, selectedRange: selectedRange, textLength: nsText.length) {
+            let revealFont: NSFont
+            if let heading = textStorage.attribute(.valentineHeading, at: op.open.location, effectiveRange: nil) as? ValentineRenderedHeading,
+               let hFont = m.headingFonts[heading.level] {
+                revealFont = hFont
+            } else {
+                revealFont = m.baseFont
+            }
+            textStorage.addAttributes([
+                .font: revealFont,
+                .foregroundColor: m.syntaxColor
+            ], range: op.open)
+            textStorage.addAttributes([
+                .font: revealFont,
+                .foregroundColor: m.syntaxColor
+            ], range: op.close)
+        }
 
         // 16 bis. Esprit machine à écrire : alinéa en début de paragraphe (après ligne vide ou juste sous un titre)
         if typography.firstLineIndentPoints > 0 {
@@ -1447,13 +1447,13 @@ final class MarkdownHighlighter {
     }
 
     private func isSelectionInSpan(_ spanRange: NSRange, selectedRange: NSRange?, textLength: Int) -> Bool {
-            guard let selectedRange else { return false }
-            if selectedRange.length == 0 {
-                return selectedRange.location > spanRange.location
-                    && selectedRange.location < min(NSMaxRange(spanRange), textLength)
-            }
-            return NSIntersectionRange(selectedRange, spanRange).length > 0
+        guard let selectedRange else { return false }
+        if selectedRange.length == 0 {
+            return selectedRange.location > spanRange.location
+                && selectedRange.location < min(NSMaxRange(spanRange), textLength)
         }
+        return NSIntersectionRange(selectedRange, spanRange).length > 0
+    }
 
     private func bulletListParagraphStyle(forIndentColumns indentColumns: Int, quoteDepth: Int = 0) -> NSParagraphStyle {
         let cacheKey = "\(quoteDepth):\(indentColumns)"
@@ -1506,7 +1506,7 @@ final class MarkdownHighlighter {
         }
         return result
     }
-    
+
     private func isFontItalicOrOblique(_ font: NSFont?) -> Bool {
         guard let descriptor = font?.fontDescriptor else { return false }
         if descriptor.symbolicTraits.contains(.italic) { return true }

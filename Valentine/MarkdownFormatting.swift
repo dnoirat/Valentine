@@ -24,19 +24,21 @@ enum MarkdownFormatter {
     private static let headingPrefixRegex = try! NSRegularExpression(pattern: #"^(#{1,6})([ \t]+)"#)
     private static let blockquotePrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*>[ \t]?)"#)
     private static let taskPrefixRegex = try! NSRegularExpression(
-            pattern: #"^([ \t]*(?:>[ \t]*)*)[-*+][ \t]+\[[ xX]\][ \t]+"#
-        )
+        pattern: #"^([ \t]*(?:>[ \t]*)*)[-*+][ \t]+\[[ xX]\][ \t]+"#
+    )
     private static let taskContinuationRegex = try! NSRegularExpression(
-            pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+])([ \t]+)\[[ xX]\]([ \t]*)(.*)$"#
-        )
+        pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+])([ \t]+)\[[ xX]\]([ \t]*)(.*)$"#
+    )
     private static let bulletPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+"#)
     private static let numberedPrefixRegex = try! NSRegularExpression(pattern: #"^([ \t]*)\d+\.[ \t]+"#)
     private static let listContinuationRegex = try! NSRegularExpression(
-        pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+]|(\d+)\.)([ \t\u00A0]+)(.*)$"#)
+        pattern: #"^([ \t]*(?:>[ \t]*)*)([ \t]*)([-*+]|(\d+)\.)([ \t\u00A0]+)(.*)$"#
+    )
     private static let blockquoteContinuationRegex = try! NSRegularExpression(pattern: #"^([ \t]*>)([ \t]*)(.*)$"#)
     private static let hrLineRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
     private static let footnoteNumberRegex = try! NSRegularExpression(pattern: #"\[\^(\d+)\]"#)
     private static let inlineLinkRegex = try! NSRegularExpression(pattern: #"(?<!!|\\)\[([^\]]*)\]\(([^)\s]+)\)"#)
+    private static let exactLinkRegex = try! NSRegularExpression(pattern: #"^\[([^\]]*)\]\(([^)]*)\)$"#)
 
     static func apply(_ action: MarkdownFormattingAction, to textView: NSTextView) {
         guard let textStorage = textView.textStorage else { return }
@@ -45,19 +47,19 @@ enum MarkdownFormatter {
 
         switch action {
         case .bold:
-            toggleInlinePair(open: "**", close: "**", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
+            toggleInlinePair(open: "**", close: "**", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange, allowMultiline: true)
 
         case .italic:
-            toggleInlinePair(open: "*", close: "*", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange, disallowAdjacentAsterisk: true)
+            toggleInlinePair(open: "*", close: "*", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange, disallowAdjacentAsterisk: true, allowMultiline: true)
 
         case .underline:
-            toggleInlinePair(open: "~", close: "~", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange, disallowAdjacentTilde: true)
+            toggleInlinePair(open: "~", close: "~", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange, disallowAdjacentTilde: true, allowMultiline: true)
 
         case .strikethrough:
-            toggleInlinePair(open: "~~", close: "~~", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
+            toggleInlinePair(open: "~~", close: "~~", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange, allowMultiline: true)
 
         case .highlight:
-            toggleInlinePair(open: "==", close: "==", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange)
+            toggleInlinePair(open: "==", close: "==", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange, allowMultiline: true)
 
         case .inlineCode:
             toggleInlinePair(open: "`", close: "`", in: textView, storage: textStorage, nsString: nsString, selectedRange: selectedRange, disallowAdjacentBacktick: true)
@@ -239,21 +241,21 @@ enum MarkdownFormatter {
         guard let textStorage = textView.textStorage else { return false }
         let selectedRange = textView.selectedRange()
         guard selectedRange.length == 0 else { return false }
-        
+
         let nsString = textView.string as NSString
         let caret = selectedRange.location
-        
+
         let codeBlocks = CodeBlockRenderer.findCodeBlockRanges(in: textView.string)
         if codeBlocks.contains(where: { NSLocationInRange(caret, $0) }) {
             return false
         }
-        
+
         let lineRange = nsString.lineRange(for: NSRange(location: caret, length: 0))
         let rawLine = nsString.substring(with: lineRange)
         let hasTrailingNewline = rawLine.hasSuffix("\n") || rawLine.hasSuffix("\r")
         let cleanLine = rawLine.trimmingCharacters(in: .newlines)
         let cleanLineNS = cleanLine as NSString
-        
+
         // 1. Continuation et sortie de liste de tâches (- [ ] / - [x])
         if let taskMatch = taskContinuationRegex.firstMatch(
             in: cleanLine,
@@ -266,12 +268,12 @@ enum MarkdownFormatter {
             let rawAfterBoxSpacing = cleanLineNS.substring(with: taskMatch.range(at: 5))
             let afterBoxSpacing = rawAfterBoxSpacing.isEmpty ? " " : rawAfterBoxSpacing
             let body = cleanLineNS.substring(with: taskMatch.range(at: 6))
-            
+
             if body.trimmingCharacters(in: .whitespaces).isEmpty {
                 if !indent.isEmpty {
                     let reducedIndent = indent.hasSuffix("\t")
-                    ? String(indent.dropLast())
-                    : String(indent.dropLast(min(2, indent.count)))
+                        ? String(indent.dropLast())
+                        : String(indent.dropLast(min(2, indent.count)))
                     let outdented = "\(quotePrefix)\(reducedIndent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)" + (hasTrailingNewline ? "\n" : "")
                     let newCaret = lineRange.location + (outdented as NSString).length - (hasTrailingNewline ? 1 : 0)
                     replace(range: lineRange, with: outdented, in: textView, storage: textStorage, newSelection: NSRange(location: newCaret, length: 0))
@@ -282,7 +284,7 @@ enum MarkdownFormatter {
                 replace(range: lineRange, with: replacement, in: textView, storage: textStorage, newSelection: NSRange(location: newCaret, length: 0))
                 return true
             }
-            
+
             let insertion = "\n\(quotePrefix)\(indent)\(marker)\(beforeBoxSpacing)[ ]\(afterBoxSpacing)"
             let newCaret = caret + (insertion as NSString).length
             replace(
@@ -294,7 +296,7 @@ enum MarkdownFormatter {
             )
             return true
         }
-        
+
         // 2. Continuation et sortie de liste à puces ou numérotée (y compris dans une citation)
         guard let match = listContinuationRegex.firstMatch(
             in: cleanLine,
@@ -309,7 +311,7 @@ enum MarkdownFormatter {
                 let rawSpacing = cleanLineNS.substring(with: quoteMatch.range(at: 2))
                 let spacing = rawSpacing.isEmpty ? " " : rawSpacing
                 let body = cleanLineNS.substring(with: quoteMatch.range(at: 3))
-                
+
                 if body.trimmingCharacters(in: .whitespaces).isEmpty {
                     let replacement = hasTrailingNewline ? "\n" : ""
                     replace(
@@ -321,7 +323,7 @@ enum MarkdownFormatter {
                     )
                     return true
                 }
-                
+
                 let insertion = "\n\(prefix)\(spacing)"
                 let newCaret = caret + (insertion as NSString).length
                 replace(
@@ -333,22 +335,22 @@ enum MarkdownFormatter {
                 )
                 return true
             }
-            
+
             return false
         }
-        
+
         let quotePrefix = cleanLineNS.substring(with: match.range(at: 1))
         let indent = cleanLineNS.substring(with: match.range(at: 2))
         let marker = cleanLineNS.substring(with: match.range(at: 3))
         let spacing = cleanLineNS.substring(with: match.range(at: 5))
         let body = cleanLineNS.substring(with: match.range(at: 6))
-        
+
         // Second appui sur Entrée sur une ligne de liste vide -> désindenter d'un niveau ou arrêter la liste
         if body.trimmingCharacters(in: .whitespaces).isEmpty {
             if !indent.isEmpty {
                 let reducedIndent = indent.hasSuffix("\t")
-                ? String(indent.dropLast())
-                : String(indent.dropLast(min(2, indent.count)))
+                    ? String(indent.dropLast())
+                    : String(indent.dropLast(min(2, indent.count)))
                 let outdented = "\(quotePrefix)\(reducedIndent)\(marker)\(spacing)" + (hasTrailingNewline ? "\n" : "")
                 let newCaret = lineRange.location + (outdented as NSString).length - (hasTrailingNewline ? 1 : 0)
                 replace(
@@ -360,7 +362,7 @@ enum MarkdownFormatter {
                 )
                 return true
             }
-            
+
             let replacement = quotePrefix + (hasTrailingNewline ? "\n" : "")
             let newCaret = lineRange.location + (quotePrefix as NSString).length
             replace(
@@ -372,7 +374,7 @@ enum MarkdownFormatter {
             )
             return true
         }
-        
+
         // Premier appui sur Entrée -> continuer la liste avec le marqueur suivant
         let nextMarker: String
         if match.range(at: 4).location != NSNotFound,
@@ -381,7 +383,7 @@ enum MarkdownFormatter {
         } else {
             nextMarker = marker
         }
-        
+
         let insertion = "\n\(quotePrefix)\(indent)\(nextMarker)\(spacing)"
         let newCaret = caret + (insertion as NSString).length
         replace(
@@ -465,10 +467,29 @@ enum MarkdownFormatter {
                 return
             }
 
-            // 1c. Sinon, on applique la balise autour de la sélection et on garde le texte sélectionné
-            let wrapped = "\(open)\(selectedText)\(close)"
-            let finalSelection = NSRange(location: selectedRange.location + openLen, length: selectedRange.length)
-            replace(range: selectedRange, with: wrapped, in: textView, storage: storage, newSelection: finalSelection)
+            // 1c. Sinon, on applique la balise autour du contenu utile (sans inclure les \n/espaces de bord)
+            let trimSet = CharacterSet.whitespacesAndNewlines
+            var trimStart = selectedRange.location
+            var trimEnd = NSMaxRange(selectedRange)
+
+            while trimStart < trimEnd,
+                  let scalar = UnicodeScalar(nsString.character(at: trimStart)),
+                  trimSet.contains(scalar) {
+                trimStart += 1
+            }
+            while trimEnd > trimStart,
+                  let scalar = UnicodeScalar(nsString.character(at: trimEnd - 1)),
+                  trimSet.contains(scalar) {
+                trimEnd -= 1
+            }
+
+            let targetRange = (trimStart < trimEnd)
+                ? NSRange(location: trimStart, length: trimEnd - trimStart)
+                : selectedRange
+            let targetText = nsString.substring(with: targetRange)
+            let wrapped = "\(open)\(targetText)\(close)"
+            let finalSelection = NSRange(location: targetRange.location + openLen, length: targetRange.length)
+            replace(range: targetRange, with: wrapped, in: textView, storage: storage, newSelection: finalSelection)
             return
         }
 
@@ -700,7 +721,7 @@ enum MarkdownFormatter {
             return
         }
 
-        let codeBlocks = CodeBlockRenderer.findCodeBlockRanges(in: textStorageString(nsString))
+        let codeBlocks = CodeBlockRenderer.findCodeBlockRanges(in: nsString as String)
         if let existingBlock = codeBlocks.first(where: { NSLocationInRange(selectedRange.location, $0) || selectedRange.location == NSMaxRange($0) }) {
             let blockText = nsString.substring(with: existingBlock)
             var lines = blockText.components(separatedBy: "\n")
@@ -721,10 +742,6 @@ enum MarkdownFormatter {
 
         let template = "\(openFence)\(closeFence)"
         replace(range: selectedRange, with: template, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location + openLen, length: 0))
-    }
-
-    private static func textStorageString(_ nsString: NSString) -> String {
-        nsString as String
     }
 
     // MARK: - Lien (ON/OFF & Édition au clic)
@@ -779,13 +796,11 @@ enum MarkdownFormatter {
         nsString: NSString,
         selectedRange: NSRange
     ) {
-        let linkRegex = try! NSRegularExpression(pattern: #"^\[([^\]]*)\]\(([^)]*)\)$"#)
-
         if selectedRange.length > 0 {
             let selectedText = nsString.substring(with: selectedRange)
             let fullMatchRange = NSRange(location: 0, length: (selectedText as NSString).length)
 
-            if let match = linkRegex.firstMatch(in: selectedText, range: fullMatchRange) {
+            if let match = exactLinkRegex.firstMatch(in: selectedText, range: fullMatchRange) {
                 let label = (selectedText as NSString).substring(with: match.range(at: 1))
                 replace(range: selectedRange, with: label, in: textView, storage: storage, newSelection: NSRange(location: selectedRange.location, length: (label as NSString).length))
                 return
