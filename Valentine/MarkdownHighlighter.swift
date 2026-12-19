@@ -1447,13 +1447,13 @@ final class MarkdownHighlighter {
     }
 
     private func isSelectionInSpan(_ spanRange: NSRange, selectedRange: NSRange?, textLength: Int) -> Bool {
-        guard let selectedRange else { return false }
-        if selectedRange.length == 0 {
-            return selectedRange.location > spanRange.location
-                && selectedRange.location < min(NSMaxRange(spanRange), textLength)
+            guard let selectedRange else { return false }
+            if selectedRange.length == 0 {
+                return selectedRange.location >= spanRange.location
+                    && selectedRange.location <= min(NSMaxRange(spanRange), textLength)
+            }
+            return NSIntersectionRange(selectedRange, spanRange).length > 0
         }
-        return NSIntersectionRange(selectedRange, spanRange).length > 0
-    }
 
     private func bulletListParagraphStyle(forIndentColumns indentColumns: Int, quoteDepth: Int = 0) -> NSParagraphStyle {
         let cacheKey = "\(quoteDepth):\(indentColumns)"
