@@ -1,10 +1,6 @@
 import SwiftUI
 import AppKit
 
-extension Notification.Name {
-    static let valentineHighlightTagOccurrence = Notification.Name("valentineHighlightTagOccurrence")
-}
-
 struct ValentineRightSidebarView: View {
     let text: String
 
@@ -14,11 +10,8 @@ struct ValentineRightSidebarView: View {
     @State private var collapsedNodeIDs: Set<String> = []
     @State private var lastParsedHeadingsText: String = ""
     @State private var statistics: ValentineDocumentStatistics = .empty
-    @State private var documentTags: [ValentineDocumentTag] = []
     @State private var inspectedRepeatedWord: String?
     @State private var inspectedOccurrenceIndex: Int = 0
-    @State private var inspectedTagID: String?
-    @State private var inspectedTagOccurrenceIndex: Int = 0
     @State private var caretLocation: Int = 0
     @State private var statisticsWorkItem: DispatchWorkItem?
     @State private var activeHeadingID: String?
@@ -49,23 +42,20 @@ struct ValentineRightSidebarView: View {
             case .statistics:
                 ValentineStatisticsTabView(
                     statistics: statistics,
-                    tags: documentTags,
                     themeAccentColor: themeAccentColor,
                     inspectedRepeatedWord: inspectedRepeatedWord,
-                    inspectedTagID: inspectedTagID,
-                    onSelectRepeatedWord: jumpToNextOccurrence(of:),
-                    onSelectTag: jumpToNextOccurrence(ofTag:)
+                    onSelectRepeatedWord: jumpToNextOccurrence(of:)
                 )
             case .goals:
-                            ValentineGoalsTabView(
-                                statistics: statistics,
-                                themeAccentColor: themeAccentColor
-                            )
-                        }
-                    }
-                    .background(ValentinePalette.sidebarBackground)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
+                ValentineGoalsTabView(
+                    statistics: statistics,
+                    themeAccentColor: themeAccentColor
+                )
+            }
+        }
+        .background(ValentinePalette.sidebarBackground)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
         .onAppear {
             analyzeDocumentImmediately(from: text)
         }
@@ -139,7 +129,7 @@ struct ValentineRightSidebarView: View {
         .padding(.bottom, 6)
     }
 
-    // MARK: - Navigation, répétitions, étiquettes & réorganisation
+    // MARK: - Navigation, répétitions & réorganisation
 
     private func navigateToHeading(_ node: ValentineHeadingNode) {
         let maxLen = (text as NSString).length
@@ -187,34 +177,6 @@ struct ValentineRightSidebarView: View {
         refreshActiveHeadingID(for: targetRange.location, in: text)
         NotificationCenter.default.post(
             name: .valentineNavigateToRange,
-            object: NSValue(range: targetRange)
-        )
-    }
-
-    private func jumpToNextOccurrence(ofTag tag: ValentineDocumentTag) {
-        guard !tag.ranges.isEmpty else { return }
-
-        if inspectedTagID == tag.id {
-            inspectedTagOccurrenceIndex = (inspectedTagOccurrenceIndex + 1) % tag.ranges.count
-        } else {
-            inspectedTagID = tag.id
-            if let nextAfterCaret = tag.ranges.firstIndex(where: { $0.location >= caretLocation }) {
-                inspectedTagOccurrenceIndex = nextAfterCaret
-            } else {
-                inspectedTagOccurrenceIndex = 0
-            }
-        }
-
-        let targetRange = tag.ranges[inspectedTagOccurrenceIndex]
-        let caretRange = NSRange(location: targetRange.location, length: 0)
-        caretLocation = targetRange.location
-        refreshActiveHeadingID(for: targetRange.location, in: text)
-        NotificationCenter.default.post(
-            name: .valentineNavigateToRange,
-            object: NSValue(range: caretRange)
-        )
-        NotificationCenter.default.post(
-            name: .valentineHighlightTagOccurrence,
             object: NSValue(range: targetRange)
         )
     }
@@ -297,30 +259,20 @@ struct ValentineRightSidebarView: View {
 
         if source.isEmpty {
             statistics = .empty
-            documentTags = []
             inspectedRepeatedWord = nil
             inspectedOccurrenceIndex = 0
-            inspectedTagID = nil
-            inspectedTagOccurrenceIndex = 0
             return
         }
 
         let workItem = DispatchWorkItem {
             let stats = ValentineDocumentStatistics.compute(from: source)
-            let extractedTags = ValentineTagExtractor.extractTags(from: source)
             DispatchQueue.main.async {
                 guard self.text == source else { return }
                 self.statistics = stats
-                self.documentTags = extractedTags
                 if let inspected = self.inspectedRepeatedWord,
                    !stats.topRepeatedWords.contains(where: { $0.id == inspected }) {
                     self.inspectedRepeatedWord = nil
                     self.inspectedOccurrenceIndex = 0
-                }
-                if let activeTag = self.inspectedTagID,
-                   !extractedTags.contains(where: { $0.id == activeTag }) {
-                    self.inspectedTagID = nil
-                    self.inspectedTagOccurrenceIndex = 0
                 }
             }
         }
@@ -335,6 +287,5 @@ struct ValentineRightSidebarView: View {
         updateHeadingsImmediately(from: source)
         refreshActiveHeadingID(for: caretLocation, in: source)
         statistics = ValentineDocumentStatistics.compute(from: source)
-        documentTags = ValentineTagExtractor.extractTags(from: source)
     }
 }

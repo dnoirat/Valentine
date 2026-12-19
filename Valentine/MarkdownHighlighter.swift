@@ -7,7 +7,6 @@ struct ValentineRenderedLink: Equatable {
 }
 
 extension NSAttributedString.Key {
-    static let valentineTag = NSAttributedString.Key("valentineTag")
     static let valentineBulletLevel = NSAttributedString.Key("valentineBulletLevel")
     static let valentineLink = NSAttributedString.Key("valentineLink")
 }
@@ -133,16 +132,12 @@ final class MarkdownHighlighter {
         pattern: #"(<(?:u|ins)>)([^<\n]+)(</(?:u|ins)>)"#,
         options: [.anchorsMatchLines, .caseInsensitive]
     )
-    private static let inlineTagRegex = try! NSRegularExpression(
-        pattern: #"(?:^|(?<=[\s(\[«]))#(?:[\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*(?:/[\p{L}\p{N}_-]+)*|\d{1,4}(?:/\d{1,4})+)"#
-    )
 
     private struct TypographyMetrics {
         let baseFont: NSFont
         let boldFont: NSFont
         let italicFont: NSFont
         let boldItalicFont: NSFont
-        let tagFont: NSFont
         let monoInlineFont: NSFont
         let footnoteRefFont: NSFont
         let subSupFont: NSFont
@@ -177,7 +172,6 @@ final class MarkdownHighlighter {
             self.boldFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .bold)
             self.italicFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular, italic: true)
             self.boldItalicFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .bold, italic: true)
-            self.tagFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .medium)
             self.monoInlineFont = NSFont.monospacedSystemFont(ofSize: max(11, snapshot.fontSize - 1.5), weight: .regular)
             self.footnoteRefFont = snapshot.bodyFont(size: max(11, snapshot.fontSize - 2), weight: .bold)
             self.subSupFont = snapshot.bodyFont(size: max(10, snapshot.fontSize - 3), weight: .regular)
@@ -385,7 +379,6 @@ final class MarkdownHighlighter {
         textStorage.removeAttribute(.valentineImage, range: targetRange)
         textStorage.removeAttribute(.valentineHeading, range: targetRange)
         textStorage.removeAttribute(.valentineFolded, range: targetRange)
-        textStorage.removeAttribute(.valentineTag, range: targetRange)
         textStorage.removeAttribute(.valentineBulletLevel, range: targetRange)
         textStorage.removeAttribute(.valentineLink, range: targetRange)
 
@@ -1117,38 +1110,6 @@ final class MarkdownHighlighter {
             }
         }
 
-        // 15 bis. Étiquettes inline (#tag, #projet/v1.4)
-        applyRegex(Self.inlineTagRegex, in: text, searchRange: targetRange, excluding: excludedRanges + inlineCodeRanges) { match in
-            let tagRange = match.range
-            let loc = tagRange.location
-
-            let isLink = textStorage.attribute(.valentineLink, at: loc, effectiveRange: nil) != nil
-            let isHeading = textStorage.attribute(.valentineHeading, at: loc, effectiveRange: nil) != nil
-            guard !isLink, !isHeading else { return }
-
-            let existingFont = textStorage.attribute(.font, at: loc, effectiveRange: nil) as? NSFont
-            let traits = existingFont?.fontDescriptor.symbolicTraits ?? []
-            let isBold = traits.contains(.bold)
-            let isItalic = self.isFontItalicOrOblique(existingFont)
-
-            let tagFont: NSFont
-            if isBold && isItalic {
-                tagFont = m.boldItalicFont
-            } else if isBold {
-                tagFont = m.boldFont
-            } else if isItalic {
-                tagFont = m.italicFont
-            } else {
-                tagFont = m.tagFont
-            }
-
-            textStorage.addAttributes([
-                .foregroundColor: ValentinePalette.tagTextNS,
-                .font: tagFont,
-                .valentineTag: true
-            ], range: tagRange)
-        }
-
         // 16. Commentaires (%%texte%%)
         if let commentMatches = allCommentMatches {
             for match in commentMatches {
@@ -1241,7 +1202,6 @@ final class MarkdownHighlighter {
                     textStorage.removeAttribute(.valentineCodeBlock, range: clipped)
                     textStorage.removeAttribute(.valentineTable, range: clipped)
                     textStorage.removeAttribute(.valentineImage, range: clipped)
-                    textStorage.removeAttribute(.valentineTag, range: clipped)
                     textStorage.removeAttribute(.valentineBulletLevel, range: clipped)
                     textStorage.removeAttribute(.valentineLink, range: clipped)
                     textStorage.addAttributes([
