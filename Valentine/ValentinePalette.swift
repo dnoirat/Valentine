@@ -69,14 +69,14 @@ enum ValentinePalette {
         ColorPair(light: light, dark: dark).color
     }
 
-    // MARK: - Couleurs fondamentales Selenized (Light #FBF3DB / Dark #103C48)
+    // MARK: - Couleurs fondamentales Selenized (modifiées)
 
-    // bg_0 : #FBF3DB en clair / #103C48 en sombre
-    static let backgroundPair = ColorPair(
-        light: (251, 243, 219, 1.0),
-        dark:  (16, 60, 72, 1.0)
-    )
-    static var backgroundNS: NSColor { backgroundPair.nsColor }
+        // bg_0 : #F3F1ED en clair / #201F1F en sombre
+        static let backgroundPair = ColorPair(
+            light: (243, 241, 237, 1.0),
+            dark:  (32, 31, 31, 1.0)
+        )
+        static var backgroundNS: NSColor { backgroundPair.nsColor }
 
     // Signature Rouge Olivetti / Selenized red (#D2212D / #FA5750)
     static let olivettiRedPair = ColorPair(
@@ -167,46 +167,46 @@ enum ValentinePalette {
         static let linkPair = codeCallPair
         static var linkNS: NSColor { linkPair.nsColor }
 
-    // MARK: - Blocs, surfaces & filets (bg_1 & bg_2)
+    // MARK: - Blocs, surfaces & filets
 
-    static let codeFillPair = ColorPair(
-            light: (230, 218, 190, 0.92),
-            dark:  (33, 94, 110, 0.95)
+        static let codeFillPair = ColorPair(
+            light: (232, 229, 224, 0.92),
+            dark:  (44, 43, 43, 0.95)
         )
         static var codeFillNS: NSColor { codeFillPair.nsColor }
 
         static let codeTextPair = ColorPair(
-            light: (44, 62, 68, 1.0),
-            dark:  (232, 240, 240, 1.0)
+            light: (52, 51, 49, 1.0),
+            dark:  (232, 230, 227, 1.0)
         )
         static var codeTextNS: NSColor { codeTextPair.nsColor }
-    
-    static let borderPair = ColorPair(
-            light: (213, 205, 182, 1.0),
-            dark:  (45, 91, 105, 1.0)
+
+        static let borderPair = ColorPair(
+            light: (216, 212, 205, 1.0),
+            dark:  (66, 64, 64, 1.0)
         )
         static var borderNS: NSColor { borderPair.nsColor }
         static var ruleNS: NSColor { borderPair.nsColor }
 
-    // MARK: - Tableaux
+        // MARK: - Tableaux
 
-    static let tableHeaderFillPair = ColorPair(
-        light: (236, 227, 204, 0.85),
-        dark:  (24, 73, 86, 0.90)
-    )
-    static var tableHeaderFillNS: NSColor { tableHeaderFillPair.nsColor }
+        static let tableHeaderFillPair = ColorPair(
+            light: (234, 231, 226, 0.88),
+            dark:  (46, 45, 45, 0.90)
+        )
+        static var tableHeaderFillNS: NSColor { tableHeaderFillPair.nsColor }
 
-    static let tableAlternatingRowPair = ColorPair(
-        light: (236, 227, 204, 0.42),
-        dark:  (24, 73, 86, 0.45)
-    )
-    static var tableAlternatingRowNS: NSColor { tableAlternatingRowPair.nsColor }
+        static let tableAlternatingRowPair = ColorPair(
+            light: (234, 231, 226, 0.45),
+            dark:  (46, 45, 45, 0.42)
+        )
+        static var tableAlternatingRowNS: NSColor { tableAlternatingRowPair.nsColor }
 
-    static let tableInnerGridPair = ColorPair(
-        light: (213, 205, 182, 0.85),
-        dark:  (45, 91, 105, 0.85)
-    )
-    static var tableInnerGridNS: NSColor { tableInnerGridPair.nsColor }
+        static let tableInnerGridPair = ColorPair(
+            light: (216, 212, 205, 0.85),
+            dark:  (66, 64, 64, 0.85)
+        )
+        static var tableInnerGridNS: NSColor { tableInnerGridPair.nsColor }
 
     // MARK: - Coloration syntaxique Selenized (accents CIELAB équilibrés)
 
@@ -256,9 +256,9 @@ enum ValentinePalette {
     }
 
     static let floatingBarBackground = dynamicColor(
-        light: NSColor(srgbRed: 236.0 / 255.0, green: 227.0 / 255.0, blue: 204.0 / 255.0, alpha: 0.96),
-        dark: NSColor(srgbRed: 24.0 / 255.0, green: 73.0 / 255.0, blue: 86.0 / 255.0, alpha: 0.96)
-    )
+            light: NSColor(srgbRed: 236.0 / 255.0, green: 233.0 / 255.0, blue: 228.0 / 255.0, alpha: 0.96),
+            dark: NSColor(srgbRed: 46.0 / 255.0, green: 45.0 / 255.0, blue: 45.0 / 255.0, alpha: 0.96)
+        )
 
     static let floatingBarBorder = dynamicColor(
         light: NSColor(srgbRed: 210.0 / 255.0, green: 33.0 / 255.0, blue: 45.0 / 255.0, alpha: 0.55),

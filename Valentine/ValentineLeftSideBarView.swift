@@ -7,7 +7,6 @@ struct ValentineLeftSidebarView: View {
     }
 
     @ObservedObject private var workspace = ValentineWorkspaceManager.shared
-    @ObservedObject private var typography = ValentineTypographySettings.shared
     let activeFileURL: URL?
     let onSelectFile: (URL) -> Void
     let onItemRenamed: (URL, URL) -> Void
@@ -23,11 +22,11 @@ struct ValentineLeftSidebarView: View {
     @State private var itemPendingDeletion: ValentineFileNode?
 
     static var accentColor: Color {
-        Color(nsColor: ValentineTypographySettings.shared.snapshot.accentColor)
+        Color.accentColor
     }
 
     private var themeAccentColor: Color {
-        Color(nsColor: typography.snapshot.accentColor)
+        Color.accentColor
     }
 
     private var activeCreationDirectory: URL? {
@@ -62,17 +61,16 @@ struct ValentineLeftSidebarView: View {
     }
 
     var body: some View {
-            Group {
-                if let rootURL = workspace.rootFolderURL {
-                    folderContentView(rootURL: rootURL)
-                } else {
-                    emptyStateView
-                }
+        Group {
+            if let rootURL = workspace.rootFolderURL {
+                folderContentView(rootURL: rootURL)
+            } else {
+                emptyStateView
             }
-            .background(Color(nsColor: .windowBackgroundColor))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .tint(themeAccentColor)
-            .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
         .onChange(of: workspace.rootFolderURL) { _, _ in
             expandedFolderIDs.removeAll()
             selectedFolderURL = nil
@@ -443,7 +441,6 @@ struct ValentineLeftSidebarView: View {
 // MARK: - Ligne de création inline
 
 private struct ValentineInlineCreationRow: View {
-    @ObservedObject private var typography = ValentineTypographySettings.shared
     let isDirectory: Bool
     let depth: Int
     @Binding var draft: String
@@ -453,7 +450,7 @@ private struct ValentineInlineCreationRow: View {
     @FocusState private var isFieldFocused: Bool
 
     private var rowAccentColor: Color {
-        Color(nsColor: typography.snapshot.accentColor)
+        Color.accentColor
     }
 
     var body: some View {
@@ -613,7 +610,6 @@ private struct ValentineFileBranchView: View {
 
 private struct ValentineFileRowView: View {
     @ObservedObject private var workspace = ValentineWorkspaceManager.shared
-    @ObservedObject private var typography = ValentineTypographySettings.shared
     let node: ValentineFileNode
     let depth: Int
     let isExpanded: Bool
@@ -648,7 +644,7 @@ private struct ValentineFileRowView: View {
     }
 
     private var rowAccentColor: Color {
-        Color(nsColor: typography.snapshot.accentColor)
+        Color.accentColor
     }
 
     private var rowLabelColor: Color {

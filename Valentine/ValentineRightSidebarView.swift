@@ -8,7 +8,6 @@ extension Notification.Name {
 struct ValentineRightSidebarView: View {
     let text: String
 
-    @ObservedObject private var typography = ValentineTypographySettings.shared
     @State private var selectedTab: ValentineRightInspectorTab = .outline
     @State private var headingTree: [ValentineHeadingNode] = []
     @State private var flatHeadings: [ValentineHeadingNode] = []
@@ -27,11 +26,11 @@ struct ValentineRightSidebarView: View {
     @Namespace private var inspectorTabNamespace
 
     static var accentColor: Color {
-        Color(nsColor: ValentineTypographySettings.shared.snapshot.accentColor)
+        Color.accentColor
     }
 
     private var themeAccentColor: Color {
-        Color(nsColor: typography.snapshot.accentColor)
+        Color.accentColor
     }
 
     var body: some View {
@@ -58,16 +57,15 @@ struct ValentineRightSidebarView: View {
                     onSelectTag: jumpToNextOccurrence(ofTag:)
                 )
             case .goals:
-                            ValentineGoalsTabView(
-                                statistics: statistics,
-                                themeAccentColor: themeAccentColor
-                            )
-                        }
-                    }
-                    .background(Color(nsColor: .windowBackgroundColor))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .tint(themeAccentColor)
-                    .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
+                ValentineGoalsTabView(
+                    statistics: statistics,
+                    themeAccentColor: themeAccentColor
+                )
+            }
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
         .onAppear {
             analyzeDocumentImmediately(from: text)
         }

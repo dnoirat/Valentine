@@ -400,7 +400,7 @@ private struct ValentineGeneralSettingsTab: View {
         let indentCount = typography.firstLineIndentCharacters
 
         VStack(alignment: .leading, spacing: 14) {
-            ValentineSettingsCard(title: "THÈME SELENIZED") {
+            ValentineSettingsCard(title: "THÈME") {
                 HStack(spacing: 24) {
                     ForEach(ValentineThemeMode.allCases) { mode in
                         let isSelected = typography.themeMode == mode
@@ -526,15 +526,15 @@ private struct ValentineGeneralSettingsTab: View {
     }
 
     @ViewBuilder
-    private func themeSwatch(for mode: ValentineThemeMode, isSelected: Bool) -> some View {
-        let lightPaper = Color(red: 251.0 / 255.0, green: 243.0 / 255.0, blue: 219.0 / 255.0)
-        let darkSlate = Color(red: 16.0 / 255.0, green: 60.0 / 255.0, blue: 72.0 / 255.0)
-        let ringColor = isSelected ? ValentinePalette.olivettiRed : Color.primary.opacity(0.18)
+        private func themeSwatch(for mode: ValentineThemeMode, isSelected: Bool) -> some View {
+            let lightPaper = Color(nsColor: ValentinePalette.backgroundPair.light)
+            let darkSlate = Color(nsColor: ValentinePalette.backgroundPair.dark)
+            let ringColor = isSelected ? ValentinePalette.olivettiRed : Color.primary.opacity(0.18)
 
-        ZStack {
-            Circle()
-                .strokeBorder(ringColor, lineWidth: isSelected ? 2.2 : 1.0)
-                .frame(width: 34, height: 34)
+            ZStack {
+                Circle()
+                    .strokeBorder(ringColor, lineWidth: isSelected ? 2.2 : 1.0)
+                    .frame(width: 34, height: 34)
 
             Group {
                 switch mode {
