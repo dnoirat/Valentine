@@ -89,14 +89,14 @@ enum ValentinePalette {
     // fg_0 : #53676D en clair / #ADBCBC en sombre
     static let textPair = ColorPair(
         light: (83, 103, 109, 1.0),
-        dark:  (173, 188, 188, 1.0)
+        dark: (181, 175, 164, 1.0)
     )
     static var textNS: NSColor { textPair.nsColor }
 
     // Encre secondaire calibrée entre fg_0 et dim_0
     static let secondaryTextPair = ColorPair(
         light: (112, 128, 130, 1.0),
-        dark:  (142, 162, 165, 1.0)
+        dark:  (150, 146, 138, 1.0)
     )
     static var secondaryTextNS: NSColor { secondaryTextPair.nsColor }
 
