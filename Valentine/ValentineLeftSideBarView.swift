@@ -62,15 +62,15 @@ struct ValentineLeftSidebarView: View {
 
     var body: some View {
         Group {
-            if let rootURL = workspace.rootFolderURL {
-                folderContentView(rootURL: rootURL)
-            } else {
-                emptyStateView
-            }
-        }
-        .background(Color(nsColor: .windowBackgroundColor))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
+                    if let rootURL = workspace.rootFolderURL {
+                        folderContentView(rootURL: rootURL)
+                    } else {
+                        emptyStateView
+                    }
+                }
+                .background(ValentinePalette.sidebarBackground)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
         .onChange(of: workspace.rootFolderURL) { _, _ in
             expandedFolderIDs.removeAll()
             selectedFolderURL = nil

@@ -247,9 +247,17 @@ enum ValentinePalette {
 
     // MARK: - Interfaces SwiftUI (barre flottante, réglages, inspecteurs)
 
-    static var accent: Color { accentPair.color }
-    static let accentLight = Color(nsColor: accentPair.light)
-    static let accentDark = Color(nsColor: accentPair.dark)
+        // Fond des panneaux latéraux : #F2F2F2 en clair / #282727 en sombre
+        static let sidebarBackgroundPair = ColorPair(
+            light: (242, 242, 242, 1.0),
+            dark:  (40, 39, 39, 1.0)
+        )
+        static var sidebarBackgroundNS: NSColor { sidebarBackgroundPair.nsColor }
+        static var sidebarBackground: Color { sidebarBackgroundPair.color }
+
+        static var accent: Color { accentPair.color }
+        static let accentLight = Color(nsColor: accentPair.light)
+        static let accentDark = Color(nsColor: accentPair.dark)
 
     static func accent(for scheme: ColorScheme) -> Color {
         scheme == .dark ? accentDark : accentLight
