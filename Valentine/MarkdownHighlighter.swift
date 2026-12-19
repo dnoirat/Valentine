@@ -877,37 +877,50 @@ final class MarkdownHighlighter {
         }
 
         // 10. Liens ([texte](url))
-        applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            let fullLinkRange = match.range(at: 0)
-            let openBracket = match.range(at: 1)
-            let labelRange = match.range(at: 2)
-            let closingPartRange = NSRange(
-                location: match.range(at: 3).location,
-                length: NSMaxRange(match.range(at: 5)) - match.range(at: 3).location
-            )
-            let urlString = nsText.substring(with: match.range(at: 4))
+                applyRegex(Self.linkRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                    let fullLinkRange = match.range(at: 0)
+                    let openBracket = match.range(at: 1)
+                    let labelRange = match.range(at: 2)
+                    let closingPartRange = NSRange(
+                        location: match.range(at: 3).location,
+                        length: NSMaxRange(match.range(at: 5)) - match.range(at: 3).location
+                    )
+                    let urlString = nsText.substring(with: match.range(at: 4))
+                    let isCaretInside = self.isSelectionInSpan(fullLinkRange, selectedRange: selectedRange, textLength: nsText.length)
 
-            textStorage.addAttribute(.foregroundColor, value: ValentinePalette.linkNS, range: labelRange)
-            textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
+                    textStorage.addAttribute(.foregroundColor, value: ValentinePalette.linkNS, range: labelRange)
+                    textStorage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: labelRange)
 
-            self.hideRange(openBracket, in: textStorage)
-            self.hideRange(closingPartRange, in: textStorage)
+                    if isCaretInside {
+                        textStorage.addAttributes([
+                            .font: m.baseFont,
+                            .foregroundColor: m.syntaxColor
+                        ], range: openBracket)
+                        textStorage.addAttributes([
+                            .font: m.baseFont,
+                            .foregroundColor: m.syntaxColor,
+                            .kern: 0.0
+                        ], range: closingPartRange)
+                    } else {
+                        self.hideRange(openBracket, in: textStorage)
+                        self.hideRange(closingPartRange, in: textStorage)
 
-            if closingPartRange.length > 0 {
-                let lastHiddenChar = NSRange(location: NSMaxRange(closingPartRange) - 1, length: 1)
-                textStorage.addAttribute(.kern, value: 24.0, range: lastHiddenChar)
-            }
+                        if closingPartRange.length > 0 {
+                            let lastHiddenChar = NSRange(location: NSMaxRange(closingPartRange) - 1, length: 1)
+                            textStorage.addAttribute(.kern, value: 24.0, range: lastHiddenChar)
+                        }
 
-            if let url = URL(string: urlString) {
-                let rendered = ValentineRenderedLink(
-                    fullRange: fullLinkRange,
-                    labelRange: labelRange,
-                    url: url
-                )
-                textStorage.addAttribute(.valentineLink, value: rendered, range: labelRange)
-            }
-        }
-
+                        if let url = URL(string: urlString) {
+                            let rendered = ValentineRenderedLink(
+                                fullRange: fullLinkRange,
+                                labelRange: labelRange,
+                                url: url
+                            )
+                            textStorage.addAttribute(.valentineLink, value: rendered, range: labelRange)
+                        }
+                    }
+                }
+        
         // 11. Surlignage (==texte==)
         applyRegex(Self.highlightRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let fullMatchRange = match.range(at: 0)
@@ -1157,20 +1170,27 @@ final class MarkdownHighlighter {
         }
 
         // 16.0. Application finale de la visibilité des balises inline (2 passes pour éviter tout écrasement)
-        for op in delimiterVisibilityOps {
-            hideRange(op.open, in: textStorage)
-            hideRange(op.close, in: textStorage)
-        }
-        for op in delimiterVisibilityOps where isSelectionInSpan(op.full, selectedRange: selectedRange, textLength: nsText.length) {
-            textStorage.addAttributes([
-                .font: m.baseFont,
-                .foregroundColor: m.syntaxColor
-            ], range: op.open)
-            textStorage.addAttributes([
-                .font: m.baseFont,
-                .foregroundColor: m.syntaxColor
-            ], range: op.close)
-        }
+                for op in delimiterVisibilityOps {
+                    hideRange(op.open, in: textStorage)
+                    hideRange(op.close, in: textStorage)
+                }
+                for op in delimiterVisibilityOps where isSelectionInSpan(op.full, selectedRange: selectedRange, textLength: nsText.length) {
+                    let revealFont: NSFont
+                    if let heading = textStorage.attribute(.valentineHeading, at: op.open.location, effectiveRange: nil) as? ValentineRenderedHeading,
+                       let hFont = m.headingFonts[heading.level] {
+                        revealFont = hFont
+                    } else {
+                        revealFont = m.baseFont
+                    }
+                    textStorage.addAttributes([
+                        .font: revealFont,
+                        .foregroundColor: m.syntaxColor
+                    ], range: op.open)
+                    textStorage.addAttributes([
+                        .font: revealFont,
+                        .foregroundColor: m.syntaxColor
+                    ], range: op.close)
+                }
 
         // 16 bis. Esprit machine à écrire : alinéa en début de paragraphe (après ligne vide ou juste sous un titre)
         if typography.firstLineIndentPoints > 0 {
@@ -1429,7 +1449,7 @@ final class MarkdownHighlighter {
     private func isSelectionInSpan(_ spanRange: NSRange, selectedRange: NSRange?, textLength: Int) -> Bool {
             guard let selectedRange else { return false }
             if selectedRange.length == 0 {
-                return selectedRange.location >= spanRange.location
+                return selectedRange.location > spanRange.location
                     && selectedRange.location < min(NSMaxRange(spanRange), textLength)
             }
             return NSIntersectionRange(selectedRange, spanRange).length > 0
