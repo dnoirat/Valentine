@@ -115,41 +115,49 @@ enum ValentineFontFamily: String, CaseIterable, Identifiable {
         "PT Mono"
     }
 
+    private struct FontCacheKey: Hashable {
+        let size: CGFloat
+        let isBold: Bool
+        let italic: Bool
+    }
+
+    private static var fontCache: [FontCacheKey: NSFont] = [:]
+
     func makeFont(size: CGFloat, weight: NSFont.Weight = .regular, italic: Bool = false) -> NSFont {
         let isBold = weight.rawValue >= NSFont.Weight.semibold.rawValue
-        let postScriptName = isBold ? "PTMono-Bold" : "PTMono-Regular"
+        let key = FontCacheKey(size: size, isBold: isBold, italic: italic)
+        if let cached = Self.fontCache[key] {
+            return cached
+        }
 
-        let base = NSFont(name: postScriptName, size: size)
+        let postScriptName = isBold ? "PTMono-Bold" : "PTMono-Regular"
+        var resolved = NSFont(name: postScriptName, size: size)
             ?? NSFont(name: "PT Mono", size: size)
             ?? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
 
-        var resolved = base
         if isBold && !resolved.fontDescriptor.symbolicTraits.contains(.bold) {
             resolved = NSFontManager.shared.convert(resolved, toHaveTrait: .boldFontMask)
         }
 
-        guard italic else { return resolved }
-
-        // Tente d'abord un vrai italique si la police en possède un
-        let converted = NSFontManager.shared.convert(resolved, toHaveTrait: .italicFontMask)
-        if converted.fontDescriptor.symbolicTraits.contains(.italic) {
-            return converted
+        if italic {
+            // Fallback oblique synthétique pour PT Mono (~14°)
+            let obliqueness: CGFloat = 0.25
+            let matrix = AffineTransform(
+                m11: size,
+                m12: 0,
+                m21: obliqueness * size,
+                m22: size,
+                tX: 0,
+                tY: 0
+            )
+            let descriptor = resolved.fontDescriptor.withMatrix(matrix)
+            resolved = NSFont(descriptor: descriptor, size: 0) ?? resolved
         }
 
-        // Fallback oblique synthétique pour PT Mono (~10.5°)
-                let obliqueness: CGFloat = 0.25
-                let matrix = AffineTransform(
-                    m11: size,
-                    m12: 0,
-                    m21: obliqueness * size,
-                    m22: size,
-                    tX: 0,
-                    tY: 0
-                )
-                let descriptor = resolved.fontDescriptor.withMatrix(matrix)
-                return NSFont(descriptor: descriptor, size: 0) ?? resolved
-            }
-        }
+        Self.fontCache[key] = resolved
+        return resolved
+    }
+}
 
 enum ValentineHeadingFontFamily: String, CaseIterable, Identifiable {
     case newYork = "newYork"
@@ -314,6 +322,8 @@ final class ValentineTypographySettings: ObservableObject {
     let fontFamily: ValentineFontFamily = .ptMono
     let headingFontFamily: ValentineHeadingFontFamily = .newYork
 
+    private var cachedSnapshot: ValentineTypographySnapshot?
+
     private enum Keys {
         static let sizePreset = "valentine.typography.sizePreset"
         static let lineSpacingPreset = "valentine.typography.lineSpacingPreset"
@@ -321,8 +331,6 @@ final class ValentineTypographySettings: ObservableObject {
         static let firstLineIndentPreset = "valentine.typography.firstLineIndentPreset"
         static let columnWidthPreset = "valentine.typography.columnWidthPreset"
         static let themeMode = "valentine.typography.themeMode"
-        static let legacyAlwaysUseLightTheme = "valentine.typography.alwaysUseLightTheme"
-        static let legacyWhiteGlarePreset = "valentine.typography.whiteGlarePreset"
         static let formattingBarVisible = "valentine.typography.formattingBarVisible"
         static let typewriterScrolling = "valentine.typography.typewriterScrolling"
         static let rawMode = "valentine.typography.rawMode"
@@ -332,107 +340,115 @@ final class ValentineTypographySettings: ObservableObject {
         static let smartEllipsis = "valentine.typography.smartEllipsis"
         static let smartEmDash = "valentine.typography.smartEmDash"
         static let hyphenation = "valentine.typography.hyphenationEnabled"
-        static let legacyBackgroundPreset = "valentine.typography.backgroundPreset"
-        static let legacyBodyFontFamilyName = "valentine.typography.bodyFontFamilyName"
-        static let legacyHeadingFontFamilyName = "valentine.typography.headingFontFamilyName"
     }
 
     @Published var paragraphSpacingPreset: ValentineParagraphSpacingPreset {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(paragraphSpacingPreset.rawValue, forKey: Keys.paragraphSpacingPreset)
         }
     }
 
     @Published var sizePreset: ValentineFontSizePreset {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(sizePreset.rawValue, forKey: Keys.sizePreset)
         }
     }
 
     @Published var lineSpacingPreset: ValentineLineSpacingPreset {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(lineSpacingPreset.rawValue, forKey: Keys.lineSpacingPreset)
         }
     }
 
     @Published var firstLineIndentPreset: ValentineFirstLineIndentPreset {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(firstLineIndentPreset.rawValue, forKey: Keys.firstLineIndentPreset)
         }
     }
 
     @Published var columnWidthPreset: ValentineColumnWidthPreset {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(columnWidthPreset.rawValue, forKey: Keys.columnWidthPreset)
         }
     }
 
     @Published var themeMode: ValentineThemeMode {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(themeMode.rawValue, forKey: Keys.themeMode)
         }
     }
 
     @Published var isFormattingBarVisible: Bool {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(isFormattingBarVisible, forKey: Keys.formattingBarVisible)
         }
     }
 
     @Published var isTypewriterScrollingEnabled: Bool {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(isTypewriterScrollingEnabled, forKey: Keys.typewriterScrolling)
         }
     }
 
     @Published var isRawModeEnabled: Bool {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(isRawModeEnabled, forKey: Keys.rawMode)
         }
     }
 
     @Published var isTaskAutoSortEnabled: Bool {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(isTaskAutoSortEnabled, forKey: Keys.taskAutoSort)
         }
     }
 
     @Published var isFrenchQuotesEnabled: Bool {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(isFrenchQuotesEnabled, forKey: Keys.frenchQuotes)
         }
     }
 
     @Published var isTypographicApostropheEnabled: Bool {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(isTypographicApostropheEnabled, forKey: Keys.typographicApostrophe)
         }
     }
 
     @Published var isSmartEllipsisEnabled: Bool {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(isSmartEllipsisEnabled, forKey: Keys.smartEllipsis)
         }
     }
 
     @Published var isSmartEmDashEnabled: Bool {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(isSmartEmDashEnabled, forKey: Keys.smartEmDash)
         }
     }
 
     @Published var isHyphenationEnabled: Bool {
         didSet {
+            cachedSnapshot = nil
             UserDefaults.standard.set(isHyphenationEnabled, forKey: Keys.hyphenation)
         }
     }
 
     private init() {
         let defaults = UserDefaults.standard
-        defaults.removeObject(forKey: Keys.legacyBackgroundPreset)
-        defaults.removeObject(forKey: Keys.legacyWhiteGlarePreset)
-        defaults.removeObject(forKey: Keys.legacyBodyFontFamilyName)
-        defaults.removeObject(forKey: Keys.legacyHeadingFontFamilyName)
 
         if let rawSize = defaults.string(forKey: Keys.sizePreset),
            let savedSize = ValentineFontSizePreset(rawValue: rawSize) {
@@ -472,12 +488,9 @@ final class ValentineTypographySettings: ObservableObject {
         if let rawMode = defaults.string(forKey: Keys.themeMode),
            let savedMode = ValentineThemeMode(rawValue: rawMode) {
             self.themeMode = savedMode
-        } else if defaults.bool(forKey: Keys.legacyAlwaysUseLightTheme) {
-            self.themeMode = .light
         } else {
             self.themeMode = .automatic
         }
-        defaults.removeObject(forKey: Keys.legacyAlwaysUseLightTheme)
 
         self.isFormattingBarVisible = defaults.bool(forKey: Keys.formattingBarVisible)
         self.isTypewriterScrollingEnabled = defaults.bool(forKey: Keys.typewriterScrolling)
@@ -523,6 +536,10 @@ final class ValentineTypographySettings: ObservableObject {
     }
 
     var snapshot: ValentineTypographySnapshot {
+        if let cachedSnapshot {
+            return cachedSnapshot
+        }
+
         let font = fontFamily.makeFont(size: fontSize)
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
         let spacing = max(0, round(lineHeight * (lineSpacingPreset.multiplier - 1.0)))
@@ -532,7 +549,7 @@ final class ValentineTypographySettings: ObservableObject {
         let indentPoints = round(charWidth * CGFloat(firstLineIndentCharacters))
         let columnWidth = round(charWidth * CGFloat(columnWidthCharacters)) + 10
 
-        return ValentineTypographySnapshot(
+        let built = ValentineTypographySnapshot(
             fontFamily: fontFamily,
             headingFontFamily: headingFontFamily,
             fontSize: fontSize,
@@ -551,6 +568,8 @@ final class ValentineTypographySettings: ObservableObject {
             isSmartEmDashEnabled: isSmartEmDashEnabled,
             isHyphenationEnabled: isHyphenationEnabled
         )
+        cachedSnapshot = built
+        return built
     }
 
     func increaseFontSize() {

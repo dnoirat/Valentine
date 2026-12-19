@@ -86,12 +86,6 @@ struct MarkdownTableBlock {
 }
 
 enum TableRenderer {
-    static let borderColor = NSColor.labelColor.withAlphaComponent(0.16)
-    static let headerDividerColor = NSColor(calibratedRed: 0.85, green: 0.18, blue: 0.16, alpha: 0.75)
-    static let innerGridColor = NSColor.separatorColor.withAlphaComponent(0.28)
-    static let headerBackgroundColor = NSColor.labelColor.withAlphaComponent(0.06)
-    static let alternatingRowColor = NSColor.labelColor.withAlphaComponent(0.025)
-
     static let cornerRadius: CGFloat = 6
     static let borderWidth: CGFloat = 0.5
     static let verticalPadding: CGFloat = 4
@@ -104,6 +98,15 @@ enum TableRenderer {
 
     private nonisolated static let separatorCellRegex = try! NSRegularExpression(pattern: #"^:?-{3,}:?$"#)
     private nonisolated static let quotePrefixRegex = try! NSRegularExpression(pattern: #"^[ \t]*((?:>[ \t]*)+)"#)
+    private nonisolated static let linkRegex = try! NSRegularExpression(pattern: #"\[([^\[\]]+)\]\(([^()\s]+)\)"#)
+
+    private nonisolated static let boldItalicStarRegex = try! NSRegularExpression(pattern: #"\*\*\*(.+?)\*\*\*"#)
+    private nonisolated static let boldItalicUnderRegex = try! NSRegularExpression(pattern: #"___(.+?)___"#)
+    private nonisolated static let boldStarRegex = try! NSRegularExpression(pattern: #"\*\*(.+?)\*\*"#)
+    private nonisolated static let boldUnderRegex = try! NSRegularExpression(pattern: #"__(.+?)__"#)
+    private nonisolated static let italicStarRegex = try! NSRegularExpression(pattern: #"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)"#)
+    private nonisolated static let italicUnderRegex = try! NSRegularExpression(pattern: #"(?<!_)_(?!_)(.+?)(?<!_)_(?!_)"#)
+    private nonisolated static let strikethroughRegex = try! NSRegularExpression(pattern: #"~~(.+?)~~"#)
 
     nonisolated static func findTables(
         in text: String,
@@ -332,14 +335,13 @@ enum TableRenderer {
         let selectedRange = textView.selectedRange()
         let isEditorFocused = textView.window?.firstResponder === textView
         let activeCaretLocation: Int? = (isEditorFocused && selectedRange.length == 0) ? selectedRange.location : nil
-        let snapshot = ValentineTypographySettings.shared.snapshot
-        let caretColor = textView.insertionPointColor ?? snapshot.insertionPointColor
-        let headerDividerColor = snapshot.ruleColor
-        let borderColor = snapshot.borderColor
-        let headerBgColor = snapshot.tableHeaderFillColor
-        let altRowColor = snapshot.tableAlternatingRowColor
-        let gridColor = snapshot.tableInnerGridColor
-        let cellTextColor = snapshot.textColor
+        let caretColor = textView.insertionPointColor ?? ValentinePalette.olivettiRedNS
+        let headerDividerColor = ValentinePalette.ruleNS
+        let borderColor = ValentinePalette.borderNS
+        let headerBgColor = ValentinePalette.tableHeaderFillNS
+        let altRowColor = ValentinePalette.tableAlternatingRowNS
+        let gridColor = ValentinePalette.tableInnerGridNS
+        let cellTextColor = ValentinePalette.textNS
 
         textView.effectiveAppearance.performAsCurrentDrawingAppearance {
             forEachTableGeometry(in: textView, dirtyRect: dirtyRect) { table, tableRect, lineRects, origin, equalColWidth in
@@ -619,11 +621,11 @@ enum TableRenderer {
                     let fullRange = NSRange(location: 0, length: displayAttr.length)
                     displayAttr.addAttribute(.paragraphStyle, value: paraStyle, range: fullRange)
                     displayAttr.enumerateAttribute(.link, in: fullRange, options: []) { linkValue, subRange, _ in
-                        if linkValue == nil {
-                            displayAttr.addAttribute(.foregroundColor, value: textColor, range: subRange)
-                        } else {
-                            displayAttr.addAttribute(.foregroundColor, value: ValentinePalette.linkNS, range: subRange)
-                        }
+                        displayAttr.addAttribute(
+                            .foregroundColor,
+                            value: linkValue == nil ? textColor : ValentinePalette.linkNS,
+                            range: subRange
+                        )
                     }
                 }
 
@@ -773,11 +775,11 @@ enum TableRenderer {
                 let styledCell = NSMutableAttributedString(attributedString: cell.renderedAttributedText)
                 let fullCellRange = NSRange(location: 0, length: styledCell.length)
                 styledCell.enumerateAttribute(.link, in: fullCellRange, options: []) { linkValue, subRange, _ in
-                    if linkValue == nil {
-                        styledCell.addAttribute(.foregroundColor, value: textColor, range: subRange)
-                    } else {
-                        styledCell.addAttribute(.foregroundColor, value: ValentinePalette.linkNS, range: subRange)
-                    }
+                    styledCell.addAttribute(
+                        .foregroundColor,
+                        value: linkValue == nil ? textColor : ValentinePalette.linkNS,
+                        range: subRange
+                    )
                 }
 
                 if styledCell.length > 0 {
@@ -1052,6 +1054,37 @@ enum TableRenderer {
 
         return positions
     }
+    
+    private nonisolated static func makeCellFont(
+            baseFont: NSFont,
+            size: CGFloat,
+            isBold: Bool,
+            italic: Bool
+        ) -> NSFont {
+            var resolved = baseFont
+            if isBold && !resolved.fontDescriptor.symbolicTraits.contains(.bold) {
+                resolved = NSFontManager.shared.convert(resolved, toHaveTrait: .boldFontMask)
+            }
+            guard italic else { return resolved }
+
+            let converted = NSFontManager.shared.convert(resolved, toHaveTrait: .italicFontMask)
+            if converted.fontDescriptor.symbolicTraits.contains(.italic) {
+                return converted
+            }
+
+            // Fallback oblique synthétique pour PT Mono (~14°)
+            let obliqueness: CGFloat = 0.25
+            let matrix = AffineTransform(
+                m11: size,
+                m12: 0,
+                m21: obliqueness * size,
+                m22: size,
+                tX: 0,
+                tY: 0
+            )
+            let descriptor = resolved.fontDescriptor.withMatrix(matrix)
+            return NSFont(descriptor: descriptor, size: 0) ?? resolved
+        }
 
     private nonisolated static func renderCellInlineMarkdown(
         _ rawText: String,
@@ -1065,11 +1098,11 @@ enum TableRenderer {
             return (NSAttributedString(string: ""), rawToRendered)
         }
 
-        let fontManager = NSFontManager.shared
-        let boldFont = fontManager.convert(baseFont, toHaveTrait: .boldFontMask)
-        let italicFont = fontManager.convert(baseFont, toHaveTrait: .italicFontMask)
-        let boldItalicFont = fontManager.convert(boldFont, toHaveTrait: .italicFontMask)
-        let monoFont = NSFont.monospacedSystemFont(ofSize: max(10, baseFont.pointSize - 1), weight: .regular)
+        let size = baseFont.pointSize
+        let boldFont = makeCellFont(baseFont: baseFont, size: size, isBold: true, italic: false)
+        let italicFont = makeCellFont(baseFont: baseFont, size: size, isBold: false, italic: true)
+        let boldItalicFont = makeCellFont(baseFont: baseFont, size: size, isBold: true, italic: true)
+        let monoFont = NSFont.monospacedSystemFont(ofSize: max(10, size - 1), weight: .regular)
 
         let cleanChars = NSMutableString()
         var isCodeChar: [Bool] = []
@@ -1144,74 +1177,71 @@ enum TableRenderer {
             }
         }
 
-        if let linkRegex = try? NSRegularExpression(pattern: #"\[([^\[\]]+)\]\(([^()\s]+)\)"#) {
-            let currentStr = result.string as NSString
-            let matches = linkRegex.matches(in: result.string, range: NSRange(location: 0, length: currentStr.length))
+        let currentStr = result.string as NSString
+        let linkMatches = linkRegex.matches(in: result.string, range: NSRange(location: 0, length: currentStr.length))
 
-            for match in matches.reversed() {
-                let fullRange = match.range(at: 0)
-                let labelRange = match.range(at: 1)
-                let urlRange = match.range(at: 2)
+        for match in linkMatches.reversed() {
+            let fullRange = match.range(at: 0)
+            let labelRange = match.range(at: 1)
+            let urlRange = match.range(at: 2)
 
-                guard fullRange.location < isCodeChar.count,
-                      !isCodeChar[fullRange.location] else { continue }
+            guard fullRange.location < isCodeChar.count,
+                  !isCodeChar[fullRange.location] else { continue }
 
-                let labelText = currentStr.substring(with: labelRange)
-                let urlString = currentStr.substring(with: urlRange)
+            let labelText = currentStr.substring(with: labelRange)
+            let urlString = currentStr.substring(with: urlRange)
 
-                let replacement = NSMutableAttributedString(
-                    attributedString: result.attributedSubstring(from: labelRange)
-                )
-                var linkAttrs: [NSAttributedString.Key: Any] = [
-                    .underlineStyle: NSUnderlineStyle.single.rawValue,
-                    .foregroundColor: NSColor.controlAccentColor
-                ]
-                if let url = URL(string: urlString) {
-                    linkAttrs[.link] = url
-                } else {
-                    linkAttrs[.link] = urlString
+            let replacement = NSMutableAttributedString(
+                attributedString: result.attributedSubstring(from: labelRange)
+            )
+            var linkAttrs: [NSAttributedString.Key: Any] = [
+                .underlineStyle: NSUnderlineStyle.single.rawValue,
+                .foregroundColor: NSColor.controlAccentColor
+            ]
+            if let url = URL(string: urlString) {
+                linkAttrs[.link] = url
+            } else {
+                linkAttrs[.link] = urlString
+            }
+            replacement.addAttributes(linkAttrs, range: NSRange(location: 0, length: replacement.length))
+
+            result.replaceCharacters(in: fullRange, with: replacement)
+
+            let prefixLen = labelRange.location - fullRange.location
+            let suffixLen = NSMaxRange(fullRange) - NSMaxRange(labelRange)
+            let totalRemoved = prefixLen + suffixLen
+
+            for rIdx in 0..<rawToRendered.count {
+                let mapped = rawToRendered[rIdx]
+                if mapped > labelRange.location && mapped <= NSMaxRange(labelRange) {
+                    rawToRendered[rIdx] = mapped - prefixLen
+                } else if mapped > NSMaxRange(labelRange) {
+                    rawToRendered[rIdx] = max(fullRange.location, mapped - totalRemoved)
                 }
-                replacement.addAttributes(linkAttrs, range: NSRange(location: 0, length: replacement.length))
+            }
 
-                result.replaceCharacters(in: fullRange, with: replacement)
-
-                let prefixLen = labelRange.location - fullRange.location
-                let suffixLen = NSMaxRange(fullRange) - NSMaxRange(labelRange)
-                let totalRemoved = prefixLen + suffixLen
-
-                for rIdx in 0..<rawToRendered.count {
-                    let mapped = rawToRendered[rIdx]
-                    if mapped > labelRange.location && mapped <= NSMaxRange(labelRange) {
-                        rawToRendered[rIdx] = mapped - prefixLen
-                    } else if mapped > NSMaxRange(labelRange) {
-                        rawToRendered[rIdx] = max(fullRange.location, mapped - totalRemoved)
-                    }
-                }
-
-                if fullRange.location + prefixLen <= isCodeChar.count {
-                    isCodeChar.removeSubrange(fullRange.location..<(fullRange.location + prefixLen))
-                }
-                let suffixStart = fullRange.location + labelText.utf16.count
-                if suffixStart + suffixLen <= isCodeChar.count {
-                    isCodeChar.removeSubrange(suffixStart..<(suffixStart + suffixLen))
-                }
+            if fullRange.location + prefixLen <= isCodeChar.count {
+                isCodeChar.removeSubrange(fullRange.location..<(fullRange.location + prefixLen))
+            }
+            let suffixStart = fullRange.location + labelText.utf16.count
+            if suffixStart + suffixLen <= isCodeChar.count {
+                isCodeChar.removeSubrange(suffixStart..<(suffixStart + suffixLen))
             }
         }
 
-        let patterns: [(String, NSFont?, Bool)] = [
-            (#"\*\*\*(.+?)\*\*\*"#, boldItalicFont, false),
-            (#"___(.+?)___"#, boldItalicFont, false),
-            (#"\*\*(.+?)\*\*"#, boldFont, false),
-            (#"__(.+?)__"#, boldFont, false),
-            (#"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)"#, italicFont, false),
-            (#"(?<!_)_(?!_)(.+?)(?<!_)_(?!_)"#, italicFont, false),
-            (#"~~(.+?)~~"#, nil, true)
+        let patterns: [(NSRegularExpression, NSFont?, Bool)] = [
+            (boldItalicStarRegex, boldItalicFont, false),
+            (boldItalicUnderRegex, boldItalicFont, false),
+            (boldStarRegex, boldFont, false),
+            (boldUnderRegex, boldFont, false),
+            (italicStarRegex, italicFont, false),
+            (italicUnderRegex, italicFont, false),
+            (strikethroughRegex, nil, true)
         ]
 
-        for (pattern, targetFont, isStrikethrough) in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
-            let currentStr = result.string as NSString
-            let matches = regex.matches(in: result.string, range: NSRange(location: 0, length: currentStr.length))
+        for (regex, targetFont, isStrikethrough) in patterns {
+            let stepStr = result.string as NSString
+            let matches = regex.matches(in: result.string, range: NSRange(location: 0, length: stepStr.length))
 
             for match in matches.reversed() {
                 let fullRange = match.range(at: 0)
@@ -1219,7 +1249,7 @@ enum TableRenderer {
                 guard fullRange.location < isCodeChar.count,
                       !isCodeChar[fullRange.location] else { continue }
 
-                let innerText = currentStr.substring(with: innerRange)
+                let innerText = stepStr.substring(with: innerRange)
                 let replacement = NSMutableAttributedString(
                     attributedString: result.attributedSubstring(from: innerRange)
                 )
