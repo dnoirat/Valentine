@@ -985,7 +985,7 @@ final class MarkdownHighlighter {
             guard !(hasLeadingStar && hasTrailingStar) else { return }
 
             let existingFont = textStorage.attribute(.font, at: contentRange.location, effectiveRange: nil) as? NSFont
-            let isAlreadyItalic = existingFont?.fontDescriptor.symbolicTraits.contains(.italic) ?? false
+            let isAlreadyItalic = self.isFontItalicOrOblique(existingFont)
             if let heading = textStorage.attribute(.valentineHeading, at: contentRange.location, effectiveRange: nil) as? ValentineRenderedHeading {
                 let hSize = m.headingFonts[heading.level]?.pointSize ?? self.typography.fontSize
                 let hFont = self.typography.headingFont(size: hSize, weight: .bold, italic: isAlreadyItalic)
@@ -1129,7 +1129,7 @@ final class MarkdownHighlighter {
                     let existingFont = textStorage.attribute(.font, at: loc, effectiveRange: nil) as? NSFont
                     let traits = existingFont?.fontDescriptor.symbolicTraits ?? []
                     let isBold = traits.contains(.bold)
-                    let isItalic = traits.contains(.italic)
+                    let isItalic = self.isFontItalicOrOblique(existingFont)
 
                     let tagFont: NSFont
                     if isBold && isItalic {
@@ -1505,6 +1505,13 @@ final class MarkdownHighlighter {
             result[level] = typography.headingFont(forLevel: level)
         }
         return result
+    }
+    
+    private func isFontItalicOrOblique(_ font: NSFont?) -> Bool {
+        guard let descriptor = font?.fontDescriptor else { return false }
+        if descriptor.symbolicTraits.contains(.italic) { return true }
+        guard let matrix = descriptor.matrix else { return false }
+        return abs(matrix.m21) > 0.05
     }
 
     private static func buildHeadingParagraphStyles(
