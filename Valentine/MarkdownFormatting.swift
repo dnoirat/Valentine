@@ -467,23 +467,83 @@ enum MarkdownFormatter {
                 return
             }
 
-            // 1c. Sinon, on applique la balise autour du contenu utile (sans inclure les \n/espaces de bord)
-            let trimSet = CharacterSet.whitespacesAndNewlines
-            var trimStart = selectedRange.location
-            var trimEnd = NSMaxRange(selectedRange)
+            // 1c. Sélection multi-lignes (hors commentaires %%...%%) : balisage / débalisage ligne par ligne
+                        if !allowMultiline || open != "%%", selectedText.contains("\n") {
+                            let rawLines = selectedText.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+                            let prefixRegexes = [taskPrefixRegex, bulletPrefixRegex, numberedPrefixRegex, blockquotePrefixRegex]
 
-            while trimStart < trimEnd,
-                  let scalar = UnicodeScalar(nsString.character(at: trimStart)),
-                  trimSet.contains(scalar) {
-                trimStart += 1
-            }
-            while trimEnd > trimStart,
-                  let scalar = UnicodeScalar(nsString.character(at: trimEnd - 1)),
-                  trimSet.contains(scalar) {
-                trimEnd -= 1
-            }
+                            // Découpe chaque ligne en (préfixe, contenu, espaces finaux)
+                            let parts: [(prefix: String, content: String, trailing: String)] = rawLines.map { line in
+                                let nsLine = line as NSString
+                                var start = 0
+                                var end = nsLine.length
 
-            // Ne jamais englober un préfixe de liste (- , * , + , 1. , - [ ] ) ou de citation en début de sélection
+                                // Espaces initiaux
+                                while start < end, let scalar = UnicodeScalar(nsLine.character(at: start)),
+                                      CharacterSet.whitespaces.contains(scalar) {
+                                    start += 1
+                                }
+                                // Préfixe de liste / tâche / citation éventuel
+                                if start < end {
+                                    let tail = nsLine.substring(from: start)
+                                    let tailNS = tail as NSString
+                                    let tailRange = NSRange(location: 0, length: tailNS.length)
+                                    for regex in prefixRegexes {
+                                        if let match = regex.firstMatch(in: tail, range: tailRange) {
+                                            start += match.range.length
+                                            break
+                                        }
+                                    }
+                                }
+                                // Espaces finaux
+                                while end > start, let scalar = UnicodeScalar(nsLine.character(at: end - 1)),
+                                      CharacterSet.whitespaces.contains(scalar) {
+                                    end -= 1
+                                }
+
+                                let prefix = nsLine.substring(to: start)
+                                let content = start < end ? nsLine.substring(with: NSRange(location: start, length: end - start)) : ""
+                                let trailing = end < nsLine.length ? nsLine.substring(from: end) : ""
+                                return (prefix, content, trailing)
+                            }
+
+                            let nonEmptyContents = parts.map(\.content).filter { !$0.isEmpty }
+                            let shouldUnwrap = !nonEmptyContents.isEmpty && nonEmptyContents.allSatisfy { content in
+                                content.count >= openLen + closeLen && content.hasPrefix(open) && content.hasSuffix(close)
+                            }
+
+                            let transformed = parts.map { part -> String in
+                                guard !part.content.isEmpty else { return part.prefix + part.trailing }
+                                if shouldUnwrap {
+                                    let nsContent = part.content as NSString
+                                    let inner = nsContent.substring(with: NSRange(location: openLen, length: nsContent.length - openLen - closeLen))
+                                    return part.prefix + inner + part.trailing
+                                } else {
+                                    return part.prefix + open + part.content + close + part.trailing
+                                }
+                            }.joined(separator: "\n")
+
+                            let finalSelection = NSRange(location: selectedRange.location, length: (transformed as NSString).length)
+                            replace(range: selectedRange, with: transformed, in: textView, storage: storage, newSelection: finalSelection)
+                            return
+                        }
+
+                        // 1d. Sélection mono-ligne : on applique la balise autour du contenu utile (sans inclure les espaces/préfixes de bord)
+                        let trimSet = CharacterSet.whitespacesAndNewlines
+                        var trimStart = selectedRange.location
+                        var trimEnd = NSMaxRange(selectedRange)
+
+                        while trimStart < trimEnd,
+                              let scalar = UnicodeScalar(nsString.character(at: trimStart)),
+                              trimSet.contains(scalar) {
+                            trimStart += 1
+                        }
+                        while trimEnd > trimStart,
+                              let scalar = UnicodeScalar(nsString.character(at: trimEnd - 1)),
+                              trimSet.contains(scalar) {
+                            trimEnd -= 1
+                        }
+
                         if trimStart < trimEnd {
                             let candidateText = nsString.substring(with: NSRange(location: trimStart, length: trimEnd - trimStart))
                             let candidateNS = candidateText as NSString
@@ -505,7 +565,7 @@ enum MarkdownFormatter {
                         let wrapped = "\(open)\(targetText)\(close)"
                         let finalSelection = NSRange(location: targetRange.location + openLen, length: targetRange.length)
                         replace(range: targetRange, with: wrapped, in: textView, storage: storage, newSelection: finalSelection)
-                        return        }
+                        return       }
 
         // 2. Cas sans sélection (curseur simple)
         let caret = selectedRange.location
