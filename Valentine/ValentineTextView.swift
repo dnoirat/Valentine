@@ -937,37 +937,41 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     private func drawMovedTaskHighlight(in dirtyRect: NSRect) {
-        guard let range = pulsedTaskRange,
-              let storage = textStorage,
-              let layoutManager,
-              let textContainer,
-              range.location >= 0,
-              NSMaxRange(range) <= storage.length else {
-            return
+            guard let range = pulsedTaskRange,
+                  let storage = textStorage,
+                  let layoutManager,
+                  let textContainer,
+                  range.location >= 0,
+                  NSMaxRange(range) <= storage.length else {
+                return
+            }
+            
+            let elapsed = CACurrentMediaTime() - pulsedTaskStartTime
+            let progress = min(max(elapsed / pulsedTaskDuration, 0), 1)
+            let envelope = sin(progress * .pi) * (1.0 - progress * 0.35)
+            
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            guard glyphRange.length > 0 else { return }
+            
+            let boundingRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+            let origin = textContainerOrigin
+            let highlightRect = boundingRect
+                .offsetBy(dx: origin.x, dy: origin.y)
+                .insetBy(dx: -8, dy: -2)
+            
+            guard highlightRect.intersects(dirtyRect) else { return }
+            
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            
+            let path = NSBezierPath(roundedRect: highlightRect, xRadius: 6, yRadius: 6)
+            ValentinePalette.olivettiRedNS.withAlphaComponent(0.24 * envelope).setFill()
+            path.fill()
+            
+            ValentinePalette.olivettiRedNS.withAlphaComponent(0.55 * envelope).setStroke()
+            path.lineWidth = 1.25
+            path.stroke()
         }
-        
-        let elapsed = CACurrentMediaTime() - pulsedTaskStartTime
-        let progress = min(max(elapsed / pulsedTaskDuration, 0), 1)
-        let alpha = (1.0 - progress) * (1.0 - progress)
-        
-        let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-        guard glyphRange.length > 0 else { return }
-        
-        let boundingRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
-        let origin = textContainerOrigin
-        let highlightRect = boundingRect
-            .offsetBy(dx: origin.x, dy: origin.y)
-            .insetBy(dx: -8, dy: -2)
-        
-        guard highlightRect.intersects(dirtyRect) else { return }
-        
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        
-        let path = NSBezierPath(roundedRect: highlightRect, xRadius: 6, yRadius: 6)
-        ValentinePalette.olivettiRedNS.withAlphaComponent(0.11 * alpha).setFill()
-        path.fill()
-    }
     
     override func clicked(onLink link: Any, at charIndex: Int) {
         window?.makeFirstResponder(self)
