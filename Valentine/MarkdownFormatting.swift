@@ -483,15 +483,29 @@ enum MarkdownFormatter {
                 trimEnd -= 1
             }
 
-            let targetRange = (trimStart < trimEnd)
-                ? NSRange(location: trimStart, length: trimEnd - trimStart)
-                : selectedRange
-            let targetText = nsString.substring(with: targetRange)
-            let wrapped = "\(open)\(targetText)\(close)"
-            let finalSelection = NSRange(location: targetRange.location + openLen, length: targetRange.length)
-            replace(range: targetRange, with: wrapped, in: textView, storage: storage, newSelection: finalSelection)
-            return
-        }
+            // Ne jamais englober un préfixe de liste (- , * , + , 1. , - [ ] ) ou de citation en début de sélection
+                        if trimStart < trimEnd {
+                            let candidateText = nsString.substring(with: NSRange(location: trimStart, length: trimEnd - trimStart))
+                            let candidateNS = candidateText as NSString
+                            let candidateRange = NSRange(location: 0, length: candidateNS.length)
+                            let prefixRegexes = [taskPrefixRegex, bulletPrefixRegex, numberedPrefixRegex, blockquotePrefixRegex]
+
+                            for regex in prefixRegexes {
+                                if let match = regex.firstMatch(in: candidateText, range: candidateRange) {
+                                    trimStart += match.range.length
+                                    break
+                                }
+                            }
+                        }
+
+                        let targetRange = (trimStart < trimEnd)
+                            ? NSRange(location: trimStart, length: trimEnd - trimStart)
+                            : selectedRange
+                        let targetText = nsString.substring(with: targetRange)
+                        let wrapped = "\(open)\(targetText)\(close)"
+                        let finalSelection = NSRange(location: targetRange.location + openLen, length: targetRange.length)
+                        replace(range: targetRange, with: wrapped, in: textView, storage: storage, newSelection: finalSelection)
+                        return        }
 
         // 2. Cas sans sélection (curseur simple)
         let caret = selectedRange.location
