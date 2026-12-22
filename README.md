@@ -38,24 +38,28 @@ Contrairement à Ulysses, Valentine ne stocke pas vos contenus dans une biblioth
 Comme tout éditeur moderne, Valentine enregistre automatiquement le travail en cours, environ 2 secondes après la dernière modification.
 
 ## Fonctionnalités principales
-- **Editeur markdown avancé** avec choix d’un thème d’affichage, de la taille de la police, de l’interligne, d’un alinéa et de la largeur de ligne.
+- **Environnement d'écriture complet** avec choix de la taille de la police, de l’interligne, d’un alinéa et de la largeur de ligne.
+- **Editeur enrichi** (mode par défaut) qui interprête le Markdown à la volée et met en forme le document (titres, tableaux, blocs de code, citations, etc.) 
 - **Navigateur de fichiers** (volet gauche) permettant de choisir un dossier racine et d’afficher les fichiers texte (.md .markdown .txt) ainsi que les images (.jpg et .png).
-- **Table des matières, statistiques** du document, **objectifs** d’écriture et minuteur Pomodoro (volet droit).
-- **Sauvegarde automatique** du document à la volée.
+- **Table des matières dynamique** autorisant le déplacement de sections entières du document par glisser-déposer.
+- **Statistiques** du document avec compteur de répétitions.
+- **Objectif d'écriture** en mots ou en signes, avec suivi de la progression en temps réel.
+- **Sauvegarde automatique** du document.
+- **Export des documents** aux formats PDF et HTML.
 - **Barre flottante de formatage** (escamotable) en bas de l’éditeur.
-- Mode **machine à écrire** : la ligne active reste au centre de l’écran. 
-- Mode **focus** pour écrire sans aucune distraction.
-- Mode **texte brut** pour afficher et éditer le fichier tel quel, sans les mises en forme de l'éditeur enrichi (aucune traduction du balisage).
-- Insertion d’images, redimensionnement dynamique.
-- Tableaux et blocs de code mis en forme.
-- Balise spéciale commentaire (%%) pour annoter vos documents.
+- Mode **machine à écrire** : la ligne active reste au centre de l’éditeur. 
+- Mode **focus** pour écrire en plein écran, sans aucune distraction.
+- Mode **texte brut** pour afficher et éditer le fichier tel qu'il est enregistré, sans les mises en forme de l'éditeur enrichi (aucune traduction du balisage).
+- **Insertion d’images**, stockage de celles-ci dans un dossier dédié, redimensionnement dynamique.
+- **Coloration syntaxique** des blocs de code.
+- **Balise commentaire** (%%) non exportée, pour annoter vos documents.
 - **Typographie française** : guillemets, apostrophes, cadratins, demi-cadratins.
-- Export des documents en PDF et HTML.
+- **Césure automatique** en mode édition et export.
 
 ## FAQ
 > Puis-je changer la police de l’éditeur de Valentine ?
 
-Non. Valentine utilise PT Mono pour le corps de texte et New York pour les titres. Ces polices sont natives dans macOS.
+Non. Valentine utilise deux polices dans l'éditeur : PT Mono pour le corps de texte et New York pour les titres. Ces polices sont natives dans macOS.
 
 > Puis-je sélectionner une autre couleur de texte ?
 
