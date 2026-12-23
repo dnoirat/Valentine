@@ -286,10 +286,9 @@ extension ValentineTextView {
                 needsDisplay = true
             }
 
-            // Récupère le menu natif complet de macOS
             guard let menu = super.menu(for: event) else { return nil }
+            menu.allowsContextMenuPlugIns = false
 
-            // Garde uniquement les actions contextuelles sur image en haut du menu
             if let clickedImage {
                 let captionItem = NSMenuItem(
                     title: "Modifier la légende…",
@@ -331,6 +330,7 @@ extension ValentineTextView {
 
             return menu
         }
+    
         // MARK: - Helpers & actions Markdown du menu contextuel
 
         private func wrapSelection(prefix: String, suffix: String) {
