@@ -171,7 +171,7 @@ private struct ValentineHeadingRowView: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(alignment: .top, spacing: 4) {
             if hasChildren {
                 Button(action: onToggleExpand) {
                     Image(systemName: "chevron.right")
@@ -191,8 +191,9 @@ private struct ValentineHeadingRowView: View {
                 Text(node.title)
                     .font(.system(size: fontSize(for: node.level), weight: fontWeight(for: node.level, isActive: isActive)))
                     .foregroundStyle(isActive ? rowAccentColor : .primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 1)
 
                 Spacer(minLength: 0)
             }
@@ -358,4 +359,3 @@ private struct ValentineHeadingDropDelegate: DropDelegate {
         }
     }
 }
-
