@@ -286,9 +286,10 @@ extension ValentineTextView {
                 needsDisplay = true
             }
 
-            let menu = NSMenu(title: "")
-            menu.allowsContextMenuPlugIns = false
+            // Récupère le menu natif complet de macOS
+            guard let menu = super.menu(for: event) else { return nil }
 
+            // Garde uniquement les actions contextuelles sur image en haut du menu
             if let clickedImage {
                 let captionItem = NSMenuItem(
                     title: "Modifier la légende…",
@@ -321,23 +322,101 @@ extension ValentineTextView {
                 revealItem.target = self
                 revealItem.representedObject = clickedImage.resolvedURL
 
-                menu.addItem(captionItem)
-                menu.addItem(resetSizeItem)
-                menu.addItem(copyImageItem)
-                menu.addItem(revealItem)
-                menu.addItem(NSMenuItem.separator())
+                menu.insertItem(NSMenuItem.separator(), at: 0)
+                menu.insertItem(revealItem, at: 0)
+                menu.insertItem(copyImageItem, at: 0)
+                menu.insertItem(resetSizeItem, at: 0)
+                menu.insertItem(captionItem, at: 0)
             }
-
-            let cutItem = NSMenuItem(title: "Couper", action: #selector(cut(_:)), keyEquivalent: "")
-            let copyItem = NSMenuItem(title: "Copier", action: #selector(copy(_:)), keyEquivalent: "")
-            let pasteItem = NSMenuItem(title: "Coller", action: #selector(paste(_:)), keyEquivalent: "")
-            menu.addItem(cutItem)
-            menu.addItem(copyItem)
-            menu.addItem(pasteItem)
 
             return menu
         }
+        // MARK: - Helpers & actions Markdown du menu contextuel
 
+        private func wrapSelection(prefix: String, suffix: String) {
+            let sel = selectedRange()
+            guard let storage = textStorage, sel.length > 0 else { return }
+            let selectedText = (storage.string as NSString).substring(with: sel)
+            let replacement = "\(prefix)\(selectedText)\(suffix)"
+            if shouldChangeText(in: sel, replacementString: replacement) {
+                storage.replaceCharacters(in: sel, with: replacement)
+                setSelectedRange(NSRange(location: sel.location + (prefix as NSString).length, length: sel.length))
+                didChangeText()
+            }
+        }
+
+        private func toggleLinePrefix(_ prefix: String) {
+            let sel = selectedRange()
+            guard let storage = textStorage else { return }
+            let nsText = storage.string as NSString
+            let lineRange = nsText.lineRange(for: sel)
+            let lineText = nsText.substring(with: lineRange)
+
+            let replacement: String
+            if lineText.hasPrefix(prefix) {
+                replacement = String(lineText.dropFirst(prefix.count))
+            } else {
+                replacement = prefix + lineText
+            }
+
+            if shouldChangeText(in: lineRange, replacementString: replacement) {
+                storage.replaceCharacters(in: lineRange, with: replacement)
+                let newLocation = max(lineRange.location, sel.location + (replacement as NSString).length - (lineText as NSString).length)
+                setSelectedRange(NSRange(location: newLocation, length: 0))
+                didChangeText()
+            }
+        }
+
+        @objc private func contextMenuToggleBold(_ sender: Any?) {
+            wrapSelection(prefix: "**", suffix: "**")
+        }
+
+        @objc private func contextMenuToggleItalic(_ sender: Any?) {
+            wrapSelection(prefix: "*", suffix: "*")
+        }
+
+        @objc private func contextMenuToggleStrikethrough(_ sender: Any?) {
+            wrapSelection(prefix: "~~", suffix: "~~")
+        }
+
+        @objc private func contextMenuToggleHighlight(_ sender: Any?) {
+            wrapSelection(prefix: "==", suffix: "==")
+        }
+
+        @objc private func contextMenuToggleInlineCode(_ sender: Any?) {
+            wrapSelection(prefix: "`", suffix: "`")
+        }
+
+        @objc private func contextMenuInsertLink(_ sender: Any?) {
+            MarkdownFormatter.editLink(at: selectedRange().location, in: self)
+        }
+
+        @objc private func contextMenuEditLink(_ sender: NSMenuItem) {
+            guard let charIndex = sender.representedObject as? Int else { return }
+            MarkdownFormatter.editLink(at: charIndex, in: self)
+        }
+
+        @objc private func contextMenuToggleBlockquote(_ sender: Any?) {
+            toggleLinePrefix("> ")
+        }
+
+        @objc private func contextMenuToggleBulletList(_ sender: Any?) {
+            toggleLinePrefix("- ")
+        }
+
+        @objc private func contextMenuToggleTaskList(_ sender: Any?) {
+            toggleLinePrefix("- [ ] ")
+        }
+
+        @objc private func contextMenuInsertRule(_ sender: Any?) {
+            let sel = selectedRange()
+            let rule = "\n---\n"
+            if shouldChangeText(in: sel, replacementString: rule) {
+                replaceCharacters(in: sel, with: rule)
+                didChangeText()
+            }
+        }
+    
     // MARK: - Raccourcis clavier d'édition (⌥↑ / ⌥↓, ⌘/ et auto-fermeture)
 
     enum LineMoveDirection {
