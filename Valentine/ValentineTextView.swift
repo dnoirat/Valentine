@@ -188,16 +188,19 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     override init(frame frameRect: NSRect, textContainer container: NSTextContainer?) {
         super.init(frame: frameRect, textContainer: container)
         configureImageDragAndDrop()
+        configureTextBehavior()
     }
     
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         configureImageDragAndDrop()
+        configureTextBehavior()
     }
     
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         configureImageDragAndDrop()
+        configureTextBehavior()
     }
     
     deinit {
@@ -213,6 +216,24 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             .tiff
         ])
     }
+    
+    private func configureTextBehavior() {
+            // Évite que macOS transforme " en guillemets courbes ou --- en tiret cadratin
+            // (conflits directs avec handleSmartPairTyping et la syntaxe Markdown)
+            isAutomaticQuoteSubstitutionEnabled = false
+            isAutomaticDashSubstitutionEnabled = false
+
+            // Désactive les remplacements automatiques (ex. ... -> … ou raccourcis texte système)
+            isAutomaticTextReplacementEnabled = false
+
+            // Désactive la détection automatique de liens/données (gérée par le highlighter Markdown)
+            isAutomaticDataDetectionEnabled = false
+            isAutomaticLinkDetectionEnabled = false
+
+            // Désactive la correction orthographique automatique à la volée
+            // (le soulignement rouge et les suggestions du menu contextuel restent disponibles)
+            isAutomaticSpellingCorrectionEnabled = false
+        }
     
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -1521,7 +1542,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             )
         }
 
-        private func linkHit(at point: NSPoint) -> (link: ValentineRenderedLink, isIcon: Bool)? {
+        func linkHit(at point: NSPoint) -> (link: ValentineRenderedLink, isIcon: Bool)? {
             guard !isRawModeEnabled,
                   let storage = textStorage,
                   let layoutManager,
