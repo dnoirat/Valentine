@@ -263,53 +263,114 @@ enum HeadingRenderer {
         let marginGap: CGFloat = 10
 
         let baselineY = usedRect.maxY + origin.y + titleFont.descender
-              let opticalCenterY = baselineY - (titleFont.capHeight * 0.48)
+        let opticalCenterY = baselineY - (titleFont.capHeight * 0.48)
 
-              return NSRect(
-                  x: floor(textLeftX - badgeWidth - marginGap),
-                  y: round(opticalCenterY - (badgeHeight / 2)),
-                  width: badgeWidth,
-                  height: badgeHeight
-              )
+        return NSRect(
+            x: floor(textLeftX - badgeWidth - marginGap),
+            y: round(opticalCenterY - (badgeHeight / 2)),
+            width: badgeWidth,
+            height: badgeHeight
+        )
     }
 
-    /// Vérifie si un point de la vue survole un triangle de titre visible.
-        static func headingBadge(at viewPoint: NSPoint, in textView: NSTextView) -> ValentineRenderedHeading? {
-            guard let textStorage = textView.textStorage else { return nil }
-            let fullRange = NSRange(location: 0, length: textStorage.length)
-            guard fullRange.length > 0 else { return nil }
+    /// Retourne le rectangle de la pastille " … " affichée à droite d'un titre replié.
+    static func ellipsisRect(
+        for heading: ValentineRenderedHeading,
+        attributeRange: NSRange,
+        in textView: NSTextView,
+        layoutManager: NSLayoutManager,
+        snapshot: ValentineTypographySnapshot,
+        verticalOffset: CGFloat = 0
+    ) -> NSRect? {
+        let nsString = (textView.textStorage?.string ?? "") as NSString
+        guard nsString.length > 0 else { return nil }
+        let clampedLoc = min(max(0, attributeRange.location), nsString.length - 1)
+        let liveLineRange = nsString.lineRange(for: NSRange(location: clampedLoc, length: 0))
 
-            let id = ObjectIdentifier(textView)
-            let activeAnims = visualAnimations[id] ?? [:]
-            let selection = textView.selectedRange()
-            let nsString = textStorage.string as NSString
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: liveLineRange, actualCharacterRange: nil)
+        guard glyphRange.length > 0 else { return nil }
 
-            var matched: ValentineRenderedHeading?
-            textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, attrRange, stop in
-                guard let heading = value as? ValentineRenderedHeading,
-                      let rect = Self.badgeRect(for: heading, attributeRange: attrRange, in: textView) else {
-                    return
-                }
-
-                let safeAnchor = min(max(0, attrRange.location), max(0, nsString.length - 1))
-                let liveLineRange = nsString.lineRange(for: NSRange(location: safeAnchor, length: 0))
-                let lineLoc = liveLineRange.location
-
-                let isCursorOnHeadingLine = NSLocationInRange(selection.location, liveLineRange)
-                    || (selection.length > 0 && NSIntersectionRange(selection, liveLineRange).length > 0)
-                    || (selection.location == NSMaxRange(liveLineRange) && selection.location == nsString.length)
-                let isAnimating = activeAnims[lineLoc] != nil
-                    || activeAnims[heading.lineRange.location] != nil
-
-                guard isCursorOnHeadingLine || isAnimating else { return }
-
-                if rect.insetBy(dx: -4, dy: -4).contains(viewPoint) {
-                    matched = heading
-                    stop.pointee = true
-                }
-            }
-            return matched
+        var lastUsedRect: NSRect?
+        layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { _, usedRect, _, _, _ in
+            lastUsedRect = usedRect
         }
+        guard let usedRect = lastUsedRect else { return nil }
+
+        let origin = textView.textContainerOrigin
+        let titleFont = headingFont(for: heading.level, snapshot: snapshot)
+        let baselineY = usedRect.maxY + origin.y + titleFont.descender
+        let pillFont = snapshot.fontFamily.makeFont(size: max(12, round(titleFont.pointSize * 0.45)), weight: .bold)
+        let pillLabel = " … " as NSString
+        let pillAttrs: [NSAttributedString.Key: Any] = [.font: pillFont]
+        let labelSize = pillLabel.size(withAttributes: pillAttrs)
+        let pillWidth = ceil(labelSize.width) + 6
+        let pillHeight = ceil(labelSize.height) + 2
+
+        return NSRect(
+            x: round(usedRect.maxX + origin.x + 8),
+            y: round(baselineY - titleFont.capHeight * 0.5 - pillHeight * 0.5 + verticalOffset),
+            width: pillWidth,
+            height: pillHeight
+        )
+    }
+
+    /// Vérifie si un point de la vue survole un triangle de titre visible ou une pastille " … " repliée.
+    static func headingBadge(at viewPoint: NSPoint, in textView: NSTextView) -> ValentineRenderedHeading? {
+        guard let textStorage = textView.textStorage,
+              let layoutManager = textView.layoutManager else { return nil }
+        let fullRange = NSRange(location: 0, length: textStorage.length)
+        guard fullRange.length > 0 else { return nil }
+
+        let id = ObjectIdentifier(textView)
+        let activeAnims = visualAnimations[id] ?? [:]
+        let selection = textView.selectedRange()
+        let nsString = textStorage.string as NSString
+        let snapshot = ValentineTypographySettings.shared.snapshot
+
+        var matched: ValentineRenderedHeading?
+        textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, attrRange, stop in
+            guard let heading = value as? ValentineRenderedHeading else { return }
+
+            let safeAnchor = min(max(0, attrRange.location), max(0, nsString.length - 1))
+            let liveLineRange = nsString.lineRange(for: NSRange(location: safeAnchor, length: 0))
+            let lineLoc = liveLineRange.location
+
+            // 1. La pastille " … " est toujours cliquable tant que la section est repliée
+            let progress = visualProgress(at: lineLoc, in: textView)
+            if progress < 0.85,
+               let pillRect = ellipsisRect(
+                   for: heading,
+                   attributeRange: attrRange,
+                   in: textView,
+                   layoutManager: layoutManager,
+                   snapshot: snapshot
+               ),
+               pillRect.insetBy(dx: -4, dy: -4).contains(viewPoint) {
+                matched = heading
+                stop.pointee = true
+                return
+            }
+
+            // 2. Sinon, vérification classique du triangle (visible uniquement sur la ligne active ou en animation)
+            guard let rect = Self.badgeRect(for: heading, attributeRange: attrRange, in: textView) else {
+                return
+            }
+
+            let isCursorOnHeadingLine = NSLocationInRange(selection.location, liveLineRange)
+                || (selection.length > 0 && NSIntersectionRange(selection, liveLineRange).length > 0)
+                || (selection.location == NSMaxRange(liveLineRange) && selection.location == nsString.length)
+            let isAnimating = activeAnims[lineLoc] != nil
+                || activeAnims[heading.lineRange.location] != nil
+
+            guard isCursorOnHeadingLine || isAnimating else { return }
+
+            if rect.insetBy(dx: -4, dy: -4).contains(viewPoint) {
+                matched = heading
+                stop.pointee = true
+            }
+        }
+        return matched
+    }
 
     /// Bascule l'état plié/déplié et prépare la capture graphique Retina sans masquer le titre parent.
     static func toggleHeadingAt(
@@ -569,111 +630,107 @@ enum HeadingRenderer {
     // MARK: - Rendu graphique
 
     static func headingFont(for level: Int, snapshot: ValentineTypographySnapshot) -> NSFont {
-          snapshot.headingFont(forLevel: level)
-      }
+        snapshot.headingFont(forLevel: level)
+    }
 
     static func drawBadges(in textView: NSTextView, dirtyRect: NSRect) {
-            guard !isCapturingSnapshot else { return }
+        guard !isCapturingSnapshot else { return }
 
-            guard let textStorage = textView.textStorage,
-                  let layoutManager = textView.layoutManager else {
-                return
-            }
+        guard let textStorage = textView.textStorage,
+              let layoutManager = textView.layoutManager else {
+            return
+        }
 
-            let fullRange = NSRange(location: 0, length: textStorage.length)
-            guard fullRange.length > 0 else { return }
+        let fullRange = NSRange(location: 0, length: textStorage.length)
+        guard fullRange.length > 0 else { return }
 
-            if let textContainer = textView.textContainer {
-                let origin = textView.textContainerOrigin
-                let visibleBottomY = max(dirtyRect.maxY, textView.visibleRect.maxY) - origin.y + 120
-                let layoutRect = NSRect(x: 0, y: 0, width: textContainer.size.width, height: max(200, visibleBottomY))
-                layoutManager.ensureLayout(forBoundingRect: layoutRect, in: textContainer)
-            }
+        if let textContainer = textView.textContainer {
+            let origin = textView.textContainerOrigin
+            let visibleBottomY = max(dirtyRect.maxY, textView.visibleRect.maxY) - origin.y + 120
+            let layoutRect = NSRect(x: 0, y: 0, width: textContainer.size.width, height: max(200, visibleBottomY))
+            layoutManager.ensureLayout(forBoundingRect: layoutRect, in: textContainer)
+        }
 
-            let id = ObjectIdentifier(textView)
-            let activeAnims = visualAnimations[id] ?? [:]
-            let snapshot = ValentineTypographySettings.shared.snapshot
-            let selection = textView.selectedRange()
-            let nsString = textStorage.string as NSString
+        let id = ObjectIdentifier(textView)
+        let activeAnims = visualAnimations[id] ?? [:]
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let selection = textView.selectedRange()
+        let nsString = textStorage.string as NSString
 
-            textView.effectiveAppearance.performAsCurrentDrawingAppearance {
-                textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, attrRange, _ in
-                    guard let heading = value as? ValentineRenderedHeading,
-                          var badgeRect = Self.badgeRect(for: heading, attributeRange: attrRange, in: textView) else {
-                        return
-                    }
-                    let headingColor = ValentinePalette.headingNS(for: heading.level)
+        textView.effectiveAppearance.performAsCurrentDrawingAppearance {
+            textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, attrRange, _ in
+                guard let heading = value as? ValentineRenderedHeading,
+                      var badgeRect = Self.badgeRect(for: heading, attributeRange: attrRange, in: textView) else {
+                    return
+                }
+                let headingColor = ValentinePalette.headingNS(for: heading.level)
 
-                    var verticalOffset: CGFloat = 0
-                    var isClippedByUnfoldingParent = false
+                var verticalOffset: CGFloat = 0
+                var isClippedByUnfoldingParent = false
 
-                    for (animHeadingLoc, anim) in activeAnims where heading.lineRange.location > animHeadingLoc && anim.sectionHeight > 0 {
-                        if NSLocationInRange(heading.lineRange.location, anim.foldRange) {
-                            let startY = anim.sectionTopY - (badgeRect.height * 0.5)
-                            let currentBadgeY = startY + (badgeRect.origin.y - startY) * anim.progress
-                            verticalOffset += currentBadgeY - badgeRect.origin.y
+                for (animHeadingLoc, anim) in activeAnims where heading.lineRange.location > animHeadingLoc && anim.sectionHeight > 0 {
+                    if NSLocationInRange(heading.lineRange.location, anim.foldRange) {
+                        let startY = anim.sectionTopY - (badgeRect.height * 0.5)
+                        let currentBadgeY = startY + (badgeRect.origin.y - startY) * anim.progress
+                        verticalOffset += currentBadgeY - badgeRect.origin.y
 
-                            let revealBottomY = anim.sectionTopY + (anim.sectionHeight * anim.progress)
-                            if badgeRect.origin.y + verticalOffset + (badgeRect.height * 0.5) > revealBottomY {
-                                isClippedByUnfoldingParent = true
-                            }
-                        } else if heading.lineRange.location >= NSMaxRange(anim.foldRange) {
-                            if anim.targetProgress < 0.5 {
-                                verticalOffset += anim.sectionHeight * anim.progress
-                            } else {
-                                verticalOffset -= anim.sectionHeight * (1.0 - anim.progress)
-                            }
+                        let revealBottomY = anim.sectionTopY + (anim.sectionHeight * anim.progress)
+                        if badgeRect.origin.y + verticalOffset + (badgeRect.height * 0.5) > revealBottomY {
+                            isClippedByUnfoldingParent = true
+                        }
+                    } else if heading.lineRange.location >= NSMaxRange(anim.foldRange) {
+                        if anim.targetProgress < 0.5 {
+                            verticalOffset += anim.sectionHeight * anim.progress
+                        } else {
+                            verticalOffset -= anim.sectionHeight * (1.0 - anim.progress)
                         }
                     }
+                }
 
-                    guard !isClippedByUnfoldingParent else { return }
-                    badgeRect.origin.y += verticalOffset
+                guard !isClippedByUnfoldingParent else { return }
+                badgeRect.origin.y += verticalOffset
 
-                    let safeAnchor = min(max(0, attrRange.location), max(0, nsString.length - 1))
-                    let liveLineRange = nsString.lineRange(for: NSRange(location: safeAnchor, length: 0))
-                    let lineLoc = liveLineRange.location
+                let safeAnchor = min(max(0, attrRange.location), max(0, nsString.length - 1))
+                let liveLineRange = nsString.lineRange(for: NSRange(location: safeAnchor, length: 0))
+                let lineLoc = liveLineRange.location
 
-                    let progress = visualProgress(at: lineLoc, in: textView)
-                    _ = heading.isCollapsed
-                        || isHeadingCollapsed(at: lineLoc, in: textView)
-                        || isHeadingCollapsed(at: heading.lineRange.location, in: textView)
-                        || progress < 0.99
-                    let isAnimating = activeAnims[lineLoc] != nil
-                        || activeAnims[heading.lineRange.location] != nil
+                let progress = visualProgress(at: lineLoc, in: textView)
+                let isAnimating = activeAnims[lineLoc] != nil
+                    || activeAnims[heading.lineRange.location] != nil
 
-                    let isCursorOnHeadingLine = NSLocationInRange(selection.location, liveLineRange)
-                        || (selection.length > 0 && NSIntersectionRange(selection, liveLineRange).length > 0)
-                        || (selection.location == NSMaxRange(liveLineRange) && selection.location == nsString.length)
+                let isCursorOnHeadingLine = NSLocationInRange(selection.location, liveLineRange)
+                    || (selection.length > 0 && NSIntersectionRange(selection, liveLineRange).length > 0)
+                    || (selection.location == NSMaxRange(liveLineRange) && selection.location == nsString.length)
 
-                    if (isCursorOnHeadingLine || isAnimating),
-                       badgeRect.insetBy(dx: -4, dy: -4).intersects(dirtyRect) {
-                        drawTriangleBadge(
-                            in: badgeRect,
-                            level: heading.level,
-                            foldProgress: progress,
-                            hasContent: heading.hasFoldableContent,
-                            snapshot: snapshot,
-                            fillColor: headingColor
-                        )
-                    }
+                if (isCursorOnHeadingLine || isAnimating),
+                   badgeRect.insetBy(dx: -4, dy: -4).intersects(dirtyRect) {
+                    drawTriangleBadge(
+                        in: badgeRect,
+                        level: heading.level,
+                        foldProgress: progress,
+                        hasContent: heading.hasFoldableContent,
+                        snapshot: snapshot,
+                        fillColor: headingColor
+                    )
+                }
 
-                    if progress < 0.85 {
-                        let pillAlpha = min(1.0, (0.85 - progress) / 0.55)
-                        drawCollapsedEllipsis(
-                            for: heading,
-                            attributeRange: attrRange,
-                            in: textView,
-                            layoutManager: layoutManager,
-                            snapshot: snapshot,
-                            color: headingColor,
-                            alpha: pillAlpha,
-                            verticalOffset: verticalOffset,
-                            dirtyRect: dirtyRect
-                        )
-                    }
+                if progress < 0.85 {
+                    let pillAlpha = min(1.0, (0.85 - progress) / 0.55)
+                    drawCollapsedEllipsis(
+                        for: heading,
+                        attributeRange: attrRange,
+                        in: textView,
+                        layoutManager: layoutManager,
+                        snapshot: snapshot,
+                        color: headingColor,
+                        alpha: pillAlpha,
+                        verticalOffset: verticalOffset,
+                        dirtyRect: dirtyRect
+                    )
                 }
             }
         }
+    }
 
     static func drawRevealOverlays(in textView: NSTextView, dirtyRect: NSRect) {
         let id = ObjectIdentifier(textView)
@@ -750,41 +807,23 @@ enum HeadingRenderer {
         verticalOffset: CGFloat = 0,
         dirtyRect: NSRect
     ) {
-        let nsString = (textView.textStorage?.string ?? "") as NSString
-        guard nsString.length > 0 else { return }
-        let clampedLoc = min(max(0, attributeRange.location), nsString.length - 1)
-        let liveLineRange = nsString.lineRange(for: NSRange(location: clampedLoc, length: 0))
+        guard let pillRect = ellipsisRect(
+            for: heading,
+            attributeRange: attributeRange,
+            in: textView,
+            layoutManager: layoutManager,
+            snapshot: snapshot,
+            verticalOffset: verticalOffset
+        ),
+        pillRect.insetBy(dx: -2, dy: -2).intersects(dirtyRect) else { return }
 
-        let glyphRange = layoutManager.glyphRange(forCharacterRange: liveLineRange, actualCharacterRange: nil)
-        guard glyphRange.length > 0 else { return }
-
-        var lastUsedRect: NSRect?
-        layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { _, usedRect, _, _, _ in
-            lastUsedRect = usedRect
-        }
-        guard let usedRect = lastUsedRect else { return }
-
-        let origin = textView.textContainerOrigin
         let titleFont = headingFont(for: heading.level, snapshot: snapshot)
-        let baselineY = usedRect.maxY + origin.y + titleFont.descender
         let pillFont = snapshot.fontFamily.makeFont(size: max(12, round(titleFont.pointSize * 0.45)), weight: .bold)
         let pillLabel = " … " as NSString
         let pillAttrs: [NSAttributedString.Key: Any] = [
             .font: pillFont,
             .foregroundColor: color.withAlphaComponent(0.90 * alpha)
         ]
-        let labelSize = pillLabel.size(withAttributes: pillAttrs)
-        let pillWidth = ceil(labelSize.width) + 6
-        let pillHeight = ceil(labelSize.height) + 2
-
-        let pillRect = NSRect(
-            x: round(usedRect.maxX + origin.x + 8),
-            y: round(baselineY - titleFont.capHeight * 0.5 - pillHeight * 0.5 + verticalOffset),
-            width: pillWidth,
-            height: pillHeight
-        )
-
-        guard pillRect.insetBy(dx: -2, dy: -2).intersects(dirtyRect) else { return }
 
         let path = NSBezierPath(roundedRect: pillRect, xRadius: 5, yRadius: 5)
         color.withAlphaComponent(0.14 * alpha).setFill()
