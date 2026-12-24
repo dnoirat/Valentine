@@ -273,25 +273,43 @@ enum HeadingRenderer {
               )
     }
 
-    /// Vérifie si un point de la vue survole un triangle de titre.
-    static func headingBadge(at viewPoint: NSPoint, in textView: NSTextView) -> ValentineRenderedHeading? {
-        guard let textStorage = textView.textStorage else { return nil }
-        let fullRange = NSRange(location: 0, length: textStorage.length)
-        guard fullRange.length > 0 else { return nil }
+    /// Vérifie si un point de la vue survole un triangle de titre visible.
+        static func headingBadge(at viewPoint: NSPoint, in textView: NSTextView) -> ValentineRenderedHeading? {
+            guard let textStorage = textView.textStorage else { return nil }
+            let fullRange = NSRange(location: 0, length: textStorage.length)
+            guard fullRange.length > 0 else { return nil }
 
-        var matched: ValentineRenderedHeading?
-        textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, attrRange, stop in
-            guard let heading = value as? ValentineRenderedHeading,
-                  let rect = badgeRect(for: heading, attributeRange: attrRange, in: textView) else {
-                return
+            let id = ObjectIdentifier(textView)
+            let activeAnims = visualAnimations[id] ?? [:]
+            let selection = textView.selectedRange()
+            let nsString = textStorage.string as NSString
+
+            var matched: ValentineRenderedHeading?
+            textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, attrRange, stop in
+                guard let heading = value as? ValentineRenderedHeading,
+                      let rect = Self.badgeRect(for: heading, attributeRange: attrRange, in: textView) else {
+                    return
+                }
+
+                let safeAnchor = min(max(0, attrRange.location), max(0, nsString.length - 1))
+                let liveLineRange = nsString.lineRange(for: NSRange(location: safeAnchor, length: 0))
+                let lineLoc = liveLineRange.location
+
+                let isCursorOnHeadingLine = NSLocationInRange(selection.location, liveLineRange)
+                    || (selection.length > 0 && NSIntersectionRange(selection, liveLineRange).length > 0)
+                    || (selection.location == NSMaxRange(liveLineRange) && selection.location == nsString.length)
+                let isAnimating = activeAnims[lineLoc] != nil
+                    || activeAnims[heading.lineRange.location] != nil
+
+                guard isCursorOnHeadingLine || isAnimating else { return }
+
+                if rect.insetBy(dx: -4, dy: -4).contains(viewPoint) {
+                    matched = heading
+                    stop.pointee = true
+                }
             }
-            if rect.insetBy(dx: -4, dy: -4).contains(viewPoint) {
-                matched = heading
-                stop.pointee = true
-            }
+            return matched
         }
-        return matched
-    }
 
     /// Bascule l'état plié/déplié et prépare la capture graphique Retina sans masquer le titre parent.
     static func toggleHeadingAt(
@@ -555,91 +573,107 @@ enum HeadingRenderer {
       }
 
     static func drawBadges(in textView: NSTextView, dirtyRect: NSRect) {
-        guard !isCapturingSnapshot else { return }
+            guard !isCapturingSnapshot else { return }
 
-        guard let textStorage = textView.textStorage,
-              let layoutManager = textView.layoutManager else {
-            return
-        }
+            guard let textStorage = textView.textStorage,
+                  let layoutManager = textView.layoutManager else {
+                return
+            }
 
-        let fullRange = NSRange(location: 0, length: textStorage.length)
-        guard fullRange.length > 0 else { return }
+            let fullRange = NSRange(location: 0, length: textStorage.length)
+            guard fullRange.length > 0 else { return }
 
-        if let textContainer = textView.textContainer {
-            let origin = textView.textContainerOrigin
-            let visibleBottomY = max(dirtyRect.maxY, textView.visibleRect.maxY) - origin.y + 120
-            let layoutRect = NSRect(x: 0, y: 0, width: textContainer.size.width, height: max(200, visibleBottomY))
-            layoutManager.ensureLayout(forBoundingRect: layoutRect, in: textContainer)
-        }
+            if let textContainer = textView.textContainer {
+                let origin = textView.textContainerOrigin
+                let visibleBottomY = max(dirtyRect.maxY, textView.visibleRect.maxY) - origin.y + 120
+                let layoutRect = NSRect(x: 0, y: 0, width: textContainer.size.width, height: max(200, visibleBottomY))
+                layoutManager.ensureLayout(forBoundingRect: layoutRect, in: textContainer)
+            }
 
-        let id = ObjectIdentifier(textView)
-        let activeAnims = visualAnimations[id] ?? [:]
+            let id = ObjectIdentifier(textView)
+            let activeAnims = visualAnimations[id] ?? [:]
+            let snapshot = ValentineTypographySettings.shared.snapshot
+            let selection = textView.selectedRange()
+            let nsString = textStorage.string as NSString
 
-        let snapshot = ValentineTypographySettings.shared.snapshot
+            textView.effectiveAppearance.performAsCurrentDrawingAppearance {
+                textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, attrRange, _ in
+                    guard let heading = value as? ValentineRenderedHeading,
+                          var badgeRect = Self.badgeRect(for: heading, attributeRange: attrRange, in: textView) else {
+                        return
+                    }
+                    let headingColor = ValentinePalette.headingNS(for: heading.level)
 
-        textView.effectiveAppearance.performAsCurrentDrawingAppearance {
-            textStorage.enumerateAttribute(.valentineHeading, in: fullRange, options: []) { value, attrRange, _ in
-                guard let heading = value as? ValentineRenderedHeading,
-                      var badgeRect = badgeRect(for: heading, attributeRange: attrRange, in: textView) else {
-                    return
-                }
-                let headingColor = ValentinePalette.headingNS(for: heading.level)
+                    var verticalOffset: CGFloat = 0
+                    var isClippedByUnfoldingParent = false
 
-                var verticalOffset: CGFloat = 0
-                var isClippedByUnfoldingParent = false
+                    for (animHeadingLoc, anim) in activeAnims where heading.lineRange.location > animHeadingLoc && anim.sectionHeight > 0 {
+                        if NSLocationInRange(heading.lineRange.location, anim.foldRange) {
+                            let startY = anim.sectionTopY - (badgeRect.height * 0.5)
+                            let currentBadgeY = startY + (badgeRect.origin.y - startY) * anim.progress
+                            verticalOffset += currentBadgeY - badgeRect.origin.y
 
-                for (animHeadingLoc, anim) in activeAnims where heading.lineRange.location > animHeadingLoc && anim.sectionHeight > 0 {
-                    if NSLocationInRange(heading.lineRange.location, anim.foldRange) {
-                        let startY = anim.sectionTopY - (badgeRect.height * 0.5)
-                        let currentBadgeY = startY + (badgeRect.origin.y - startY) * anim.progress
-                        verticalOffset += currentBadgeY - badgeRect.origin.y
-
-                        let revealBottomY = anim.sectionTopY + (anim.sectionHeight * anim.progress)
-                        if badgeRect.origin.y + verticalOffset + (badgeRect.height * 0.5) > revealBottomY {
-                            isClippedByUnfoldingParent = true
-                        }
-                    } else if heading.lineRange.location >= NSMaxRange(anim.foldRange) {
-                        if anim.targetProgress < 0.5 {
-                            verticalOffset += anim.sectionHeight * anim.progress
-                        } else {
-                            verticalOffset -= anim.sectionHeight * (1.0 - anim.progress)
+                            let revealBottomY = anim.sectionTopY + (anim.sectionHeight * anim.progress)
+                            if badgeRect.origin.y + verticalOffset + (badgeRect.height * 0.5) > revealBottomY {
+                                isClippedByUnfoldingParent = true
+                            }
+                        } else if heading.lineRange.location >= NSMaxRange(anim.foldRange) {
+                            if anim.targetProgress < 0.5 {
+                                verticalOffset += anim.sectionHeight * anim.progress
+                            } else {
+                                verticalOffset -= anim.sectionHeight * (1.0 - anim.progress)
+                            }
                         }
                     }
-                }
 
-                guard !isClippedByUnfoldingParent else { return }
-                badgeRect.origin.y += verticalOffset
+                    guard !isClippedByUnfoldingParent else { return }
+                    badgeRect.origin.y += verticalOffset
 
-                let progress = visualProgress(at: heading.lineRange.location, in: textView)
+                    let safeAnchor = min(max(0, attrRange.location), max(0, nsString.length - 1))
+                    let liveLineRange = nsString.lineRange(for: NSRange(location: safeAnchor, length: 0))
+                    let lineLoc = liveLineRange.location
 
-                if badgeRect.insetBy(dx: -4, dy: -4).intersects(dirtyRect) {
-                    drawTriangleBadge(
-                        in: badgeRect,
-                        level: heading.level,
-                        foldProgress: progress,
-                        hasContent: heading.hasFoldableContent,
-                        snapshot: snapshot,
-                        fillColor: headingColor
-                    )
-                }
+                    let progress = visualProgress(at: lineLoc, in: textView)
+                    _ = heading.isCollapsed
+                        || isHeadingCollapsed(at: lineLoc, in: textView)
+                        || isHeadingCollapsed(at: heading.lineRange.location, in: textView)
+                        || progress < 0.99
+                    let isAnimating = activeAnims[lineLoc] != nil
+                        || activeAnims[heading.lineRange.location] != nil
 
-                if progress < 0.85 {
-                    let pillAlpha = min(1.0, (0.85 - progress) / 0.55)
-                    drawCollapsedEllipsis(
-                        for: heading,
-                        attributeRange: attrRange,
-                        in: textView,
-                        layoutManager: layoutManager,
-                        snapshot: snapshot,
-                        color: headingColor,
-                        alpha: pillAlpha,
-                        verticalOffset: verticalOffset,
-                        dirtyRect: dirtyRect
-                    )
+                    let isCursorOnHeadingLine = NSLocationInRange(selection.location, liveLineRange)
+                        || (selection.length > 0 && NSIntersectionRange(selection, liveLineRange).length > 0)
+                        || (selection.location == NSMaxRange(liveLineRange) && selection.location == nsString.length)
+
+                    if (isCursorOnHeadingLine || isAnimating),
+                       badgeRect.insetBy(dx: -4, dy: -4).intersects(dirtyRect) {
+                        drawTriangleBadge(
+                            in: badgeRect,
+                            level: heading.level,
+                            foldProgress: progress,
+                            hasContent: heading.hasFoldableContent,
+                            snapshot: snapshot,
+                            fillColor: headingColor
+                        )
+                    }
+
+                    if progress < 0.85 {
+                        let pillAlpha = min(1.0, (0.85 - progress) / 0.55)
+                        drawCollapsedEllipsis(
+                            for: heading,
+                            attributeRange: attrRange,
+                            in: textView,
+                            layoutManager: layoutManager,
+                            snapshot: snapshot,
+                            color: headingColor,
+                            alpha: pillAlpha,
+                            verticalOffset: verticalOffset,
+                            dirtyRect: dirtyRect
+                        )
+                    }
                 }
             }
         }
-    }
 
     static func drawRevealOverlays(in textView: NSTextView, dirtyRect: NSRect) {
         let id = ObjectIdentifier(textView)

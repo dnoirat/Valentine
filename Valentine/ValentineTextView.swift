@@ -789,19 +789,36 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
-        let oldRange = selectedRange()
-        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
-        let newRange = selectedRange()
-        
-        syncHeadingTypingAttributesIfNeeded()
-        updateNativeInsertionIndicatorVisibility()
-        
-        let wasInTable = TableRenderer.isLocationInsideTable(oldRange.location, in: self)
-        let isInTable = TableRenderer.isLocationInsideTable(newRange.location, in: self)
-        if wasInTable || isInTable {
-            needsDisplay = true
+            let oldRange = selectedRange()
+            super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
+            let newRange = selectedRange()
+            
+            syncHeadingTypingAttributesIfNeeded()
+            updateNativeInsertionIndicatorVisibility()
+            
+            let wasInTable = TableRenderer.isLocationInsideTable(oldRange.location, in: self)
+            let isInTable = TableRenderer.isLocationInsideTable(newRange.location, in: self)
+            let wasInHeading = isLocationOnHeadingLine(oldRange.location)
+            let isInHeading = isLocationOnHeadingLine(newRange.location)
+            if wasInTable || isInTable || wasInHeading || isInHeading {
+                needsDisplay = true
+            }
         }
-    }
+
+        private func isLocationOnHeadingLine(_ location: Int) -> Bool {
+            guard let storage = textStorage, storage.length > 0 else { return false }
+            let nsText = storage.string as NSString
+            let safeLoc = min(max(0, location), nsText.length)
+            let lineRange = nsText.lineRange(for: NSRange(location: safeLoc, length: 0))
+            var found = false
+            storage.enumerateAttribute(.valentineHeading, in: lineRange, options: []) { value, _, stop in
+                if value != nil {
+                    found = true
+                    stop.pointee = true
+                }
+            }
+            return found
+        }
     
     override func didChangeText() {
         super.didChangeText()
