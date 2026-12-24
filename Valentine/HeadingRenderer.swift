@@ -53,10 +53,30 @@ enum HeadingRenderer {
         }
     }
 
+    private final class BadgeOpacityState {
+        var alpha: CGFloat
+        var targetAlpha: CGFloat
+        var startAlpha: CGFloat
+        var startTime: CFTimeInterval
+        var duration: CFTimeInterval
+
+        init(alpha: CGFloat, target: CGFloat, duration: CFTimeInterval = 0.24) {
+            self.alpha = alpha
+            self.targetAlpha = target
+            self.startAlpha = alpha
+            self.startTime = CACurrentMediaTime()
+            self.duration = duration
+        }
+    }
+
     /// Mémorise l'offset de début de ligne des titres repliés par instance de NSTextView.
     private static var collapsedHeadingOffsets: [ObjectIdentifier: Set<Int>] = [:]
     /// Animations purement visuelles actives (rotation du triangle + déploiement/repliement par snapshot).
     private static var visualAnimations: [ObjectIdentifier: [Int: FoldVisualAnimation]] = [:]
+    /// État d'opacité des triangles pour le fondu d'apparition / disparition.
+    private static var badgeOpacities: [ObjectIdentifier: [Int: BadgeOpacityState]] = [:]
+    /// Timer unique par vue pilotant le fondu des triangles.
+    private static var badgeOpacityTimers: [ObjectIdentifier: Timer] = [:]
     /// Empêche drawBadges de graver les triangles dans les captures d'écran de texte.
     private static var isCapturingSnapshot = false
 
@@ -78,6 +98,9 @@ enum HeadingRenderer {
         visualAnimations[id]?.values.forEach { $0.timer?.invalidate() }
         visualAnimations.removeValue(forKey: id)
         collapsedHeadingOffsets.removeValue(forKey: id)
+        badgeOpacityTimers[id]?.invalidate()
+        badgeOpacityTimers.removeValue(forKey: id)
+        badgeOpacities.removeValue(forKey: id)
     }
 
     /// Met à jour les offsets repliés lorsqu'une édition décale le texte avant/après.
@@ -112,6 +135,21 @@ enum HeadingRenderer {
                 }
             }
             visualAnimations[id] = updatedAnims
+        }
+
+        if let opacities = badgeOpacities[id], !opacities.isEmpty {
+            var updatedOpacities: [Int: BadgeOpacityState] = [:]
+            for (loc, state) in opacities {
+                if NSLocationInRange(loc, editedRange) {
+                    continue
+                } else if loc >= editedRange.location {
+                    let shifted = loc + delta
+                    if shifted >= 0 { updatedOpacities[shifted] = state }
+                } else {
+                    updatedOpacities[loc] = state
+                }
+            }
+            badgeOpacities[id] = updatedOpacities
         }
     }
 
@@ -224,6 +262,87 @@ enum HeadingRenderer {
         }
         return textLength
     }
+
+    // MARK: - Animation de fondu des badges
+
+    private static func badgeAlpha(
+        for lineLoc: Int,
+        shouldShow: Bool,
+        in textView: NSTextView
+    ) -> CGFloat {
+        let id = ObjectIdentifier(textView)
+        let target: CGFloat = shouldShow ? 1.0 : 0.0
+        var map = badgeOpacities[id] ?? [:]
+
+        if let state = map[lineLoc] {
+            if state.targetAlpha != target {
+                state.startAlpha = state.alpha
+                state.targetAlpha = target
+                state.startTime = CACurrentMediaTime()
+                state.duration = shouldShow ? 0.14 : 0.24
+                startBadgeOpacityTimerIfNeeded(for: textView)
+            }
+            return state.alpha
+        } else {
+            let initial: CGFloat = shouldShow ? 1.0 : 0.0
+            map[lineLoc] = BadgeOpacityState(
+                alpha: initial,
+                target: target,
+                duration: shouldShow ? 0.14 : 0.24
+            )
+            badgeOpacities[id] = map
+            return initial
+        }
+    }
+
+    private static func startBadgeOpacityTimerIfNeeded(for textView: NSTextView) {
+        let id = ObjectIdentifier(textView)
+        guard badgeOpacityTimers[id] == nil else { return }
+
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak textView] timer in
+            guard let textView else {
+                timer.invalidate()
+                badgeOpacityTimers.removeValue(forKey: id)
+                return
+            }
+            guard var map = badgeOpacities[id] else {
+                timer.invalidate()
+                badgeOpacityTimers.removeValue(forKey: id)
+                return
+            }
+
+            let now = CACurrentMediaTime()
+            var anyActive = false
+
+            for (loc, state) in map {
+                guard state.alpha != state.targetAlpha else { continue }
+                let elapsed = now - state.startTime
+                let rawT = min(1.0, max(0.0, elapsed / state.duration))
+                // Courbe douce à la disparition / apparition (ease-out cubique)
+                let easedT: CGFloat = 1.0 - pow(1.0 - rawT, 3.0)
+                state.alpha = state.startAlpha + (state.targetAlpha - state.startAlpha) * easedT
+
+                if rawT >= 1.0 {
+                    state.alpha = state.targetAlpha
+                } else {
+                    anyActive = true
+                }
+                map[loc] = state
+            }
+
+            badgeOpacities[id] = map
+            textView.needsDisplay = true
+
+            if !anyActive {
+                timer.invalidate()
+                badgeOpacityTimers.removeValue(forKey: id)
+            }
+        }
+        badgeOpacityTimers[id] = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    // MARK: - Géométrie cliquable
 
     /// Retourne le rectangle cliquable du triangle d'un titre donné.
     static func badgeRect(
@@ -702,7 +821,10 @@ enum HeadingRenderer {
                     || (selection.length > 0 && NSIntersectionRange(selection, liveLineRange).length > 0)
                     || (selection.location == NSMaxRange(liveLineRange) && selection.location == nsString.length)
 
-                if (isCursorOnHeadingLine || isAnimating),
+                let shouldShow = isCursorOnHeadingLine || isAnimating
+                let visibilityAlpha = badgeAlpha(for: lineLoc, shouldShow: shouldShow, in: textView)
+
+                if visibilityAlpha > 0.01,
                    badgeRect.insetBy(dx: -4, dy: -4).intersects(dirtyRect) {
                     drawTriangleBadge(
                         in: badgeRect,
@@ -710,7 +832,8 @@ enum HeadingRenderer {
                         foldProgress: progress,
                         hasContent: heading.hasFoldableContent,
                         snapshot: snapshot,
-                        fillColor: headingColor
+                        fillColor: headingColor,
+                        visibilityAlpha: visibilityAlpha
                     )
                 }
 
@@ -841,7 +964,8 @@ enum HeadingRenderer {
         foldProgress: CGFloat,
         hasContent: Bool,
         snapshot: ValentineTypographySnapshot,
-        fillColor: NSColor
+        fillColor: NSColor,
+        visibilityAlpha: CGFloat = 1.0
     ) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.saveGState()
@@ -865,7 +989,7 @@ enum HeadingRenderer {
         let trianglePath = roundedTrianglePath(p1: rp1, p2: rp2, p3: rp3, cornerRadius: 2.4)
 
         let baseAlpha: CGFloat = level <= 2 ? 0.90 : (level <= 4 ? 0.82 : 0.74)
-        let alpha: CGFloat = hasContent ? baseAlpha : baseAlpha * 0.45
+        let alpha: CGFloat = (hasContent ? baseAlpha : baseAlpha * 0.45) * visibilityAlpha
         ctx.setFillColor(fillColor.withAlphaComponent(alpha).cgColor)
         ctx.addPath(trianglePath)
         ctx.fillPath()
@@ -874,7 +998,7 @@ enum HeadingRenderer {
         let numeralStr = "\(level)" as NSString
         let numeralAttrs: [NSAttributedString.Key: Any] = [
             .font: numeralFont,
-            .foregroundColor: snapshot.backgroundColor
+            .foregroundColor: snapshot.backgroundColor.withAlphaComponent(visibilityAlpha)
         ]
         let strSize = numeralStr.size(withAttributes: numeralAttrs)
 
