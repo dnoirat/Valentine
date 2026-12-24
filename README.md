@@ -21,6 +21,7 @@ Comme ses illustres modèles, Valentine présente une interface classique divis�
   - les fichiers texte .md .markdown .txt
   - les images .jpg .jpeg .png
   - les (sous)-dossiers
+
 Le navigateur permet de créer de nouveaux fichiers ou dossiers, de les renommer et de les envoyer à la corbeille. Il peut également exporter les fichiers texte vers PDF ou HTML.
 
 - A droite, un autre volet nommé **« inspecteur »** comporte trois onglets : la **table des matières** du document ouvert, les **statistiques** dudit document, ainsi qu’un onglet spécial permettant de fixer un **objectif d'écriture** et/ou de déclencher un **minuteur** de 25 minutes hérité de la méthode Pomodoro.
