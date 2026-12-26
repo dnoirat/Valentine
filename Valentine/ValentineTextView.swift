@@ -83,15 +83,10 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     private var cachedDefaultSelectedTextAttributes: [NSAttributedString.Key: Any]?
     var quickLookImageURL: URL?
     
-    // Calque dédié au curseur d'insertion (sans artefact système)
-    private lazy var customCaretLayer: CALayer = {
-        let layer = CALayer()
-        layer.cornerRadius = 1.0
-        layer.zPosition = 100
-        return layer
-    }()
-    private var caretBlinkTimer: Timer?
-    private var isCaretVisible: Bool = true
+    // Curseur tiret bas (_) clignotant façon DOS
+    private var cursorBlinkTimer: Timer?
+    private var isUnderlineCursorVisible: Bool = true
+    private var lastUnderlineCursorRect: NSRect?
     
     // Pulsation douce d'une tâche déplacée après tri automatique
     private var pulsedTaskRange: NSRange?
@@ -204,6 +199,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     deinit {
+        cursorBlinkTimer?.invalidate()
         pulsedTaskTimer?.invalidate()
         tableMouseDragAutoScrollTimer?.invalidate()
     }
@@ -218,27 +214,29 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     private func configureTextBehavior() {
-            // Évite que macOS transforme " en guillemets courbes ou --- en tiret cadratin
-            // (conflits directs avec handleSmartPairTyping et la syntaxe Markdown)
-            isAutomaticQuoteSubstitutionEnabled = false
-            isAutomaticDashSubstitutionEnabled = false
+        // Évite que macOS transforme " en guillemets courbes ou --- en tiret cadratin
+        // (conflits directs avec handleSmartPairTyping et la syntaxe Markdown)
+        isAutomaticQuoteSubstitutionEnabled = false
+        isAutomaticDashSubstitutionEnabled = false
 
-            // Désactive les remplacements automatiques (ex. ... -> … ou raccourcis texte système)
-            isAutomaticTextReplacementEnabled = false
+        // Désactive les remplacements automatiques (ex. ... -> … ou raccourcis texte système)
+        isAutomaticTextReplacementEnabled = false
 
-            // Désactive la détection automatique de liens/données (gérée par le highlighter Markdown)
-            isAutomaticDataDetectionEnabled = false
-            isAutomaticLinkDetectionEnabled = false
+        // Désactive la détection automatique de liens/données (gérée par le highlighter Markdown)
+        isAutomaticDataDetectionEnabled = false
+        isAutomaticLinkDetectionEnabled = false
 
-            // Désactive la correction orthographique automatique à la volée
-            // (le soulignement rouge et les suggestions du menu contextuel restent disponibles)
-            isAutomaticSpellingCorrectionEnabled = false
-        }
+        // Désactive la correction orthographique automatique à la volée
+        // (le soulignement rouge et les suggestions du menu contextuel restent disponibles)
+        isAutomaticSpellingCorrectionEnabled = false
+    }
     
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard let scrollView = enclosingScrollView,
               !(scrollView.contentView is ValentineLockableClipView) else {
+            updateNativeInsertionIndicatorVisibility()
+            resetUnderlineCursorBlink()
             return
         }
         let previousClipView = scrollView.contentView
@@ -249,6 +247,8 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         lockableClip.contentInsets = previousClipView.contentInsets
         scrollView.contentView = lockableClip
         scrollView.documentView = self
+        updateNativeInsertionIndicatorVisibility()
+        resetUnderlineCursorBlink()
     }
     
     override var textContainerOrigin: NSPoint {
@@ -301,9 +301,9 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         
         if linkHit(at: point) != nil {
-                    NSCursor.pointingHand.set()
-                    return
-                }
+            NSCursor.pointingHand.set()
+            return
+        }
         
         if TableRenderer.linkURL(at: point, in: self) != nil {
             NSCursor.pointingHand.set()
@@ -311,8 +311,8 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         
         let isOverHandle = tableCellHandleView.superview != nil
-        && !tableCellHandleView.isHidden
-        && tableCellHandleView.frame.contains(point)
+            && !tableCellHandleView.isHidden
+            && tableCellHandleView.frame.contains(point)
         
         if !isOverHandle {
             let newHoveredCell = TableRenderer.cellContext(at: point, in: self)
@@ -391,6 +391,124 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         if abs(textContainerInset.height - targetInsetY) > 1.0, activeResizeSession == nil {
             textContainerInset = NSSize(width: 0, height: targetInsetY)
         }
+    }
+    
+    // MARK: - Curseur tiret bas (_) clignotant
+    
+    private func startUnderlineCursorBlink() {
+            cursorBlinkTimer?.invalidate()
+            isUnderlineCursorVisible = true
+            invalidateCurrentCursorRect()
+            
+            let timer = Timer(timeInterval: 0.265, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                guard self.window?.firstResponder === self,
+                      self.selectedRange().length == 0 else {
+                    self.isUnderlineCursorVisible = false
+                    self.invalidateCurrentCursorRect()
+                    return
+                }
+                self.isUnderlineCursorVisible.toggle()
+                self.invalidateCurrentCursorRect()
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            cursorBlinkTimer = timer
+        }
+    
+    private func stopUnderlineCursorBlink() {
+        cursorBlinkTimer?.invalidate()
+        cursorBlinkTimer = nil
+        isUnderlineCursorVisible = false
+        invalidateCurrentCursorRect()
+    }
+    
+    private func resetUnderlineCursorBlink() {
+        if window?.firstResponder === self, selectedRange().length == 0 {
+            startUnderlineCursorBlink()
+        } else {
+            stopUnderlineCursorBlink()
+        }
+    }
+    
+    private func invalidateCurrentCursorRect() {
+        if let previous = lastUnderlineCursorRect {
+            setNeedsDisplay(previous.insetBy(dx: -2, dy: -2))
+        }
+        if let current = computeUnderlineCursorRect() {
+            setNeedsDisplay(current.insetBy(dx: -2, dy: -2))
+        }
+    }
+    
+    private func computeUnderlineCursorRect() -> NSRect? {
+        guard selectedRange().length == 0,
+              let layoutManager = layoutManager,
+              let textContainer = textContainer,
+              let storage = textStorage else {
+            return nil
+        }
+        
+        let loc = selectedRange().location
+        let origin = textContainerOrigin
+        let font = (typingAttributes[.font] as? NSFont)
+            ?? .monospacedSystemFont(ofSize: 14, weight: .regular)
+        
+        let lineRect: NSRect
+        let charWidth: CGFloat
+        
+        if storage.length == 0 {
+            lineRect = layoutManager.extraLineFragmentRect
+            charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
+        } else if loc >= storage.length {
+            let extra = layoutManager.extraLineFragmentRect
+            if extra.height > 0 {
+                lineRect = extra
+            } else {
+                let lastGlyphIndex = max(0, layoutManager.numberOfGlyphs - 1)
+                let lastRect = layoutManager.lineFragmentRect(forGlyphAt: lastGlyphIndex, effectiveRange: nil)
+                let lastAdvance = layoutManager.boundingRect(
+                    forGlyphRange: NSRange(location: lastGlyphIndex, length: 1),
+                    in: textContainer
+                ).maxX
+                lineRect = NSRect(x: lastAdvance, y: lastRect.minY, width: 1, height: lastRect.height)
+            }
+            charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
+        } else {
+            let glyphIndex = layoutManager.glyphIndexForCharacter(at: loc)
+            let fragRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
+            let glyphLoc = layoutManager.location(forGlyphAt: glyphIndex)
+            lineRect = NSRect(x: fragRect.minX + glyphLoc.x, y: fragRect.minY, width: 1, height: fragRect.height)
+            
+            let char = (storage.string as NSString).substring(with: NSRange(location: loc, length: 1))
+            if char == "\n" || char == "\t" {
+                charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
+            } else {
+                charWidth = max(7, (char as NSString).size(withAttributes: [.font: font]).width)
+            }
+        }
+        
+        let thickness: CGFloat = 2.0
+                let baselineOffset = max(0, -font.descender * 0.25)
+                let x = floor(lineRect.minX + origin.x)
+                let y = round(lineRect.maxY + origin.y - thickness - baselineOffset)
+                
+                return NSRect(x: x, y: y, width: ceil(charWidth), height: thickness)
+    }
+    
+    override func becomeFirstResponder() -> Bool {
+        let result = super.becomeFirstResponder()
+        if result {
+            updateNativeInsertionIndicatorVisibility()
+            resetUnderlineCursorBlink()
+        }
+        return result
+    }
+    
+    override func resignFirstResponder() -> Bool {
+        let result = super.resignFirstResponder()
+        if result {
+            stopUnderlineCursorBlink()
+        }
+        return result
     }
     
     // MARK: - Poignée contextuelle de cellule de tableau
@@ -578,8 +696,8 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         let columnWidth = textContainer?.size.width ?? maxColumnWidth
         let maxAllowedWidth = max(ImageRenderer.minDisplayWidth, columnWidth)
         let ratio = rendered.naturalPixelSize.width > 0
-        ? (rendered.naturalPixelSize.height / rendered.naturalPixelSize.width)
-        : (rendered.imageSize.height / max(1, rendered.imageSize.width))
+            ? (rendered.naturalPixelSize.height / rendered.naturalPixelSize.width)
+            : (rendered.imageSize.height / max(1, rendered.imageSize.width))
         
         let latestRendered: ValentineRenderedImage
         if let storage = textStorage,
@@ -789,40 +907,43 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
-            let oldRange = selectedRange()
-            super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
-            let newRange = selectedRange()
-            
-            syncHeadingTypingAttributesIfNeeded()
-            updateNativeInsertionIndicatorVisibility()
-            
-            let wasInTable = TableRenderer.isLocationInsideTable(oldRange.location, in: self)
-            let isInTable = TableRenderer.isLocationInsideTable(newRange.location, in: self)
-            let wasInHeading = isLocationOnHeadingLine(oldRange.location)
-            let isInHeading = isLocationOnHeadingLine(newRange.location)
-            if wasInTable || isInTable || wasInHeading || isInHeading {
-                needsDisplay = true
-            }
+        let oldRange = selectedRange()
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
+        let newRange = selectedRange()
+        
+        syncHeadingTypingAttributesIfNeeded()
+        updateNativeInsertionIndicatorVisibility()
+        invalidateCurrentCursorRect()
+        resetUnderlineCursorBlink()
+        
+        let wasInTable = TableRenderer.isLocationInsideTable(oldRange.location, in: self)
+        let isInTable = TableRenderer.isLocationInsideTable(newRange.location, in: self)
+        let wasInHeading = isLocationOnHeadingLine(oldRange.location)
+        let isInHeading = isLocationOnHeadingLine(newRange.location)
+        if wasInTable || isInTable || wasInHeading || isInHeading {
+            needsDisplay = true
         }
+    }
 
-        private func isLocationOnHeadingLine(_ location: Int) -> Bool {
-            guard let storage = textStorage, storage.length > 0 else { return false }
-            let nsText = storage.string as NSString
-            let safeLoc = min(max(0, location), nsText.length)
-            let lineRange = nsText.lineRange(for: NSRange(location: safeLoc, length: 0))
-            var found = false
-            storage.enumerateAttribute(.valentineHeading, in: lineRange, options: []) { value, _, stop in
-                if value != nil {
-                    found = true
-                    stop.pointee = true
-                }
+    private func isLocationOnHeadingLine(_ location: Int) -> Bool {
+        guard let storage = textStorage, storage.length > 0 else { return false }
+        let nsText = storage.string as NSString
+        let safeLoc = min(max(0, location), nsText.length)
+        let lineRange = nsText.lineRange(for: NSRange(location: safeLoc, length: 0))
+        var found = false
+        storage.enumerateAttribute(.valentineHeading, in: lineRange, options: []) { value, _, stop in
+            if value != nil {
+                found = true
+                stop.pointee = true
             }
-            return found
         }
+        return found
+    }
     
     override func didChangeText() {
         super.didChangeText()
         syncHeadingTypingAttributesIfNeeded()
+        resetUnderlineCursorBlink()
     }
     
     func applyOpenedDocument(
@@ -917,68 +1038,88 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         
         if isRawModeEnabled {
-                  drawSearchHighlights(in: dirtyRect)
-                  super.draw(dirtyRect)
-                  return
-              }
+            drawSearchHighlights(in: dirtyRect)
+            super.draw(dirtyRect)
+            drawUnderlineCursorIfNeeded(in: dirtyRect)
+            return
+        }
 
-              CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
-              BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
-              HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
-              HeadingRenderer.drawBadges(in: self, dirtyRect: dirtyRect)
-              TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
+        CodeBlockRenderer.drawBackgrounds(in: self, dirtyRect: dirtyRect)
+        BlockquoteRenderer.drawBars(in: self, dirtyRect: dirtyRect)
+        HorizontalRuleRenderer.drawRules(in: self, dirtyRect: dirtyRect)
+        HeadingRenderer.drawBadges(in: self, dirtyRect: dirtyRect)
+        TableRenderer.drawTables(in: self, dirtyRect: dirtyRect)
 
-              let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
-                  (rawPath: $0.baseRendered.rawPath, size: $0.currentSize)
-              }
-              ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
+        let resizeOverride: (rawPath: String, size: CGSize)? = activeResizeSession.map {
+            (rawPath: $0.baseRendered.rawPath, size: $0.currentSize)
+        }
+        ImageRenderer.drawImages(in: self, dirtyRect: dirtyRect, activeResizeOverride: resizeOverride)
 
-              drawMovedTaskHighlight(in: dirtyRect)
-              drawSearchHighlights(in: dirtyRect)
-              super.draw(dirtyRect)
-              drawBulletMarkers(in: dirtyRect)
-              drawLinkIcons(in: dirtyRect)
-              TaskListRenderer.drawCheckboxes(in: self, dirtyRect: dirtyRect)
+        drawMovedTaskHighlight(in: dirtyRect)
+        drawSearchHighlights(in: dirtyRect)
+        super.draw(dirtyRect)
+        drawBulletMarkers(in: dirtyRect)
+        drawLinkIcons(in: dirtyRect)
+        TaskListRenderer.drawCheckboxes(in: self, dirtyRect: dirtyRect)
 
-              HeadingRenderer.drawRevealOverlays(in: self, dirtyRect: dirtyRect)
+        HeadingRenderer.drawRevealOverlays(in: self, dirtyRect: dirtyRect)
+        drawUnderlineCursorIfNeeded(in: dirtyRect)
+    }
+    
+    private func drawUnderlineCursorIfNeeded(in dirtyRect: NSRect) {
+            guard isUnderlineCursorVisible,
+                  window?.firstResponder === self,
+                  selectedRange().length == 0,
+                  let cursorRect = computeUnderlineCursorRect() else {
+                return
+            }
+            lastUnderlineCursorRect = cursorRect
+            if cursorRect.insetBy(dx: -1, dy: -1).intersects(dirtyRect) {
+                insertionPointColor.setFill()
+                cursorRect.fill()
+            }
+        }
+    
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        // Volontairement vide : le dessin du tiret bas (_) est entièrement géré par drawUnderlineCursorIfNeeded(in:)
     }
     
     private func drawMovedTaskHighlight(in dirtyRect: NSRect) {
-            guard let range = pulsedTaskRange,
-                  let storage = textStorage,
-                  let layoutManager,
-                  let textContainer,
-                  range.location >= 0,
-                  NSMaxRange(range) <= storage.length else {
-                return
-            }
-            
-            let elapsed = CACurrentMediaTime() - pulsedTaskStartTime
-            let progress = min(max(elapsed / pulsedTaskDuration, 0), 1)
-            let envelope = sin(progress * .pi) * (1.0 - progress * 0.35)
-            
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-            guard glyphRange.length > 0 else { return }
-            
-            let boundingRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
-            let origin = textContainerOrigin
-            let highlightRect = boundingRect
-                .offsetBy(dx: origin.x, dy: origin.y)
-                .insetBy(dx: -8, dy: -2)
-            
-            guard highlightRect.intersects(dirtyRect) else { return }
-            
-            NSGraphicsContext.saveGraphicsState()
-            defer { NSGraphicsContext.restoreGraphicsState() }
-            
-            let path = NSBezierPath(roundedRect: highlightRect, xRadius: 6, yRadius: 6)
-            ValentinePalette.olivettiRedNS.withAlphaComponent(0.24 * envelope).setFill()
-            path.fill()
-            
-            ValentinePalette.olivettiRedNS.withAlphaComponent(0.55 * envelope).setStroke()
-            path.lineWidth = 1.25
-            path.stroke()
+        guard let range = pulsedTaskRange,
+              let storage = textStorage,
+              let layoutManager,
+              let textContainer,
+              range.location >= 0,
+              NSMaxRange(range) <= storage.length else {
+            return
         }
+        
+        let elapsed = CACurrentMediaTime() - pulsedTaskStartTime
+        let progress = min(max(elapsed / pulsedTaskDuration, 0), 1)
+        let envelope = sin(progress * .pi) * (1.0 - progress * 0.35)
+        
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        guard glyphRange.length > 0 else { return }
+        
+        let boundingRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+        let origin = textContainerOrigin
+        let highlightRect = boundingRect
+            .offsetBy(dx: origin.x, dy: origin.y)
+            .insetBy(dx: -8, dy: -2)
+        
+        guard highlightRect.intersects(dirtyRect) else { return }
+        
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        
+        let path = NSBezierPath(roundedRect: highlightRect, xRadius: 6, yRadius: 6)
+        ValentinePalette.olivettiRedNS.withAlphaComponent(0.24 * envelope).setFill()
+        path.fill()
+        
+        ValentinePalette.olivettiRedNS.withAlphaComponent(0.55 * envelope).setStroke()
+        path.lineWidth = 1.25
+        path.stroke()
+    }
     
     override func clicked(onLink link: Any, at charIndex: Int) {
         window?.makeFirstResponder(self)
@@ -1020,15 +1161,15 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
         
         if event.clickCount == 1,
-                   let hit = linkHit(at: point) {
-                    window?.makeFirstResponder(self)
-                    if hit.isIcon || event.modifierFlags.contains(.command) {
-                        NSWorkspace.shared.open(hit.link.url)
-                    } else {
-                        MarkdownFormatter.editLink(at: hit.link.labelRange.location, in: self)
-                    }
-                    return
-                }
+           let hit = linkHit(at: point) {
+            window?.makeFirstResponder(self)
+            if hit.isIcon || event.modifierFlags.contains(.command) {
+                NSWorkspace.shared.open(hit.link.url)
+            } else {
+                MarkdownFormatter.editLink(at: hit.link.labelRange.location, in: self)
+            }
+            return
+        }
         
         if event.clickCount == 1,
            let onToggleHeadingFold,
@@ -1414,7 +1555,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     func updateNativeInsertionIndicatorVisibility() {
         let isInTable = TableRenderer.isLocationInsideTable(selectedRange().location, in: self)
         for subview in subviews where String(describing: type(of: subview)).contains("InsertionIndicator") {
-            subview.isHidden = isInTable
+            subview.isHidden = true
         }
         
         if isInTable {
@@ -1432,211 +1573,211 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         updateTableCellHandle()
     }
 
-            private func drawBulletMarkers(in dirtyRect: NSRect) {
-                        guard let storage = textStorage,
-                              let layoutManager,
-                              let textContainer,
-                              storage.length > 0 else {
-                            return
-                        }
-
-                        let snapshot = ValentineTypographySettings.shared.snapshot
-                        let bulletColor = snapshot.accentColor
-                        let origin = textContainerOrigin
-
-                        let visibleGlyphRange = layoutManager.glyphRange(
-                            forBoundingRectWithoutAdditionalLayout: dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y),
-                            in: textContainer
-                        )
-                        let visibleCharRange = layoutManager.characterRange(forGlyphRange: visibleGlyphRange, actualGlyphRange: nil)
-                        guard visibleCharRange.length > 0 else { return }
-
-                        NSGraphicsContext.saveGraphicsState()
-                        defer { NSGraphicsContext.restoreGraphicsState() }
-
-                        storage.enumerateAttribute(.valentineBulletLevel, in: visibleCharRange, options: []) { value, charRange, _ in
-                            guard let level = value as? Int else { return }
-                            let glyphRange = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
-                            guard glyphRange.length > 0 else { return }
-
-                            let rect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
-                            let centerX = origin.x + rect.midX
-                            let centerY = origin.y + rect.midY
-                            let size: CGFloat = 5.0
-                            let markerRect = NSRect(
-                                x: centerX - (size / 2.0),
-                                y: centerY - (size / 2.0),
-                                width: size,
-                                height: size
-                            )
-                            guard markerRect.insetBy(dx: -3, dy: -3).intersects(dirtyRect) else { return }
-
-                            switch level {
-                            case 0:
-                                bulletColor.setFill()
-                                NSBezierPath(ovalIn: markerRect).fill()
-                            case 1:
-                                bulletColor.setFill()
-                                NSBezierPath(rect: markerRect).fill()
-                            case 2:
-                                bulletColor.setStroke()
-                                let circle = NSBezierPath(ovalIn: markerRect)
-                                circle.lineWidth = 1.1
-                                circle.stroke()
-                            default:
-                                bulletColor.setStroke()
-                                let dash = NSBezierPath()
-                                dash.lineWidth = 1.3
-                                dash.move(to: NSPoint(x: centerX - 3.5, y: centerY))
-                                dash.line(to: NSPoint(x: centerX + 3.5, y: centerY))
-                                dash.stroke()
-                            }
-                        }
-                    }
-
-                    private func drawSearchHighlights(in dirtyRect: NSRect) {
-            guard !searchHighlightRanges.isEmpty,
-                  let layoutManager,
-                  let textContainer,
-                  let storage = textStorage else {
-                return
-            }
-            
-            let totalLength = storage.length
-            guard totalLength > 0 else { return }
-            
-            let accent = ValentineTypographySettings.shared.snapshot.accentColor
-            let passiveFill = accent.withAlphaComponent(0.18)
-            let activeFill = accent.withAlphaComponent(0.38)
-            let activeBorder = accent.withAlphaComponent(0.85)
-            let origin = textContainerOrigin
-            
-            NSGraphicsContext.saveGraphicsState()
-            defer { NSGraphicsContext.restoreGraphicsState() }
-            
-            for range in searchHighlightRanges {
-                guard range.location >= 0, NSMaxRange(range) <= totalLength else { continue }
-                let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-                guard glyphRange.length > 0 else { return }
-                
-                let isActive = (range == activeSearchHighlightRange)
-                layoutManager.enumerateEnclosingRects(
-                    forGlyphRange: glyphRange,
-                    withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-                    in: textContainer
-                ) { rect, _ in
-                    var drawRect = rect.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -1.5, dy: -0.5)
-                    drawRect = NSIntegralRect(drawRect)
-                    guard drawRect.intersects(dirtyRect) else { return }
-                    
-                    let path = NSBezierPath(roundedRect: drawRect, xRadius: 3.5, yRadius: 3.5)
-                    (isActive ? activeFill : passiveFill).setFill()
-                    path.fill()
-                    
-                    if isActive {
-                        activeBorder.setStroke()
-                        path.lineWidth = 1.0
-                        path.stroke()
-                    }
-                }
-            }
+    private func drawBulletMarkers(in dirtyRect: NSRect) {
+        guard let storage = textStorage,
+              let layoutManager,
+              let textContainer,
+              storage.length > 0 else {
+            return
         }
-    private func linkIconRect(for labelRange: NSRange) -> NSRect? {
-            guard let layoutManager, let textContainer else { return nil }
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: labelRange, actualCharacterRange: nil)
-            guard glyphRange.length > 0 else { return nil }
+
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let bulletColor = snapshot.accentColor
+        let origin = textContainerOrigin
+
+        let visibleGlyphRange = layoutManager.glyphRange(
+            forBoundingRectWithoutAdditionalLayout: dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y),
+            in: textContainer
+        )
+        let visibleCharRange = layoutManager.characterRange(forGlyphRange: visibleGlyphRange, actualGlyphRange: nil)
+        guard visibleCharRange.length > 0 else { return }
+
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+
+        storage.enumerateAttribute(.valentineBulletLevel, in: visibleCharRange, options: []) { value, charRange, _ in
+            guard let level = value as? Int else { return }
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+            guard glyphRange.length > 0 else { return }
 
             let rect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
-            let origin = textContainerOrigin
-        let iconSize: CGFloat = 18.0
-        let paddingLeft: CGFloat = 2.0
-
-            return NSRect(
-                x: origin.x + rect.maxX + paddingLeft,
-                y: origin.y + rect.midY - (iconSize / 2.0),
-                width: iconSize,
-                height: iconSize
+            let centerX = origin.x + rect.midX
+            let centerY = origin.y + rect.midY
+            let size: CGFloat = 5.0
+            let markerRect = NSRect(
+                x: centerX - (size / 2.0),
+                y: centerY - (size / 2.0),
+                width: size,
+                height: size
             )
-        }
+            guard markerRect.insetBy(dx: -3, dy: -3).intersects(dirtyRect) else { return }
 
-        func linkHit(at point: NSPoint) -> (link: ValentineRenderedLink, isIcon: Bool)? {
-            guard !isRawModeEnabled,
-                  let storage = textStorage,
-                  let layoutManager,
-                  let textContainer,
-                  storage.length > 0 else {
-                return nil
-            }
-
-            let origin = textContainerOrigin
-            var found: (link: ValentineRenderedLink, isIcon: Bool)?
-
-            storage.enumerateAttribute(.valentineLink, in: NSRange(location: 0, length: storage.length), options: []) { value, charRange, stop in
-                guard let link = value as? ValentineRenderedLink else { return }
-
-                if let iconRect = linkIconRect(for: charRange),
-                   iconRect.insetBy(dx: -3, dy: -3).contains(point) {
-                    found = (link, true)
-                    stop.pointee = true
-                    return
-                }
-
-                let glyphRange = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
-                guard glyphRange.length > 0 else { return }
-
-                let textRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
-                    .offsetBy(dx: origin.x, dy: origin.y)
-                if textRect.contains(point) {
-                    found = (link, false)
-                    stop.pointee = true
-                }
-            }
-
-            return found
-        }
-
-        private func drawLinkIcons(in dirtyRect: NSRect) {
-            guard !isRawModeEnabled,
-                  let storage = textStorage,
-                  let layoutManager,
-                  let textContainer,
-                  storage.length > 0 else {
-                return
-            }
-
-            let origin = textContainerOrigin
-            let visibleGlyphRange = layoutManager.glyphRange(
-                forBoundingRectWithoutAdditionalLayout: dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y),
-                in: textContainer
-            )
-            let visibleCharRange = layoutManager.characterRange(forGlyphRange: visibleGlyphRange, actualGlyphRange: nil)
-            guard visibleCharRange.length > 0 else { return }
-
-            let config = NSImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold)
-                    guard let icon = NSImage(systemSymbolName: "arrow.up.right.circle.fill", accessibilityDescription: "Ouvrir le lien")?
-                        .withSymbolConfiguration(config) else {
-                        return
-                    }
-            icon.isTemplate = true
-
-            NSGraphicsContext.saveGraphicsState()
-            defer { NSGraphicsContext.restoreGraphicsState() }
-
-            storage.enumerateAttribute(.valentineLink, in: visibleCharRange, options: []) { value, charRange, _ in
-                guard value is ValentineRenderedLink,
-                      let iconRect = linkIconRect(for: charRange),
-                      iconRect.insetBy(dx: -2, dy: -2).intersects(dirtyRect) else {
-                    return
-                }
-
-                let tinted = icon.copy() as! NSImage
-                tinted.lockFocus()
-                ValentinePalette.linkNS.set()
-                NSRect(origin: .zero, size: tinted.size).fill(using: .sourceAtop)
-                tinted.unlockFocus()
-
-                tinted.draw(in: iconRect)
+            switch level {
+            case 0:
+                bulletColor.setFill()
+                NSBezierPath(ovalIn: markerRect).fill()
+            case 1:
+                bulletColor.setFill()
+                NSBezierPath(rect: markerRect).fill()
+            case 2:
+                bulletColor.setStroke()
+                let circle = NSBezierPath(ovalIn: markerRect)
+                circle.lineWidth = 1.1
+                circle.stroke()
+            default:
+                bulletColor.setStroke()
+                let dash = NSBezierPath()
+                dash.lineWidth = 1.3
+                dash.move(to: NSPoint(x: centerX - 3.5, y: centerY))
+                dash.line(to: NSPoint(x: centerX + 3.5, y: centerY))
+                dash.stroke()
             }
         }
     }
 
+    private func drawSearchHighlights(in dirtyRect: NSRect) {
+        guard !searchHighlightRanges.isEmpty,
+              let layoutManager,
+              let textContainer,
+              let storage = textStorage else {
+            return
+        }
+        
+        let totalLength = storage.length
+        guard totalLength > 0 else { return }
+        
+        let accent = ValentineTypographySettings.shared.snapshot.accentColor
+        let passiveFill = accent.withAlphaComponent(0.18)
+        let activeFill = accent.withAlphaComponent(0.38)
+        let activeBorder = accent.withAlphaComponent(0.85)
+        let origin = textContainerOrigin
+        
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        
+        for range in searchHighlightRanges {
+            guard range.location >= 0, NSMaxRange(range) <= totalLength else { continue }
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            guard glyphRange.length > 0 else { return }
+            
+            let isActive = (range == activeSearchHighlightRange)
+            layoutManager.enumerateEnclosingRects(
+                forGlyphRange: glyphRange,
+                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                in: textContainer
+            ) { rect, _ in
+                var drawRect = rect.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -1.5, dy: -0.5)
+                drawRect = NSIntegralRect(drawRect)
+                guard drawRect.intersects(dirtyRect) else { return }
+                
+                let path = NSBezierPath(roundedRect: drawRect, xRadius: 3.5, yRadius: 3.5)
+                (isActive ? activeFill : passiveFill).setFill()
+                path.fill()
+                
+                if isActive {
+                    activeBorder.setStroke()
+                    path.lineWidth = 1.0
+                    path.stroke()
+                }
+            }
+        }
+    }
+
+    private func linkIconRect(for labelRange: NSRange) -> NSRect? {
+        guard let layoutManager, let textContainer else { return nil }
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: labelRange, actualCharacterRange: nil)
+        guard glyphRange.length > 0 else { return nil }
+
+        let rect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+        let origin = textContainerOrigin
+        let iconSize: CGFloat = 18.0
+        let paddingLeft: CGFloat = 2.0
+
+        return NSRect(
+            x: origin.x + rect.maxX + paddingLeft,
+            y: origin.y + rect.midY - (iconSize / 2.0),
+            width: iconSize,
+            height: iconSize
+        )
+    }
+
+    func linkHit(at point: NSPoint) -> (link: ValentineRenderedLink, isIcon: Bool)? {
+        guard !isRawModeEnabled,
+              let storage = textStorage,
+              let layoutManager,
+              let textContainer,
+              storage.length > 0 else {
+            return nil
+        }
+
+        let origin = textContainerOrigin
+        var found: (link: ValentineRenderedLink, isIcon: Bool)?
+
+        storage.enumerateAttribute(.valentineLink, in: NSRange(location: 0, length: storage.length), options: []) { value, charRange, stop in
+            guard let link = value as? ValentineRenderedLink else { return }
+
+            if let iconRect = linkIconRect(for: charRange),
+               iconRect.insetBy(dx: -3, dy: -3).contains(point) {
+                found = (link, true)
+                stop.pointee = true
+                return
+            }
+
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+            guard glyphRange.length > 0 else { return }
+
+            let textRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+                .offsetBy(dx: origin.x, dy: origin.y)
+            if textRect.contains(point) {
+                found = (link, false)
+                stop.pointee = true
+            }
+        }
+
+        return found
+    }
+
+    private func drawLinkIcons(in dirtyRect: NSRect) {
+        guard !isRawModeEnabled,
+              let storage = textStorage,
+              let layoutManager,
+              let textContainer,
+              storage.length > 0 else {
+            return
+        }
+
+        let origin = textContainerOrigin
+        let visibleGlyphRange = layoutManager.glyphRange(
+            forBoundingRectWithoutAdditionalLayout: dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y),
+            in: textContainer
+        )
+        let visibleCharRange = layoutManager.characterRange(forGlyphRange: visibleGlyphRange, actualGlyphRange: nil)
+        guard visibleCharRange.length > 0 else { return }
+
+        let config = NSImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold)
+        guard let icon = NSImage(systemSymbolName: "arrow.up.right.circle.fill", accessibilityDescription: "Ouvrir le lien")?
+            .withSymbolConfiguration(config) else {
+            return
+        }
+        icon.isTemplate = true
+
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+
+        storage.enumerateAttribute(.valentineLink, in: visibleCharRange, options: []) { value, charRange, _ in
+            guard value is ValentineRenderedLink,
+                  let iconRect = linkIconRect(for: charRange),
+                  iconRect.insetBy(dx: -2, dy: -2).intersects(dirtyRect) else {
+                return
+            }
+
+            let tinted = icon.copy() as! NSImage
+            tinted.lockFocus()
+            ValentinePalette.linkNS.set()
+            NSRect(origin: .zero, size: tinted.size).fill(using: .sourceAtop)
+            tinted.unlockFocus()
+
+            tinted.draw(in: iconRect)
+        }
+    }
+}
