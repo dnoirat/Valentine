@@ -396,24 +396,24 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     // MARK: - Curseur tiret bas (_) clignotant
     
     private func startUnderlineCursorBlink() {
-            cursorBlinkTimer?.invalidate()
-            isUnderlineCursorVisible = true
-            invalidateCurrentCursorRect()
-            
-            let timer = Timer(timeInterval: 0.265, repeats: true) { [weak self] _ in
-                guard let self else { return }
-                guard self.window?.firstResponder === self,
-                      self.selectedRange().length == 0 else {
-                    self.isUnderlineCursorVisible = false
-                    self.invalidateCurrentCursorRect()
-                    return
-                }
-                self.isUnderlineCursorVisible.toggle()
+        cursorBlinkTimer?.invalidate()
+        isUnderlineCursorVisible = true
+        invalidateCurrentCursorRect()
+        
+        let timer = Timer(timeInterval: 0.265, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            guard self.window?.firstResponder === self,
+                  self.selectedRange().length == 0 else {
+                self.isUnderlineCursorVisible = false
                 self.invalidateCurrentCursorRect()
+                return
             }
-            RunLoop.main.add(timer, forMode: .common)
-            cursorBlinkTimer = timer
+            self.isUnderlineCursorVisible.toggle()
+            self.invalidateCurrentCursorRect()
         }
+        RunLoop.main.add(timer, forMode: .common)
+        cursorBlinkTimer = timer
+    }
     
     private func stopUnderlineCursorBlink() {
         cursorBlinkTimer?.invalidate()
@@ -432,10 +432,10 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     
     private func invalidateCurrentCursorRect() {
         if let previous = lastUnderlineCursorRect {
-            setNeedsDisplay(previous.insetBy(dx: -2, dy: -2))
+            setNeedsDisplay(previous.insetBy(dx: -4, dy: -4))
         }
         if let current = computeUnderlineCursorRect() {
-            setNeedsDisplay(current.insetBy(dx: -2, dy: -2))
+            setNeedsDisplay(current.insetBy(dx: -4, dy: -4))
         }
     }
     
@@ -449,8 +449,19 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         
         let loc = selectedRange().location
         let origin = textContainerOrigin
-        let font = (typingAttributes[.font] as? NSFont)
+        
+        // Récupère la vraie police et le vrai baselineOffset du caractère sous le curseur
+        let charAttrs: [NSAttributedString.Key: Any]? = (storage.length > 0 && loc < storage.length)
+            ? storage.attributes(at: loc, effectiveRange: nil)
+            : nil
+        
+        let font = (charAttrs?[.font] as? NSFont)
+            ?? (typingAttributes[.font] as? NSFont)
             ?? .monospacedSystemFont(ofSize: 14, weight: .regular)
+        
+        let textBaselineOffset = (charAttrs?[.baselineOffset] as? CGFloat)
+            ?? (typingAttributes[.baselineOffset] as? CGFloat)
+            ?? 0
         
         let lineRect: NSRect
         let charWidth: CGFloat
@@ -486,12 +497,16 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             }
         }
         
-        let thickness: CGFloat = 2.0
-                let baselineOffset = max(0, -font.descender * 0.25)
-                let x = floor(lineRect.minX + origin.x)
-                let y = round(lineRect.maxY + origin.y - thickness - baselineOffset)
-                
-                return NSRect(x: x, y: y, width: ceil(charWidth), height: thickness)
+        // Épaisseur proportionnelle (2 pt en texte courant, jusqu'à 3 pt sur H1/H2)
+        let thickness: CGFloat = min(3.0, max(2.0, round(font.pointSize * 0.08 * 2.0) / 2.0))
+        
+        // Ancrage direct sous la ligne de base (coordonnées flipped de NSTextView)
+        let baselineY = lineRect.maxY + origin.y + font.descender - textBaselineOffset
+        let gapBelowBaseline: CGFloat = 2.0
+        let x = floor(lineRect.minX + origin.x)
+        let y = round(baselineY + gapBelowBaseline)
+        
+        return NSRect(x: x, y: y, width: ceil(charWidth), height: thickness)
     }
     
     override func becomeFirstResponder() -> Bool {
@@ -908,6 +923,13 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
         let oldRange = selectedRange()
+
+        // Efface proprement l'ancien tiret bas avant de déplacer le curseur
+        if let previous = lastUnderlineCursorRect {
+            setNeedsDisplay(previous.insetBy(dx: -4, dy: -4))
+            lastUnderlineCursorRect = nil
+        }
+
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
         let newRange = selectedRange()
         
@@ -1067,18 +1089,27 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     private func drawUnderlineCursorIfNeeded(in dirtyRect: NSRect) {
-            guard isUnderlineCursorVisible,
-                  window?.firstResponder === self,
-                  selectedRange().length == 0,
-                  let cursorRect = computeUnderlineCursorRect() else {
-                return
+        guard isUnderlineCursorVisible,
+              window?.firstResponder === self,
+              selectedRange().length == 0,
+              let cursorRect = computeUnderlineCursorRect() else {
+            if let previous = lastUnderlineCursorRect {
+                setNeedsDisplay(previous.insetBy(dx: -4, dy: -4))
+                lastUnderlineCursorRect = nil
             }
-            lastUnderlineCursorRect = cursorRect
-            if cursorRect.insetBy(dx: -1, dy: -1).intersects(dirtyRect) {
-                insertionPointColor.setFill()
-                cursorRect.fill()
-            }
+            return
         }
+        
+        if let previous = lastUnderlineCursorRect, previous != cursorRect {
+            setNeedsDisplay(previous.insetBy(dx: -4, dy: -4))
+        }
+        lastUnderlineCursorRect = cursorRect
+        
+        if cursorRect.insetBy(dx: -1, dy: -1).intersects(dirtyRect) {
+            insertionPointColor.setFill()
+            cursorRect.fill()
+        }
+    }
     
     override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
         // Volontairement vide : le dessin du tiret bas (_) est entièrement géré par drawUnderlineCursorIfNeeded(in:)
