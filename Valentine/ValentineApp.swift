@@ -3,8 +3,10 @@ import AppKit
 import Combine
 import PDFKit
 import WebKit
+import UniformTypeIdentifiers
 
 extension Notification.Name {
+    static let valentineNewDocument = Notification.Name("valentineNewDocument")
     static let valentineFormatBold = Notification.Name("valentineFormatBold")
     static let valentineFormatItalic = Notification.Name("valentineFormatItalic")
     static let valentineFormatUnderline = Notification.Name("valentineFormatUnderline")
@@ -76,6 +78,43 @@ final class ValentineWorkspaceDocumentState: ObservableObject {
         if let url = activeFileURL {
             contentCache[url.standardizedFileURL] = newValue
             scheduleFileSave()
+        }
+    }
+
+    func createNewDocument(presentingWindow: NSWindow?) {
+        let panel = NSSavePanel()
+        panel.title = "Nouveau document"
+        panel.prompt = "Créer"
+        panel.canCreateDirectories = true
+        panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
+        panel.nameFieldStringValue = "Sans titre.md"
+
+        let rootURL = ValentineWorkspaceManager.shared.rootFolderURL
+        if let rootURL {
+            panel.directoryURL = rootURL
+        }
+
+        let handleURL: (URL) -> Void = { [weak self] destinationURL in
+            guard let self else { return }
+            self.flushFileSave(synchronous: true)
+            try? "".write(to: destinationURL, atomically: true, encoding: .utf8)
+            let standardized = destinationURL.standardizedFileURL
+            self.contentCache[standardized] = ""
+            self.activeFileURL = destinationURL
+            self.editorText = ""
+            self.inspectorText = ""
+            self.isModified = false
+        }
+
+        if let presentingWindow {
+            panel.beginSheetModal(for: presentingWindow) { response in
+                guard response == .OK, let url = panel.url else { return }
+                DispatchQueue.main.async {
+                    handleURL(url)
+                }
+            }
+        } else if panel.runModal() == .OK, let url = panel.url {
+            handleURL(url)
         }
     }
 
@@ -678,6 +717,11 @@ private struct ValentineWorkspaceEventsModifier: ViewModifier {
                     isRawModeEnabled = false
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .valentineNewDocument)) { _ in
+                guard isTargetWindowActive else { return }
+                let window = hostedWindow ?? NSApp.keyWindow
+                documentState.createNewDocument(presentingWindow: window)
+            }
             .onReceive(NotificationCenter.default.publisher(for: .valentineToggleLeftSidebar)) { _ in
                 guard isTargetWindowActive, !isFocusModeEnabled else { return }
                 onToggleLeftSidebar()
@@ -811,7 +855,14 @@ private struct ValentineSidebarCommands: Commands {
 
 private struct ValentineFileCommands: Commands {
     var body: some Commands {
-        CommandGroup(after: .newItem) {
+        CommandGroup(replacing: .newItem) {
+            Button("Nouveau…") {
+                NotificationCenter.default.post(name: .valentineNewDocument, object: nil)
+            }
+            .keyboardShortcut("n", modifiers: [.command])
+
+            Divider()
+
             Button("Choisir un dossier racine…") {
                 ValentineWorkspaceManager.shared.chooseRootFolder()
             }
