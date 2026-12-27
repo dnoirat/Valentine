@@ -560,16 +560,37 @@ struct ValentineMainView: View {
             .onChange(of: hostedWindow) { _, _ in
                 applyWindowAppearance()
             }
+            .onReceive(
+                DistributedNotificationCenter.default().publisher(
+                    for: Notification.Name("AppleInterfaceThemeChangedNotification")
+                )
+            ) { _ in
+                guard typography.themeMode == .automatic else { return }
+                DispatchQueue.main.async {
+                    applyWindowAppearance()
+                }
+            }
     }
 
     private func applyWindowAppearance() {
-        if NSApp.appearance != nil {
-            NSApp.appearance = nil
+        let targetAppearance = typography.effectiveAppearance
+
+        NSApp.appearance = targetAppearance
+
+        guard let window = hostedWindow ?? NSApp.keyWindow else { return }
+
+        window.appearance = targetAppearance
+        window.contentView?.appearance = targetAppearance
+
+        if let titlebarView = window.standardWindowButton(.closeButton)?.superview?.superview {
+            titlebarView.appearance = targetAppearance
+            titlebarView.needsDisplay = true
         }
-        hostedWindow?.appearance = nil
-        hostedWindow?.backgroundColor = .windowBackgroundColor
-        hostedWindow?.contentView?.appearance = nil
-        hostedWindow?.contentView?.needsDisplay = true
+
+        window.backgroundColor = .windowBackgroundColor
+        window.contentView?.needsLayout = true
+        window.contentView?.needsDisplay = true
+        window.toolbar?.validateVisibleItems()
     }
 
     private var splitWorkspaceView: some View {

@@ -209,15 +209,14 @@ struct ValentineTypographySnapshot: Equatable {
     let isHyphenationEnabled: Bool
 
     private static var isSystemDark: Bool {
-        let match = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
-        return match == .darkAqua
+        UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
     }
 
     var appearance: NSAppearance? {
         switch themeMode {
         case .light:     return NSAppearance(named: .aqua)
         case .dark:      return NSAppearance(named: .darkAqua)
-        case .automatic: return nil
+        case .automatic: return NSAppearance(named: Self.isSystemDark ? .darkAqua : .aqua)
         }
     }
 
@@ -225,7 +224,7 @@ struct ValentineTypographySnapshot: Equatable {
         switch themeMode {
         case .light:     return .light
         case .dark:      return .dark
-        case .automatic: return nil
+        case .automatic: return Self.isSystemDark ? .dark : .light
         }
     }
 
@@ -323,6 +322,7 @@ final class ValentineTypographySettings: ObservableObject {
     let headingFontFamily: ValentineHeadingFontFamily = .newYork
 
     private var cachedSnapshot: ValentineTypographySnapshot?
+    private var themeChangeObserver: NSObjectProtocol?
 
     private enum Keys {
         static let sizePreset = "valentine.typography.sizePreset"
@@ -505,6 +505,22 @@ final class ValentineTypographySettings: ObservableObject {
             ? defaults.bool(forKey: Keys.smartEmDash)
             : true
         self.isHyphenationEnabled = defaults.bool(forKey: Keys.hyphenation)
+
+        themeChangeObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self, self.themeMode == .automatic else { return }
+            self.cachedSnapshot = nil
+            self.objectWillChange.send()
+        }
+    }
+
+    deinit {
+        if let themeChangeObserver {
+            DistributedNotificationCenter.default().removeObserver(themeChangeObserver)
+        }
     }
 
     var fontSize: CGFloat {
@@ -520,18 +536,20 @@ final class ValentineTypographySettings: ObservableObject {
     }
 
     var effectiveAppearance: NSAppearance? {
+        let isSystemDark = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
         switch themeMode {
         case .light:     return NSAppearance(named: .aqua)
         case .dark:      return NSAppearance(named: .darkAqua)
-        case .automatic: return nil
+        case .automatic: return NSAppearance(named: isSystemDark ? .darkAqua : .aqua)
         }
     }
 
     var effectiveColorScheme: ColorScheme? {
+        let isSystemDark = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
         switch themeMode {
         case .light:     return .light
         case .dark:      return .dark
-        case .automatic: return nil
+        case .automatic: return isSystemDark ? .dark : .light
         }
     }
 
