@@ -231,13 +231,20 @@ enum ValentinePalette {
 
     // MARK: - Interfaces SwiftUI (barre flottante, réglages, inspecteurs)
 
-    // Fond des panneaux latéraux : #ECE3CC (bg_1) en clair / #184956 (bg_1) en sombre
+    // Fond des panneaux latéraux : suit l'apparence système macOS (clair / sombre)
     static let sidebarBackgroundPair = ColorPair(
         light: (236, 227, 204, 1.0),
         dark:  (24, 73, 86, 1.0)
     )
-    static var sidebarBackgroundNS: NSColor { sidebarBackgroundPair.nsColor }
-    static var sidebarBackground: Color { sidebarBackgroundPair.color }
+    static var sidebarBackgroundNS: NSColor {
+        NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return isDark ? sidebarBackgroundPair.dark : sidebarBackgroundPair.light
+        }
+    }
+    static var sidebarBackground: Color {
+        Color(nsColor: sidebarBackgroundNS)
+    }
 
     static var accent: Color { accentPair.color }
     static let accentLight = Color(nsColor: accentPair.light)

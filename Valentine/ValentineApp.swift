@@ -573,25 +573,22 @@ struct ValentineMainView: View {
     }
 
     private func applyWindowAppearance() {
-        let targetAppearance = typography.effectiveAppearance
+            NSApp.appearance = nil
 
-        NSApp.appearance = targetAppearance
+            guard let window = hostedWindow ?? NSApp.keyWindow else { return }
 
-        guard let window = hostedWindow ?? NSApp.keyWindow else { return }
+            window.appearance = nil
+            window.contentView?.appearance = nil
+            if let titlebarView = window.standardWindowButton(.closeButton)?.superview?.superview {
+                titlebarView.appearance = nil
+                titlebarView.needsDisplay = true
+            }
 
-        window.appearance = targetAppearance
-        window.contentView?.appearance = targetAppearance
-
-        if let titlebarView = window.standardWindowButton(.closeButton)?.superview?.superview {
-            titlebarView.appearance = targetAppearance
-            titlebarView.needsDisplay = true
+            window.backgroundColor = .windowBackgroundColor
+            window.contentView?.needsLayout = true
+            window.contentView?.needsDisplay = true
+            window.toolbar?.validateVisibleItems()
         }
-
-        window.backgroundColor = .windowBackgroundColor
-        window.contentView?.needsLayout = true
-        window.contentView?.needsDisplay = true
-        window.toolbar?.validateVisibleItems()
-    }
 
     private var splitWorkspaceView: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {

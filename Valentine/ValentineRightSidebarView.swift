@@ -4,9 +4,6 @@ import AppKit
 struct ValentineRightSidebarView: View {
     let text: String
 
-    @ObservedObject private var typography = ValentineTypographySettings.shared
-    @Environment(\.colorScheme) private var systemColorScheme
-
     @State private var selectedTab: ValentineRightInspectorTab = .outline
     @State private var headingTree: [ValentineHeadingNode] = []
     @State private var flatHeadings: [ValentineHeadingNode] = []
@@ -27,17 +24,6 @@ struct ValentineRightSidebarView: View {
 
     private var themeAccentColor: Color {
         Color.accentColor
-    }
-
-    private var effectiveColorScheme: ColorScheme {
-        switch typography.themeMode {
-        case .light:
-            return .light
-        case .dark:
-            return .dark
-        case .automatic:
-            return systemColorScheme
-        }
     }
 
     var body: some View {
@@ -67,9 +53,8 @@ struct ValentineRightSidebarView: View {
                 )
             }
         }
-        .background(ValentinePalette.sidebarBackground)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .environment(\.colorScheme, effectiveColorScheme)
+        .background(Color(nsColor: .windowBackgroundColor))
         .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
         .onAppear {
             analyzeDocumentImmediately(from: text)
