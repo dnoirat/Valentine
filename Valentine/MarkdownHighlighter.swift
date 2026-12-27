@@ -644,14 +644,14 @@ final class MarkdownHighlighter {
             let titleContentRange = match.range(at: 4)
             let markerRange = NSRange(location: hashesRange.location, length: hashesRange.length + spaceRange.length)
             let styledRange = NSRange(location: hashesRange.location, length: NSMaxRange(titleContentRange) - hashesRange.location)
-
+            
             let level = hashesRange.length
             let headingFont = m.headingFonts[level] ?? m.boldFont
             let headingColor = ValentinePalette.headingNS(for: level)
-
+            
             let quotePrefixStr = quotePrefixRange.length > 0 ? nsText.substring(with: quotePrefixRange) : ""
             let quoteDepth = quotePrefixStr.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
-
+            
             if quoteDepth == 0 {
                 let isCollapsed = textView.map { HeadingRenderer.isHeadingCollapsed(at: match.range.location, in: $0) } ?? false
                 let hasContent: Bool = {
@@ -660,11 +660,11 @@ final class MarkdownHighlighter {
                     }
                     return HeadingRenderer.foldableContentRange(forHeadingAt: idx, in: scannedHeadings, textLength: nsText.length).length > 0
                 }()
-
+                
                 let headingStyle = (match.range.location == 0
-                    ? m.firstLineHeadingParagraphStyles[level]
-                    : m.headingParagraphStyles[level]) ?? m.flatParagraphStyle
-
+                                    ? m.firstLineHeadingParagraphStyles[level]
+                                    : m.headingParagraphStyles[level]) ?? m.flatParagraphStyle
+                
                 let renderedHeading = ValentineRenderedHeading(
                     level: level,
                     lineRange: match.range,
@@ -672,7 +672,7 @@ final class MarkdownHighlighter {
                     isCollapsed: isCollapsed,
                     hasFoldableContent: hasContent
                 )
-
+                
                 textStorage.addAttributes([
                     .font: headingFont,
                     .foregroundColor: headingColor,
@@ -690,7 +690,7 @@ final class MarkdownHighlighter {
                 quotedHeadingStyle.headIndent = indent
                 quotedHeadingStyle.lineBreakMode = .byWordWrapping
                 quotedHeadingStyle.hyphenationFactor = 0.0
-
+                
                 textStorage.addAttributes([
                     .paragraphStyle: quotedHeadingStyle,
                     .baselineOffset: 0
@@ -700,13 +700,13 @@ final class MarkdownHighlighter {
                     .foregroundColor: headingColor
                 ], range: styledRange)
             }
-
+            
             if quotePrefixRange.length > 0 {
                 self.hideRange(quotePrefixRange, in: textStorage)
             }
             self.hideRange(markerRange, in: textStorage)
         }
-
+  
         // 5. Règles horizontales (---- , ***, ___, y compris dans une citation)
         applyRegex(Self.hrRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
             let lineRange = nsText.lineRange(for: match.range)

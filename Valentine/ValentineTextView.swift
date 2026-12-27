@@ -440,74 +440,78 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     private func computeUnderlineCursorRect() -> NSRect? {
-        guard selectedRange().length == 0,
-              let layoutManager = layoutManager,
-              let textContainer = textContainer,
-              let storage = textStorage else {
-            return nil
-        }
-        
-        let loc = selectedRange().location
-        let origin = textContainerOrigin
-        
-        // Récupère la vraie police et le vrai baselineOffset du caractère sous le curseur
-        let charAttrs: [NSAttributedString.Key: Any]? = (storage.length > 0 && loc < storage.length)
-            ? storage.attributes(at: loc, effectiveRange: nil)
-            : nil
-        
-        let font = (charAttrs?[.font] as? NSFont)
-            ?? (typingAttributes[.font] as? NSFont)
-            ?? .monospacedSystemFont(ofSize: 14, weight: .regular)
-        
-        let textBaselineOffset = (charAttrs?[.baselineOffset] as? CGFloat)
-            ?? (typingAttributes[.baselineOffset] as? CGFloat)
-            ?? 0
-        
-        let lineRect: NSRect
-        let charWidth: CGFloat
-        
-        if storage.length == 0 {
-            lineRect = layoutManager.extraLineFragmentRect
-            charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
-        } else if loc >= storage.length {
-            let extra = layoutManager.extraLineFragmentRect
-            if extra.height > 0 {
-                lineRect = extra
-            } else {
-                let lastGlyphIndex = max(0, layoutManager.numberOfGlyphs - 1)
-                let lastRect = layoutManager.lineFragmentRect(forGlyphAt: lastGlyphIndex, effectiveRange: nil)
-                let lastAdvance = layoutManager.boundingRect(
-                    forGlyphRange: NSRange(location: lastGlyphIndex, length: 1),
-                    in: textContainer
-                ).maxX
-                lineRect = NSRect(x: lastAdvance, y: lastRect.minY, width: 1, height: lastRect.height)
+            guard selectedRange().length == 0,
+                  let layoutManager = layoutManager,
+                  let textContainer = textContainer,
+                  let storage = textStorage else {
+                return nil
             }
-            charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
-        } else {
-            let glyphIndex = layoutManager.glyphIndexForCharacter(at: loc)
-            let fragRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
-            let glyphLoc = layoutManager.location(forGlyphAt: glyphIndex)
-            lineRect = NSRect(x: fragRect.minX + glyphLoc.x, y: fragRect.minY, width: 1, height: fragRect.height)
-            
-            let char = (storage.string as NSString).substring(with: NSRange(location: loc, length: 1))
-            if char == "\n" || char == "\t" {
+
+            let loc = selectedRange().location
+            let origin = textContainerOrigin
+
+            // Récupère la vraie police et le vrai baselineOffset du caractère sous le curseur
+            let charAttrs: [NSAttributedString.Key: Any]? = (storage.length > 0 && loc < storage.length)
+                ? storage.attributes(at: loc, effectiveRange: nil)
+                : nil
+
+            let font = (charAttrs?[.font] as? NSFont)
+                ?? (typingAttributes[.font] as? NSFont)
+                ?? .monospacedSystemFont(ofSize: 14, weight: .regular)
+
+            let textBaselineOffset = (charAttrs?[.baselineOffset] as? CGFloat)
+                ?? (typingAttributes[.baselineOffset] as? CGFloat)
+                ?? 0
+
+            let lineX: CGFloat
+            let baselineY: CGFloat
+            let charWidth: CGFloat
+
+            if storage.length == 0 {
+                let lineRect = layoutManager.extraLineFragmentRect
+                baselineY = lineRect.maxY + origin.y + font.descender - textBaselineOffset
+                lineX = lineRect.minX + origin.x
+                charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
+            } else if loc >= storage.length {
+                let extra = layoutManager.extraLineFragmentRect
+                if extra.height > 0 {
+                    baselineY = extra.maxY + origin.y + font.descender - textBaselineOffset
+                    lineX = extra.minX + origin.x
+                } else {
+                    let lastGlyphIndex = max(0, layoutManager.numberOfGlyphs - 1)
+                    let lastFrag = layoutManager.lineFragmentRect(forGlyphAt: lastGlyphIndex, effectiveRange: nil)
+                    let lastGlyphLoc = layoutManager.location(forGlyphAt: lastGlyphIndex)
+                    let lastAdvance = layoutManager.boundingRect(
+                        forGlyphRange: NSRange(location: lastGlyphIndex, length: 1),
+                        in: textContainer
+                    ).maxX
+                    baselineY = lastFrag.minY + lastGlyphLoc.y + origin.y
+                    lineX = lastAdvance + origin.x
+                }
                 charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
             } else {
-                charWidth = max(7, (char as NSString).size(withAttributes: [.font: font]).width)
+                let glyphIndex = layoutManager.glyphIndexForCharacter(at: loc)
+                let fragRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
+                let glyphLoc = layoutManager.location(forGlyphAt: glyphIndex)
+                baselineY = fragRect.minY + glyphLoc.y + origin.y
+                lineX = fragRect.minX + glyphLoc.x + origin.x
+
+                let char = (storage.string as NSString).substring(with: NSRange(location: loc, length: 1))
+                if char == "\n" || char == "\t" {
+                    charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
+                } else {
+                    charWidth = max(7, (char as NSString).size(withAttributes: [.font: font]).width)
+                }
             }
+
+            // Épaisseur proportionnelle (2 pt en texte courant, jusqu'à 3 pt sur H1/H2)
+            let thickness: CGFloat = min(3.0, max(2.0, round(font.pointSize * 0.08 * 2.0) / 2.0))
+            let gapBelowBaseline: CGFloat = 2.0
+            let x = floor(lineX)
+            let y = round(baselineY + gapBelowBaseline)
+
+            return NSRect(x: x, y: y, width: ceil(charWidth), height: thickness)
         }
-        
-        // Épaisseur proportionnelle (2 pt en texte courant, jusqu'à 3 pt sur H1/H2)
-        let thickness: CGFloat = min(3.0, max(2.0, round(font.pointSize * 0.08 * 2.0) / 2.0))
-        
-        // Ancrage direct sous la ligne de base (coordonnées flipped de NSTextView)
-        let baselineY = lineRect.maxY + origin.y + font.descender - textBaselineOffset
-        let gapBelowBaseline: CGFloat = 2.0
-        let x = floor(lineRect.minX + origin.x)
-        let y = round(baselineY + gapBelowBaseline)
-        
-        return NSRect(x: x, y: y, width: ceil(charWidth), height: thickness)
-    }
     
     override func becomeFirstResponder() -> Bool {
         let result = super.becomeFirstResponder()
@@ -916,22 +920,32 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     
     // MARK: - Rendu & événements
     
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-    
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
-        let oldRange = selectedRange()
+            let oldRange = selectedRange()
+            var adjustedRanges = ranges
 
-        // Efface proprement l'ancien tiret bas avant de déplacer le curseur
-        if let previous = lastUnderlineCursorRect {
-            setNeedsDisplay(previous.insetBy(dx: -4, dy: -4))
-            lastUnderlineCursorRect = nil
-        }
+            if !stillSelectingFlag, ranges.count == 1 {
+                let proposed = ranges[0].rangeValue
+                if proposed.length == 0 {
+                    let target = clampedLocationSkippingHiddenHeadingMarker(
+                        proposed.location,
+                        previousLocation: oldRange.location
+                    )
+                    if target != proposed.location {
+                        adjustedRanges = [NSValue(range: NSRange(location: target, length: 0))]
+                    }
+                }
+            }
 
-        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
-        let newRange = selectedRange()
+            // Efface proprement l'ancien tiret bas avant de déplacer le curseur
+            if let previous = lastUnderlineCursorRect {
+                setNeedsDisplay(previous.insetBy(dx: -4, dy: -4))
+                lastUnderlineCursorRect = nil
+            }
+
+            super.setSelectedRanges(adjustedRanges, affinity: affinity, stillSelecting: stillSelectingFlag)
+            let newRange = selectedRange()
+            
         
         syncHeadingTypingAttributesIfNeeded()
         updateNativeInsertionIndicatorVisibility()
@@ -1811,4 +1825,29 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             tinted.draw(in: iconRect)
         }
     }
+    private func clampedLocationSkippingHiddenHeadingMarker(_ location: Int, previousLocation: Int) -> Int {
+            guard let storage = textStorage, storage.length > 0 else { return location }
+            let safeLoc = min(max(0, location), storage.length)
+            let probeLoc = min(safeLoc, storage.length - 1)
+
+            guard let heading = storage.attribute(.valentineHeading, at: probeLoc, effectiveRange: nil) as? ValentineRenderedHeading else {
+                return safeLoc
+            }
+
+            let markerStart = heading.markerRange.location
+            let markerEnd = NSMaxRange(heading.markerRange)
+
+            // Si le curseur tombe à l'intérieur du préfixe `# ` (ou juste devant au début de la ligne)
+            guard safeLoc >= markerStart && safeLoc < markerEnd else {
+                return safeLoc
+            }
+
+            // Si on arrive depuis la droite (flèche gauche), on saute à la fin de la ligne précédente
+            if previousLocation >= markerEnd {
+                return max(0, heading.lineRange.location - 1)
+            }
+
+            // Sinon (clic, flèche droite, flèche haut/bas), on place le curseur sur la première lettre du titre
+            return min(markerEnd, storage.length)
+        }
 }
