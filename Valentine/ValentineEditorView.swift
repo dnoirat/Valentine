@@ -926,26 +926,44 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             }
             
             if selection.length == 0 {
-                let snapshot = parent.typography.snapshot
-                var typing = textView.typingAttributes
-                let targetFont: NSFont
-                if storage.length > 0 {
-                    let probeIndex = selection.location > 0 ? min(selection.location - 1, storage.length - 1) : 0
-                    if let lineFont = storage.attribute(.font, at: probeIndex, effectiveRange: nil) as? NSFont,
-                       lineFont.pointSize > 1.0 {
-                        targetFont = lineFont
-                    } else {
-                        targetFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
-                    }
-                } else {
-                    targetFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
-                }
-                
-                if (typing[.font] as? NSFont) != targetFont {
-                    typing[.font] = targetFont
-                    textView.typingAttributes = typing
-                }
-            }
+                            let snapshot = parent.typography.snapshot
+                            var typing = textView.typingAttributes
+                            let targetFont: NSFont
+                            var targetParagraphStyle: NSParagraphStyle?
+                            var targetBaselineOffset: CGFloat?
+
+                            if storage.length > 0 {
+                                let probeIndex = selection.location > 0 ? min(selection.location - 1, storage.length - 1) : 0
+                                if let lineFont = storage.attribute(.font, at: probeIndex, effectiveRange: nil) as? NSFont,
+                                   lineFont.pointSize > 1.0 {
+                                    targetFont = lineFont
+                                } else {
+                                    targetFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
+                                }
+                                targetParagraphStyle = storage.attribute(.paragraphStyle, at: probeIndex, effectiveRange: nil) as? NSParagraphStyle
+                                targetBaselineOffset = storage.attribute(.baselineOffset, at: probeIndex, effectiveRange: nil) as? CGFloat
+                            } else {
+                                targetFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
+                            }
+
+                            var didChangeTyping = false
+                            if (typing[.font] as? NSFont) != targetFont {
+                                typing[.font] = targetFont
+                                didChangeTyping = true
+                            }
+                            if let targetParagraphStyle, (typing[.paragraphStyle] as? NSParagraphStyle) != targetParagraphStyle {
+                                typing[.paragraphStyle] = targetParagraphStyle
+                                didChangeTyping = true
+                            }
+                            if let targetBaselineOffset, (typing[.baselineOffset] as? CGFloat) != targetBaselineOffset {
+                                typing[.baselineOffset] = targetBaselineOffset
+                                didChangeTyping = true
+                            }
+
+                            if didChangeTyping {
+                                textView.typingAttributes = typing
+                            }
+                        }
             
             guard selection.length > 0, NSMaxRange(selection) <= storage.length else {
                 if selectionOverlay.activeFormats != ValentineSelectionFormats() {

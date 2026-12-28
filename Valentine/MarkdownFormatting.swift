@@ -1263,20 +1263,28 @@ enum MarkdownFormatter {
     }
 
     private static func replace(
-        range: NSRange,
-        with string: String,
-        in textView: NSTextView,
-        storage: NSTextStorage,
-        newSelection: NSRange
-    ) {
-        guard textView.shouldChangeText(in: range, replacementString: string) else { return }
-        storage.replaceCharacters(in: range, with: string)
-        textView.didChangeText()
+            range: NSRange,
+            with string: String,
+            in textView: NSTextView,
+            storage: NSTextStorage,
+            newSelection: NSRange
+        ) {
+            guard textView.shouldChangeText(in: range, replacementString: string) else { return }
+            storage.replaceCharacters(in: range, with: string)
+            textView.didChangeText()
 
-        let maxLen = storage.length
-        let safeLoc = max(0, min(newSelection.location, maxLen))
-        let safeLen = max(0, min(newSelection.length, maxLen - safeLoc))
-        textView.setSelectedRange(NSRange(location: safeLoc, length: safeLen))
-        textView.needsDisplay = true
-    }
+            let maxLen = storage.length
+            let safeLoc = max(0, min(newSelection.location, maxLen))
+            let safeLen = max(0, min(newSelection.length, maxLen - safeLoc))
+            textView.setSelectedRange(NSRange(location: safeLoc, length: safeLen))
+
+            // Force le recalcul immédiat de la géométrie du paragraphe (évite le saut vertical sur les titres vides)
+            if let lm = textView.layoutManager, let tc = textView.textContainer {
+                lm.ensureLayout(for: tc)
+            }
+            if let valentineTextView = textView as? ValentineTextView {
+                valentineTextView.syncHeadingTypingAttributesIfNeeded()
+            }
+            textView.needsDisplay = true
+        }
 }

@@ -650,61 +650,62 @@ final class MarkdownHighlighter {
             let headingColor = ValentinePalette.headingNS(for: level)
             
             let quotePrefixStr = quotePrefixRange.length > 0 ? nsText.substring(with: quotePrefixRange) : ""
-            let quoteDepth = quotePrefixStr.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
-            
-            if quoteDepth == 0 {
-                let isCollapsed = textView.map { HeadingRenderer.isHeadingCollapsed(at: match.range.location, in: $0) } ?? false
-                let hasContent: Bool = {
-                    guard let idx = headingIndexByLocation[match.range.location] else {
-                        return false
-                    }
-                    return HeadingRenderer.foldableContentRange(forHeadingAt: idx, in: scannedHeadings, textLength: nsText.length).length > 0
-                }()
-                
-                let headingStyle = (match.range.location == 0
-                                    ? m.firstLineHeadingParagraphStyles[level]
-                                    : m.headingParagraphStyles[level]) ?? m.flatParagraphStyle
-                
-                let renderedHeading = ValentineRenderedHeading(
-                    level: level,
-                    lineRange: match.range,
-                    markerRange: markerRange,
-                    isCollapsed: isCollapsed,
-                    hasFoldableContent: hasContent
-                )
-                
-                textStorage.addAttributes([
-                    .font: headingFont,
-                    .foregroundColor: headingColor,
-                    .paragraphStyle: headingStyle,
-                    .baselineOffset: 0,
-                    .valentineHeading: renderedHeading
-                ], range: match.range)
-            } else {
-                let quotedHeadingStyle = NSMutableParagraphStyle()
-                let indent = CGFloat(min(quoteDepth, 6)) * BlockquoteRenderer.indentPerLevel
-                quotedHeadingStyle.lineSpacing = 0
-                quotedHeadingStyle.paragraphSpacing = self.typography.paragraphSpacing * 0.6
-                quotedHeadingStyle.paragraphSpacingBefore = round(headingFont.pointSize * 0.25)
-                quotedHeadingStyle.firstLineHeadIndent = indent
-                quotedHeadingStyle.headIndent = indent
-                quotedHeadingStyle.lineBreakMode = .byWordWrapping
-                quotedHeadingStyle.hyphenationFactor = 0.0
-                
-                textStorage.addAttributes([
-                    .paragraphStyle: quotedHeadingStyle,
-                    .baselineOffset: 0
-                ], range: match.range)
-                textStorage.addAttributes([
-                    .font: headingFont,
-                    .foregroundColor: headingColor
-                ], range: styledRange)
-            }
-            
-            if quotePrefixRange.length > 0 {
-                self.hideRange(quotePrefixRange, in: textStorage)
-            }
-            self.hideRange(markerRange, in: textStorage)
+                        let quoteDepth = quotePrefixStr.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
+                        let fullLineRange = nsText.lineRange(for: match.range)
+                        
+                        if quoteDepth == 0 {
+                            let isCollapsed = textView.map { HeadingRenderer.isHeadingCollapsed(at: match.range.location, in: $0) } ?? false
+                            let hasContent: Bool = {
+                                guard let idx = headingIndexByLocation[match.range.location] else {
+                                    return false
+                                }
+                                return HeadingRenderer.foldableContentRange(forHeadingAt: idx, in: scannedHeadings, textLength: nsText.length).length > 0
+                            }()
+                            
+                            let headingStyle = (match.range.location == 0
+                                                ? m.firstLineHeadingParagraphStyles[level]
+                                                : m.headingParagraphStyles[level]) ?? m.flatParagraphStyle
+                            
+                            let renderedHeading = ValentineRenderedHeading(
+                                level: level,
+                                lineRange: match.range,
+                                markerRange: markerRange,
+                                isCollapsed: isCollapsed,
+                                hasFoldableContent: hasContent
+                            )
+                            
+                            textStorage.addAttributes([
+                                .font: headingFont,
+                                .foregroundColor: headingColor,
+                                .paragraphStyle: headingStyle,
+                                .baselineOffset: 0,
+                                .valentineHeading: renderedHeading
+                            ], range: fullLineRange)
+                        } else {
+                            let quotedHeadingStyle = NSMutableParagraphStyle()
+                            let indent = CGFloat(min(quoteDepth, 6)) * BlockquoteRenderer.indentPerLevel
+                            quotedHeadingStyle.lineSpacing = 0
+                            quotedHeadingStyle.paragraphSpacing = self.typography.paragraphSpacing * 0.6
+                            quotedHeadingStyle.paragraphSpacingBefore = round(headingFont.pointSize * 0.25)
+                            quotedHeadingStyle.firstLineHeadIndent = indent
+                            quotedHeadingStyle.headIndent = indent
+                            quotedHeadingStyle.lineBreakMode = .byWordWrapping
+                            quotedHeadingStyle.hyphenationFactor = 0.0
+                            
+                            textStorage.addAttributes([
+                                .paragraphStyle: quotedHeadingStyle,
+                                .baselineOffset: 0
+                            ], range: fullLineRange)
+                            textStorage.addAttributes([
+                                .font: headingFont,
+                                .foregroundColor: headingColor
+                            ], range: styledRange)
+                        }
+                        
+                        if quotePrefixRange.length > 0 {
+                            self.hideRange(quotePrefixRange, in: textStorage)
+                        }
+                        self.hideRange(markerRange, in: textStorage)
         }
   
         // 5. Règles horizontales (---- , ***, ___, y compris dans une citation)
@@ -1475,34 +1476,38 @@ final class MarkdownHighlighter {
     }
 
     private static func buildHeadingParagraphStyles(
-        for typography: ValentineTypographySnapshot,
-        headingFonts: [Int: NSFont]
-    ) -> (regular: [Int: NSParagraphStyle], firstLine: [Int: NSParagraphStyle]) {
-        var regular: [Int: NSParagraphStyle] = [:]
-        var firstLine: [Int: NSParagraphStyle] = [:]
+            for typography: ValentineTypographySnapshot,
+            headingFonts: [Int: NSFont]
+        ) -> (regular: [Int: NSParagraphStyle], firstLine: [Int: NSParagraphStyle]) {
+            var regular: [Int: NSParagraphStyle] = [:]
+            var firstLine: [Int: NSParagraphStyle] = [:]
 
-        for level in 1...6 {
-            let fontSize = headingFonts[level]?.pointSize ?? typography.fontSize
+            for level in 1...6 {
+                let headingFont = headingFonts[level] ?? typography.bodyFont(size: typography.fontSize, weight: .bold)
+                let fontSize = headingFont.pointSize
+                let naturalLineHeight = ceil(headingFont.ascender - headingFont.descender + headingFont.leading)
 
-            let regStyle = NSMutableParagraphStyle()
-            regStyle.lineSpacing = 0
-            regStyle.paragraphSpacing = typography.paragraphSpacing
-            regStyle.paragraphSpacingBefore = round(fontSize * 0.45)
-            regStyle.lineBreakMode = .byWordWrapping
-            regStyle.hyphenationFactor = 0.0
-            regular[level] = regStyle
+                let regStyle = NSMutableParagraphStyle()
+                regStyle.minimumLineHeight = naturalLineHeight
+                regStyle.lineSpacing = 0
+                regStyle.paragraphSpacing = typography.paragraphSpacing
+                regStyle.paragraphSpacingBefore = round(fontSize * 0.45)
+                regStyle.lineBreakMode = .byWordWrapping
+                regStyle.hyphenationFactor = 0.0
+                regular[level] = regStyle
 
-            let firstStyle = NSMutableParagraphStyle()
-            firstStyle.lineSpacing = 0
-            firstStyle.paragraphSpacing = typography.paragraphSpacing
-            firstStyle.paragraphSpacingBefore = 0
-            firstStyle.lineBreakMode = .byWordWrapping
-            firstStyle.hyphenationFactor = 0.0
-            firstLine[level] = firstStyle
+                let firstStyle = NSMutableParagraphStyle()
+                firstStyle.minimumLineHeight = naturalLineHeight
+                firstStyle.lineSpacing = 0
+                firstStyle.paragraphSpacing = typography.paragraphSpacing
+                firstStyle.paragraphSpacingBefore = 0
+                firstStyle.lineBreakMode = .byWordWrapping
+                firstStyle.hyphenationFactor = 0.0
+                firstLine[level] = firstStyle
+            }
+
+            return (regular: regular, firstLine: firstLine)
         }
-
-        return (regular: regular, firstLine: firstLine)
-    }
 
     private static func buildParagraphStyle(
         lineHeight: CGFloat,

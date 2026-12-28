@@ -55,37 +55,37 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     var isTypewriterScrollingEnabled: Bool = false {
-          didSet {
-              guard oldValue != isTypewriterScrollingEnabled else { return }
-              updateCenteredColumnInset()
-              if isTypewriterScrollingEnabled {
-                  DispatchQueue.main.async { [weak self] in
-                      self?.centerCurrentLineIfNeeded(animated: true)
-                  }
-              }
-          }
-      }
+        didSet {
+            guard oldValue != isTypewriterScrollingEnabled else { return }
+            updateCenteredColumnInset()
+            if isTypewriterScrollingEnabled {
+                DispatchQueue.main.async { [weak self] in
+                    self?.centerCurrentLineIfNeeded(animated: true)
+                }
+            }
+        }
+    }
 
-      var isRawModeEnabled: Bool = false {
-          didSet {
-              guard oldValue != isRawModeEnabled else { return }
-              if isRawModeEnabled {
-                  hoveredImagePath = nil
-                  hoveredTableCellContext = nil
-                  hoveredCodeBlockRange = nil
-                  copiedCodeBlockRange = nil
-                  copiedCodeBlockResetWorkItem?.cancel()
-                  copiedCodeBlockResetWorkItem = nil
-                  tableCellHandleView.isHidden = true
-                  imageResizeHandles.values.forEach { $0.isHidden = true }
-              }
-              updateImageResizeHandles()
-              updateTableCellHandle()
-              updateNativeInsertionIndicatorVisibility()
-              updateCodeBlockToolTips()
-              needsDisplay = true
-          }
-      }
+    var isRawModeEnabled: Bool = false {
+        didSet {
+            guard oldValue != isRawModeEnabled else { return }
+            if isRawModeEnabled {
+                hoveredImagePath = nil
+                hoveredTableCellContext = nil
+                hoveredCodeBlockRange = nil
+                copiedCodeBlockRange = nil
+                copiedCodeBlockResetWorkItem?.cancel()
+                copiedCodeBlockResetWorkItem = nil
+                tableCellHandleView.isHidden = true
+                imageResizeHandles.values.forEach { $0.isHidden = true }
+            }
+            updateImageResizeHandles()
+            updateTableCellHandle()
+            updateNativeInsertionIndicatorVisibility()
+            updateCodeBlockToolTips()
+            needsDisplay = true
+        }
+    }
     
     private let minimumHorizontalInset: CGFloat = 52
     private let defaultVerticalInset: CGFloat = 28
@@ -488,9 +488,27 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             ? storage.attributes(at: loc, effectiveRange: nil)
             : nil
 
-        let font = (charAttrs?[.font] as? NSFont)
+        let rawFont = (charAttrs?[.font] as? NSFont)
             ?? (typingAttributes[.font] as? NSFont)
             ?? .monospacedSystemFont(ofSize: 14, weight: .regular)
+
+        // Évite de calculer la ligne de base à partir de hiddenMarkerFont (0.01 pt)
+        let probeIndex = storage.length > 0 ? min(max(0, loc > 0 ? loc - 1 : 0), storage.length - 1) : 0
+        let headingAttr = storage.length > 0
+            ? (storage.attribute(.valentineHeading, at: probeIndex, effectiveRange: nil) as? ValentineRenderedHeading)
+            : nil
+
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let font: NSFont
+        if rawFont.pointSize < 1.0 {
+            if let headingAttr {
+                font = HeadingRenderer.headingFont(for: headingAttr.level, snapshot: snapshot)
+            } else {
+                font = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
+            }
+        } else {
+            font = rawFont
+        }
 
         let textBaselineOffset = (charAttrs?[.baselineOffset] as? CGFloat)
             ?? (typingAttributes[.baselineOffset] as? CGFloat)
@@ -518,7 +536,13 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                     forGlyphRange: NSRange(location: lastGlyphIndex, length: 1),
                     in: textContainer
                 ).maxX
-                baselineY = lastFrag.minY + lastGlyphLoc.y + origin.y
+
+                if headingAttr != nil, rawFont.pointSize < 1.0 {
+                    let headingHeight = ceil(font.ascender - font.descender + font.leading)
+                    baselineY = lastFrag.minY + origin.y + headingHeight + font.descender
+                } else {
+                    baselineY = lastFrag.minY + lastGlyphLoc.y + origin.y
+                }
                 lineX = lastAdvance + origin.x
             }
             charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
@@ -526,7 +550,15 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             let glyphIndex = layoutManager.glyphIndexForCharacter(at: loc)
             let fragRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
             let glyphLoc = layoutManager.location(forGlyphAt: glyphIndex)
-            baselineY = fragRect.minY + glyphLoc.y + origin.y
+            let rawBaselineY = fragRect.minY + glyphLoc.y + origin.y
+
+            if headingAttr != nil, rawFont.pointSize < 1.0 {
+                let headingHeight = ceil(font.ascender - font.descender + font.leading)
+                baselineY = fragRect.minY + origin.y + headingHeight + font.descender
+            } else {
+                baselineY = rawBaselineY
+            }
+
             lineX = fragRect.minX + glyphLoc.x + origin.x
 
             let char = (storage.string as NSString).substring(with: NSRange(location: loc, length: 1))
@@ -542,7 +574,8 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         let gapBelowBaseline: CGFloat = 2.0
         let x = floor(lineX)
         let y = round(baselineY + gapBelowBaseline)
-
+        
+        
         return NSRect(x: x, y: y, width: ceil(charWidth), height: thickness)
     }
     
@@ -566,15 +599,15 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     // MARK: - Poignée contextuelle de cellule de tableau
     
     func updateTableCellHandle() {
-          guard !isRawModeEnabled else {
-              if !tableCellHandleView.isHidden {
-                  tableCellHandleView.isHidden = true
-                  window?.invalidateCursorRects(for: self)
-              }
-              return
-          }
-          let activeContext = (window?.firstResponder === self) ? TableRenderer.activeCellContext(in: self) : nil
-          guard let context = hoveredTableCellContext ?? activeContext else {
+        guard !isRawModeEnabled else {
+            if !tableCellHandleView.isHidden {
+                tableCellHandleView.isHidden = true
+                window?.invalidateCursorRects(for: self)
+            }
+            return
+        }
+        let activeContext = (window?.firstResponder === self) ? TableRenderer.activeCellContext(in: self) : nil
+        guard let context = hoveredTableCellContext ?? activeContext else {
             if !tableCellHandleView.isHidden {
                 tableCellHandleView.isHidden = true
                 window?.invalidateCursorRects(for: self)
@@ -655,12 +688,12 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     // MARK: - Poignées Liquid Glass de redimensionnement
     
     func updateImageResizeHandles() {
-          guard !isRawModeEnabled else {
-              for handleView in imageResizeHandles.values where !handleView.isHidden {
-                  handleView.isHidden = true
-              }
-              return
-          }
+        guard !isRawModeEnabled else {
+            for handleView in imageResizeHandles.values where !handleView.isHidden {
+                handleView.isHidden = true
+            }
+            return
+        }
         let layouts = ImageRenderer.visibleImageLayouts(in: self)
         let selection = selectedRange()
         var activeKeys = Set<String>()
@@ -1009,11 +1042,11 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     override func didChangeText() {
-            super.didChangeText()
-            syncHeadingTypingAttributesIfNeeded()
-            resetUnderlineCursorBlink()
-            updateCodeBlockToolTips()
-        }
+        super.didChangeText()
+        syncHeadingTypingAttributesIfNeeded()
+        resetUnderlineCursorBlink()
+        updateCodeBlockToolTips()
+    }
     
     func applyOpenedDocument(
         text: String,
@@ -1504,56 +1537,85 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     override func deleteBackward(_ sender: Any?) {
-          let sel = selectedRange()
-          if sel.length > 0 {
-              let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
-              if effectiveRange != sel, let storage = textStorage {
-                  if shouldChangeText(in: effectiveRange, replacementString: "") {
-                      HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
-                      storage.replaceCharacters(in: effectiveRange, with: "")
-                      didChangeText()
-                  }
-                  return
-              }
-          } else if outdentBulletLineIfAtStart(cursorLocation: sel.location) {
-              return
-          }
-          super.deleteBackward(sender)
-      }
+            let sel = selectedRange()
+            if sel.length > 0 {
+                let effectiveRange = HeadingRenderer.expandedSelectionRange(for: sel, in: self)
+                if effectiveRange != sel, let storage = textStorage {
+                    if shouldChangeText(in: effectiveRange, replacementString: "") {
+                        HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: effectiveRange, changeInLength: -effectiveRange.length)
+                        storage.replaceCharacters(in: effectiveRange, with: "")
+                        didChangeText()
+                    }
+                    return
+                }
+            } else if removeHeadingMarkerIfAtStart(cursorLocation: sel.location)
+                        || outdentBulletLineIfAtStart(cursorLocation: sel.location) {
+                return
+            }
+            super.deleteBackward(sender)
+        }
 
-      private func outdentBulletLineIfAtStart(cursorLocation: Int) -> Bool {
-          guard let storage = textStorage else { return false }
-          let nsText = storage.string as NSString
-          guard cursorLocation <= nsText.length else { return false }
+        private func removeHeadingMarkerIfAtStart(cursorLocation: Int) -> Bool {
+            guard cursorLocation > 0,
+                  let storage = textStorage,
+                  storage.length > 0 else {
+                return false
+            }
 
-          let lineRange = nsText.lineRange(for: NSRange(location: cursorLocation, length: 0))
-          let lineText = nsText.substring(with: lineRange)
+            let probeLoc = min(cursorLocation - 1, storage.length - 1)
+            guard let heading = storage.attribute(.valentineHeading, at: probeLoc, effectiveRange: nil) as? ValentineRenderedHeading else {
+                return false
+            }
 
-          let pattern = #"^((?:[ \t]*(?:>[ \t]*)+)?)([ \t]+)([-*+][ \t]+)"#
-          guard let regex = try? NSRegularExpression(pattern: pattern),
-                let match = regex.firstMatch(in: lineText, range: NSRange(location: 0, length: (lineText as NSString).length)) else {
-              return false
-          }
+            let markerRange = heading.markerRange
+            guard cursorLocation == NSMaxRange(markerRange),
+                  NSMaxRange(markerRange) <= storage.length else {
+                return false
+            }
 
-          let prefixEnd = lineRange.location + NSMaxRange(match.range(at: 3))
-          let indentRangeLocal = match.range(at: 2)
-          guard indentRangeLocal.length > 0, cursorLocation <= prefixEnd else {
-              return false
-          }
+            if shouldChangeText(in: markerRange, replacementString: "") {
+                HeadingRenderer.adjustCollapsedOffsets(in: self, editedRange: markerRange, changeInLength: -markerRange.length)
+                storage.replaceCharacters(in: markerRange, with: "")
+                didChangeText()
+                setSelectedRange(NSRange(location: markerRange.location, length: 0))
+                return true
+            }
+            return false
+        }
 
-          let indentAbsStart = lineRange.location + indentRangeLocal.location
-          let lastIndentChar = nsText.character(at: indentAbsStart + indentRangeLocal.length - 1)
-          let charsToRemove = (lastIndentChar == 9) ? 1 : min(2, indentRangeLocal.length)
-          let removeRange = NSRange(location: indentAbsStart + indentRangeLocal.length - charsToRemove, length: charsToRemove)
+    private func outdentBulletLineIfAtStart(cursorLocation: Int) -> Bool {
+        guard let storage = textStorage else { return false }
+        let nsText = storage.string as NSString
+        guard cursorLocation <= nsText.length else { return false }
 
-          if shouldChangeText(in: removeRange, replacementString: "") {
-              storage.replaceCharacters(in: removeRange, with: "")
-              setSelectedRange(NSRange(location: max(lineRange.location, cursorLocation - charsToRemove), length: 0))
-              didChangeText()
-              return true
-          }
-          return false
-      }
+        let lineRange = nsText.lineRange(for: NSRange(location: cursorLocation, length: 0))
+        let lineText = nsText.substring(with: lineRange)
+
+        let pattern = #"^((?:[ \t]*(?:>[ \t]*)+)?)([ \t]+)([-*+][ \t]+)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: lineText, range: NSRange(location: 0, length: (lineText as NSString).length)) else {
+            return false
+        }
+
+        let prefixEnd = lineRange.location + NSMaxRange(match.range(at: 3))
+        let indentRangeLocal = match.range(at: 2)
+        guard indentRangeLocal.length > 0, cursorLocation <= prefixEnd else {
+            return false
+        }
+
+        let indentAbsStart = lineRange.location + indentRangeLocal.location
+        let lastIndentChar = nsText.character(at: indentAbsStart + indentRangeLocal.length - 1)
+        let charsToRemove = (lastIndentChar == 9) ? 1 : min(2, indentRangeLocal.length)
+        let removeRange = NSRange(location: indentAbsStart + indentRangeLocal.length - charsToRemove, length: charsToRemove)
+
+        if shouldChangeText(in: removeRange, replacementString: "") {
+            storage.replaceCharacters(in: removeRange, with: "")
+            setSelectedRange(NSRange(location: max(lineRange.location, cursorLocation - charsToRemove), length: 0))
+            didChangeText()
+            return true
+        }
+        return false
+    }
     
     override func deleteForward(_ sender: Any?) {
         let sel = selectedRange()
@@ -1802,22 +1864,22 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     private func codeBlockCopyIconRect(for blockRange: NSRange) -> NSRect? {
-            guard let layoutManager, let textContainer else { return nil }
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: blockRange, actualCharacterRange: nil)
-            guard glyphRange.length > 0 else { return nil }
+        guard let layoutManager, let textContainer else { return nil }
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: blockRange, actualCharacterRange: nil)
+        guard glyphRange.length > 0 else { return nil }
 
-            let blockRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
-            let origin = textContainerOrigin
-            let iconSize: CGFloat = 15.0
-            let columnMaxX = origin.x + textContainer.size.width
+        let blockRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+        let origin = textContainerOrigin
+        let iconSize: CGFloat = 15.0
+        let columnMaxX = origin.x + textContainer.size.width
 
-            return NSRect(
-                x: columnMaxX - iconSize - 8.0,
-                y: origin.y + blockRect.minY + 6.0,
-                width: iconSize,
-                height: iconSize
-            )
-        }
+        return NSRect(
+            x: columnMaxX - iconSize - 8.0,
+            y: origin.y + blockRect.minY + 6.0,
+            width: iconSize,
+            height: iconSize
+        )
+    }
 
     private func codeBlockCopyContent(for blockRange: NSRange) -> String {
         guard let storage = textStorage,
@@ -1846,88 +1908,89 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     private func copyCodeBlock(at blockRange: NSRange) {
-            let content = codeBlockCopyContent(for: blockRange)
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.setString(content, forType: .string)
+        let content = codeBlockCopyContent(for: blockRange)
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(content, forType: .string)
 
-            copiedCodeBlockResetWorkItem?.cancel()
-            copiedCodeBlockRange = blockRange
-            updateCodeBlockToolTips()
-            needsDisplay = true
+        copiedCodeBlockResetWorkItem?.cancel()
+        copiedCodeBlockRange = blockRange
+        updateCodeBlockToolTips()
+        needsDisplay = true
 
-            let workItem = DispatchWorkItem { [weak self] in
-                self?.copiedCodeBlockRange = nil
-                self?.updateCodeBlockToolTips()
-                self?.needsDisplay = true
-            }
-            copiedCodeBlockResetWorkItem = workItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: workItem)
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.copiedCodeBlockRange = nil
+            self?.updateCodeBlockToolTips()
+            self?.needsDisplay = true
         }
+        copiedCodeBlockResetWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: workItem)
+    }
+
     private var codeBlockToolTips: [NSView.ToolTipTag: String] = [:]
     
     private func updateCodeBlockToolTips() {
-            for tag in codeBlockToolTips.keys {
-                removeToolTip(tag)
-            }
-            codeBlockToolTips.removeAll()
+        for tag in codeBlockToolTips.keys {
+            removeToolTip(tag)
+        }
+        codeBlockToolTips.removeAll()
 
-            guard !isRawModeEnabled,
-                  let storage = textStorage,
-                  storage.length > 0 else {
+        guard !isRawModeEnabled,
+              let storage = textStorage,
+              storage.length > 0 else {
+            return
+        }
+
+        storage.enumerateAttribute(.valentineCodeBlock, in: NSRange(location: 0, length: storage.length), options: []) { value, blockRange, _ in
+            guard (value as? Bool) == true,
+                  let iconRect = codeBlockCopyIconRect(for: blockRange) else {
                 return
             }
 
-            storage.enumerateAttribute(.valentineCodeBlock, in: NSRange(location: 0, length: storage.length), options: []) { value, blockRange, _ in
-                guard (value as? Bool) == true,
-                      let iconRect = codeBlockCopyIconRect(for: blockRange) else {
-                    return
-                }
-
-                let hitRect = iconRect.insetBy(dx: -4, dy: -4)
-                let isCopied = (copiedCodeBlockRange == blockRange)
-                let message = isCopied ? "Code copié" : "Copier le code"
-                let tag = addToolTip(hitRect, owner: self, userData: nil)
-                codeBlockToolTips[tag] = message
-            }
+            let hitRect = iconRect.insetBy(dx: -4, dy: -4)
+            let isCopied = (copiedCodeBlockRange == blockRange)
+            let message = isCopied ? "Code copié" : "Copier le code"
+            let tag = addToolTip(hitRect, owner: self, userData: nil)
+            codeBlockToolTips[tag] = message
         }
+    }
 
-       @objc func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
-            return codeBlockToolTips[tag] ?? ""
-        }
+    @objc func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        return codeBlockToolTips[tag] ?? ""
+    }
 
     private func drawCodeBlockCopyIcon(in dirtyRect: NSRect) {
-            guard !isRawModeEnabled,
-                  let blockRange = hoveredCodeBlockRange ?? copiedCodeBlockRange,
-                  let iconRect = codeBlockCopyIconRect(for: blockRange),
-                  iconRect.insetBy(dx: -4, dy: -4).intersects(dirtyRect) else {
-                return
-            }
-
-            let isCopied = (copiedCodeBlockRange == blockRange)
-            let snapshot = ValentineTypographySettings.shared.snapshot
-            let symbolName = isCopied ? "checkmark" : "doc.on.doc"
-            let config = NSImage.SymbolConfiguration(pointSize: 12.0, weight: .medium)
-            guard let icon = NSImage(
-                systemSymbolName: symbolName,
-                accessibilityDescription: isCopied ? "Code copié" : "Copier le code"
-            )?.withSymbolConfiguration(config) else {
-                return
-            }
-            icon.isTemplate = true
-
-            let color = isCopied
-                ? snapshot.accentColor
-                : snapshot.secondaryTextColor.withAlphaComponent(0.95)
-
-            let tinted = icon.copy() as! NSImage
-            tinted.lockFocus()
-            color.set()
-            NSRect(origin: .zero, size: tinted.size).fill(using: .sourceAtop)
-            tinted.unlockFocus()
-
-            tinted.draw(in: iconRect)
+        guard !isRawModeEnabled,
+              let blockRange = hoveredCodeBlockRange ?? copiedCodeBlockRange,
+              let iconRect = codeBlockCopyIconRect(for: blockRange),
+              iconRect.insetBy(dx: -4, dy: -4).intersects(dirtyRect) else {
+            return
         }
+
+        let isCopied = (copiedCodeBlockRange == blockRange)
+        let snapshot = ValentineTypographySettings.shared.snapshot
+        let symbolName = isCopied ? "checkmark" : "doc.on.doc"
+        let config = NSImage.SymbolConfiguration(pointSize: 12.0, weight: .medium)
+        guard let icon = NSImage(
+            systemSymbolName: symbolName,
+            accessibilityDescription: isCopied ? "Code copié" : "Copier le code"
+        )?.withSymbolConfiguration(config) else {
+            return
+        }
+        icon.isTemplate = true
+
+        let color = isCopied
+            ? snapshot.accentColor
+            : snapshot.secondaryTextColor.withAlphaComponent(0.95)
+
+        let tinted = icon.copy() as! NSImage
+        tinted.lockFocus()
+        color.set()
+        NSRect(origin: .zero, size: tinted.size).fill(using: .sourceAtop)
+        tinted.unlockFocus()
+
+        tinted.draw(in: iconRect)
+    }
     
     private func linkIconRect(for labelRange: NSRange) -> NSRect? {
         guard let layoutManager, let textContainer else { return nil }
@@ -2026,6 +2089,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
             tinted.draw(in: iconRect)
         }
     }
+
     private func clampedLocationSkippingHiddenHeadingMarker(_ location: Int, previousLocation: Int) -> Int {
         guard let storage = textStorage, storage.length > 0 else { return location }
         let safeLoc = min(max(0, location), storage.length)
