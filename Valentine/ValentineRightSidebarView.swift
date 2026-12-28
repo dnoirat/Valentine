@@ -54,7 +54,7 @@ struct ValentineRightSidebarView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(ValentinePalette.NativeSidebarBackground().ignoresSafeArea())
         .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
         .onAppear {
             analyzeDocumentImmediately(from: text)

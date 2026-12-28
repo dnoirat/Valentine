@@ -69,7 +69,7 @@ struct ValentineLeftSidebarView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(ValentinePalette.NativeSidebarBackground().ignoresSafeArea())
         .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
         .onChange(of: workspace.rootFolderURL) { _, _ in
             expandedFolderIDs.removeAll()

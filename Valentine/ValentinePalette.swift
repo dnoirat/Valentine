@@ -263,6 +263,22 @@ enum ValentinePalette {
         light: NSColor(srgbRed: 210.0 / 255.0, green: 33.0 / 255.0, blue: 45.0 / 255.0, alpha: 0.55),
         dark: NSColor(srgbRed: 250.0 / 255.0, green: 87.0 / 255.0, blue: 80.0 / 255.0, alpha: 0.60)
     )
+    
+    /// Fond translucide natif macOS (floute ce qui est derrière la fenêtre, sans teinte Selenized)
+        struct NativeSidebarBackground: NSViewRepresentable {
+            func makeNSView(context: Context) -> NSVisualEffectView {
+                let view = NSVisualEffectView()
+                view.material = .sidebar
+                view.blendingMode = .behindWindow
+                view.state = .followsWindowActiveState
+                return view
+            }
+
+            func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+                nsView.material = .sidebar
+                nsView.blendingMode = .behindWindow
+            }
+        }
 
     // MARK: - Propriétés CSS dérivées automatiquement (Aperçu WKWebView & Export HTML)
 
