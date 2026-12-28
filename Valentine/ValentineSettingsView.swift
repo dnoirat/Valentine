@@ -70,9 +70,9 @@ struct ValentineSettingsView: View {
     @Namespace private var tabNamespace
 
     private var activeAccent: Color {
-        _ = systemAppearanceTick
-        return ValentinePalette.accent(for: effectiveColorScheme)
-    }
+            _ = systemAppearanceTick
+            return ValentinePalette.olivettiRed
+        }
 
     private var effectiveColorScheme: ColorScheme {
         _ = systemAppearanceTick
@@ -510,14 +510,15 @@ private struct ValentineGeneralSettingsTab: View {
                         typography.firstLineIndentPreset = .none
                     }
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 11, weight: .medium))
-                        Text("Réinitialiser")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                }
-                .disabled(isDefaultGeneral)
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "arrow.counterclockwise")
+                                            .font(.system(size: 11, weight: .medium))
+                                        Text("Réinitialiser")
+                                            .font(.system(size: 12, weight: .medium))
+                                    }
+                                    .foregroundStyle(isDefaultGeneral ? Color.secondary : accentColor)
+                                }
+                                .disabled(isDefaultGeneral)
                 .help("Rétablir les réglages généraux par défaut")
             }
             .padding(.top, 2)
@@ -679,14 +680,15 @@ private struct ValentineEditorSettingsTab: View {
                         typography.isTaskAutoSortEnabled = false
                     }
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 11, weight: .medium))
-                        Text("Réinitialiser")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                }
-                .disabled(isDefaultEditor)
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "arrow.counterclockwise")
+                                            .font(.system(size: 11, weight: .medium))
+                                        Text("Réinitialiser")
+                                            .font(.system(size: 12, weight: .medium))
+                                    }
+                                    .foregroundStyle(isDefaultEditor ? Color.secondary : accentColor)
+                                }
+                                .disabled(isDefaultEditor)
                 .help("Rétablir les réglages de l'éditeur par défaut")
             }
             .padding(.top, 2)
@@ -773,14 +775,15 @@ private struct ValentineTypographySettingsTab: View {
                         typography.isHyphenationEnabled = false
                     }
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 11, weight: .medium))
-                        Text("Réinitialiser")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                }
-                .disabled(isDefaultTypography)
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "arrow.counterclockwise")
+                                            .font(.system(size: 11, weight: .medium))
+                                        Text("Réinitialiser")
+                                            .font(.system(size: 12, weight: .medium))
+                                    }
+                                    .foregroundStyle(isDefaultTypography ? Color.secondary : accentColor)
+                                }
+                                .disabled(isDefaultTypography)
                 .help("Rétablir les substitutions typographiques par défaut")
             }
             .padding(.top, 2)
