@@ -217,18 +217,19 @@ struct ValentineGoalsTabView: View {
                         .disabled(!isGoalEnabled || safeTarget <= 1)
 
                         TextField("", text: $targetDraft)
-                            .textFieldStyle(.roundedBorder)
                             .font(.system(size: 12, weight: .medium))
                             .monospacedDigit()
                             .multilineTextAlignment(.trailing)
-                            .frame(width: 76)
+                            .padding(.horizontal, 8)
+                            .frame(width: 76, height: 22)
+                            .valentineTextFieldChrome(
+                                .control,
+                                isFocused: isTargetFieldFocused,
+                                isEnabled: isGoalEnabled,
+                                accentColor: themeAccentColor
+                            )
                             .focused($isTargetFieldFocused)
                             .disabled(!isGoalEnabled)
-                            .onSubmit {
-                                withAnimation(springAnimation) {
-                                    commitTargetDraft()
-                                }
-                            }
 
                         Button {
                             withAnimation(springAnimation) {

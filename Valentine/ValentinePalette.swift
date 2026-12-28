@@ -263,22 +263,77 @@ enum ValentinePalette {
         light: NSColor(srgbRed: 210.0 / 255.0, green: 33.0 / 255.0, blue: 45.0 / 255.0, alpha: 0.55),
         dark: NSColor(srgbRed: 250.0 / 255.0, green: 87.0 / 255.0, blue: 80.0 / 255.0, alpha: 0.60)
     )
-    
-    /// Fond translucide natif macOS (floute ce qui est derrière la fenêtre, sans teinte Selenized)
-        struct NativeSidebarBackground: NSViewRepresentable {
-            func makeNSView(context: Context) -> NSVisualEffectView {
-                let view = NSVisualEffectView()
-                view.material = .sidebar
-                view.blendingMode = .behindWindow
-                view.state = .followsWindowActiveState
-                return view
-            }
 
-            func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-                nsView.material = .sidebar
-                nsView.blendingMode = .behindWindow
+    /// Fond translucide natif macOS (floute ce qui est derrière la fenêtre, sans teinte Selenized)
+    struct NativeSidebarBackground: NSViewRepresentable {
+        func makeNSView(context: Context) -> NSVisualEffectView {
+            let view = NSVisualEffectView()
+            view.material = .sidebar
+            view.blendingMode = .behindWindow
+            view.state = .followsWindowActiveState
+            return view
+        }
+
+        func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+            nsView.material = .sidebar
+            nsView.blendingMode = .behindWindow
+        }
+    }
+
+    // MARK: - Champs de saisie SwiftUI unifiés
+
+    enum TextFieldVariant {
+        /// Champs compacts de panneau (ex. objectif dans ValentineGoalsTabView)
+        case control
+        /// Champs d'édition en ligne (création / renommage dans le volet gauche)
+        case inline
+    }
+
+    struct TextFieldStyleModifier: ViewModifier {
+        let variant: TextFieldVariant
+        let isFocused: Bool
+        let isEnabled: Bool
+        var accentColor: Color = .accentColor
+
+        private var cornerRadius: CGFloat {
+            switch variant {
+            case .control: return 6
+            case .inline:  return 4
             }
         }
+
+        private var fillColor: Color {
+            switch variant {
+            case .control:
+                return Color.primary.opacity(0.07)
+            case .inline:
+                return Color(nsColor: .textBackgroundColor)
+            }
+        }
+
+        private var strokeColor: Color {
+            switch variant {
+            case .control:
+                return isFocused ? accentColor.opacity(0.75) : .clear
+            case .inline:
+                return accentColor.opacity(0.8)
+            }
+        }
+
+        func body(content: Content) -> some View {
+            content
+                .textFieldStyle(.plain)
+                .foregroundStyle(isEnabled ? .primary : .secondary)
+                .background(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(fillColor)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(strokeColor, lineWidth: 1)
+                )
+        }
+    }
 
     // MARK: - Propriétés CSS dérivées automatiquement (Aperçu WKWebView & Export HTML)
 
@@ -322,5 +377,23 @@ enum ValentinePalette {
         static let tableHeaderFillNS = NSColor(calibratedWhite: 0.945, alpha: 1.0)
         static let tableEvenRowFillNS = NSColor(calibratedWhite: 0.98, alpha: 1.0)
         static let tableGridNS = NSColor(calibratedWhite: 0.80, alpha: 1.0)
+    }
+}
+
+extension View {
+    func valentineTextFieldChrome(
+        _ variant: ValentinePalette.TextFieldVariant = .control,
+        isFocused: Bool = false,
+        isEnabled: Bool = true,
+        accentColor: Color = .accentColor
+    ) -> some View {
+        modifier(
+            ValentinePalette.TextFieldStyleModifier(
+                variant: variant,
+                isFocused: isFocused,
+                isEnabled: isEnabled,
+                accentColor: accentColor
+            )
+        )
     }
 }

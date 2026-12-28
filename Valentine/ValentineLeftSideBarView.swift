@@ -461,17 +461,13 @@ private struct ValentineInlineCreationRow: View {
                 .frame(width: 14)
 
             TextField(isDirectory ? "Nom du dossier" : "Nom du fichier", text: $draft)
-                .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .padding(.horizontal, 4)
                 .padding(.vertical, 1)
-                .background(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(Color(nsColor: .textBackgroundColor))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(rowAccentColor.opacity(0.8), lineWidth: 1)
+                .valentineTextFieldChrome(
+                    .inline,
+                    isFocused: isFieldFocused,
+                    accentColor: rowAccentColor
                 )
                 .focused($isFieldFocused)
                 .onSubmit {
@@ -685,36 +681,33 @@ private struct ValentineFileRowView: View {
             }
 
             if isRenaming {
-                TextField("", text: $renameDraft)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(Color(nsColor: .textBackgroundColor))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(rowAccentColor.opacity(0.8), lineWidth: 1)
-                    )
-                    .focused($isRenameFieldFocused)
-                    .onSubmit {
-                        onCommitRename()
-                    }
-                    .onExitCommand {
-                        onCancelRename()
-                    }
-                    .onAppear {
-                        DispatchQueue.main.async {
-                            isRenameFieldFocused = true
-                        }
-                    }
-                    .onChange(of: isRenameFieldFocused) { wasFocused, isNowFocused in
-                        if wasFocused && !isNowFocused && isRenaming {
-                            onCommitRename()
-                        }
-                    }
+                            TextField("", text: $renameDraft)
+                                .font(.system(size: 12))
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .valentineTextFieldChrome(
+                                    .inline,
+                                    isFocused: isRenameFieldFocused,
+                                    accentColor: rowAccentColor
+                                )
+                                .focused($isRenameFieldFocused)
+                                .onSubmit {
+                                    onCommitRename()
+                                }
+                                .onExitCommand {
+                                    onCancelRename()
+                                }
+                                .onAppear {
+                                    DispatchQueue.main.async {
+                                        isRenameFieldFocused = true
+                                    }
+                                }
+                                .onChange(of: isRenameFieldFocused) { wasFocused, isNowFocused in
+                                    if wasFocused && !isNowFocused && isRenaming {
+                                        onCommitRename()
+                                    }
+                                }
+                        
             } else {
                 Button(action: onTapLabel) {
                     HStack(spacing: 0) {
