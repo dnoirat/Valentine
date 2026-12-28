@@ -19,12 +19,12 @@ struct ValentineRightSidebarView: View {
     @Namespace private var inspectorTabNamespace
 
     static var accentColor: Color {
-        Color.accentColor
-    }
+            ValentinePalette.olivettiRed
+        }
 
-    private var themeAccentColor: Color {
-        Color.accentColor
-    }
+        private var themeAccentColor: Color {
+            ValentinePalette.olivettiRed
+        }
 
     var body: some View {
         VStack(spacing: 0) {

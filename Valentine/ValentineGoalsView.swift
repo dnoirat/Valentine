@@ -194,59 +194,66 @@ struct ValentineGoalsTabView: View {
                     .disabled(!isGoalEnabled)
 
                     HStack(spacing: 6) {
-                        Text("Attendu")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.primary)
+                                            Text("Attendu")
+                                                .font(.system(size: 12))
+                                                .foregroundStyle(.primary)
 
-                        Spacer(minLength: 4)
+                                            Spacer(minLength: 4)
 
-                        Button {
-                            withAnimation(springAnimation) {
-                                setGoalTarget(stepDownTarget(from: safeTarget))
-                            }
-                        } label: {
-                            Image(systemName: "minus")
-                                .font(.system(size: 10, weight: .semibold))
-                                .frame(width: 22, height: 22)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .fill(Color.primary.opacity(0.07))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!isGoalEnabled || safeTarget <= 1)
+                                            Button {
+                                                withAnimation(springAnimation) {
+                                                    setGoalTarget(stepDownTarget(from: safeTarget))
+                                                }
+                                            } label: {
+                                                Image(systemName: "minus")
+                                                    .font(.system(size: 10, weight: .semibold))
+                                                    .foregroundStyle(isGoalEnabled && safeTarget > 1 ? themeAccentColor : .secondary)
+                                                    .frame(width: 22, height: 22)
+                                                    .background(
+                                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                            .fill(Color.primary.opacity(0.07))
+                                                    )
+                                            }
+                                            .buttonStyle(.plain)
+                                            .disabled(!isGoalEnabled || safeTarget <= 1)
 
-                        TextField("", text: $targetDraft)
-                            .font(.system(size: 12, weight: .medium))
-                            .monospacedDigit()
-                            .multilineTextAlignment(.trailing)
-                            .padding(.horizontal, 8)
-                            .frame(width: 76, height: 22)
-                            .valentineTextFieldChrome(
-                                .control,
-                                isFocused: isTargetFieldFocused,
-                                isEnabled: isGoalEnabled,
-                                accentColor: themeAccentColor
-                            )
-                            .focused($isTargetFieldFocused)
-                            .disabled(!isGoalEnabled)
+                                            TextField("", text: $targetDraft)
+                                                .font(.system(size: 12, weight: .medium))
+                                                .monospacedDigit()
+                                                .multilineTextAlignment(.trailing)
+                                                .padding(.horizontal, 8)
+                                                .frame(width: 76, height: 22)
+                                                .valentineTextFieldChrome(
+                                                    .control,
+                                                    isFocused: isTargetFieldFocused,
+                                                    isEnabled: isGoalEnabled,
+                                                    accentColor: themeAccentColor
+                                                )
+                                                .focused($isTargetFieldFocused)
+                                                .disabled(!isGoalEnabled)
+                                                .onSubmit {
+                                                    withAnimation(springAnimation) {
+                                                        commitTargetDraft()
+                                                    }
+                                                }
 
-                        Button {
-                            withAnimation(springAnimation) {
-                                setGoalTarget(stepUpTarget(from: safeTarget))
-                            }
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 10, weight: .semibold))
-                                .frame(width: 22, height: 22)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .fill(Color.primary.opacity(0.07))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!isGoalEnabled || safeTarget >= goalUnit.maxTarget)
-                    }
+                                            Button {
+                                                withAnimation(springAnimation) {
+                                                    setGoalTarget(stepUpTarget(from: safeTarget))
+                                                }
+                                            } label: {
+                                                Image(systemName: "plus")
+                                                    .font(.system(size: 10, weight: .semibold))
+                                                    .foregroundStyle(isGoalEnabled && safeTarget < goalUnit.maxTarget ? themeAccentColor : .secondary)
+                                                    .frame(width: 22, height: 22)
+                                                    .background(
+                                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                            .fill(Color.primary.opacity(0.07))
+                                                    )
+                                            }
+                                            .buttonStyle(.plain)
+                                            .disabled(!isGoalEnabled || safeTarget >= goalUnit.maxTarget)
+                                        }
 
                     HStack(spacing: 6) {
                         ForEach(goalUnit.quickPresets, id: \.self) { preset in

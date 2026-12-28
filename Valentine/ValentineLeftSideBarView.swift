@@ -22,12 +22,12 @@ struct ValentineLeftSidebarView: View {
     @State private var itemPendingDeletion: ValentineFileNode?
 
     static var accentColor: Color {
-        Color.accentColor
-    }
+            ValentinePalette.olivettiRed
+        }
 
-    private var themeAccentColor: Color {
-        Color.accentColor
-    }
+        private var themeAccentColor: Color {
+            ValentinePalette.olivettiRed
+        }
 
     private var activeCreationDirectory: URL? {
         guard let rootURL = workspace.rootFolderURL else { return nil }
@@ -218,12 +218,12 @@ struct ValentineLeftSidebarView: View {
                             Label("Choisir un dossier racine…", systemImage: "folder")
                         }
                     } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 22, height: 18)
-                            .contentShape(Rectangle())
-                    }
+                                            Image(systemName: "ellipsis")
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .foregroundStyle(themeAccentColor)
+                                                .frame(width: 22, height: 18)
+                                                .contentShape(Rectangle())
+                                        }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
@@ -450,7 +450,7 @@ private struct ValentineInlineCreationRow: View {
     @FocusState private var isFieldFocused: Bool
 
     private var rowAccentColor: Color {
-        Color.accentColor
+        ValentinePalette.olivettiRed
     }
 
     var body: some View {
@@ -640,7 +640,7 @@ private struct ValentineFileRowView: View {
     }
 
     private var rowAccentColor: Color {
-        Color.accentColor
+        ValentinePalette.olivettiRed
     }
 
     private var rowLabelColor: Color {
