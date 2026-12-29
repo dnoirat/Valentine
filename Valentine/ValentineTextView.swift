@@ -473,112 +473,128 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     private func computeUnderlineCursorRect() -> NSRect? {
-        guard selectedRange().length == 0,
-              let layoutManager = layoutManager,
-              let textContainer = textContainer,
-              let storage = textStorage else {
-            return nil
-        }
-
-        let loc = selectedRange().location
-        let origin = textContainerOrigin
-
-        // Récupère la vraie police et le vrai baselineOffset du caractère sous le curseur
-        let charAttrs: [NSAttributedString.Key: Any]? = (storage.length > 0 && loc < storage.length)
-            ? storage.attributes(at: loc, effectiveRange: nil)
-            : nil
-
-        let rawFont = (charAttrs?[.font] as? NSFont)
-            ?? (typingAttributes[.font] as? NSFont)
-            ?? .monospacedSystemFont(ofSize: 14, weight: .regular)
-
-        // Évite de calculer la ligne de base à partir de hiddenMarkerFont (0.01 pt)
-        let probeIndex = storage.length > 0 ? min(max(0, loc > 0 ? loc - 1 : 0), storage.length - 1) : 0
-        let headingAttr = storage.length > 0
-            ? (storage.attribute(.valentineHeading, at: probeIndex, effectiveRange: nil) as? ValentineRenderedHeading)
-            : nil
-
-        let snapshot = ValentineTypographySettings.shared.snapshot
-        let font: NSFont
-        if rawFont.pointSize < 1.0 {
-            if let headingAttr {
-                font = HeadingRenderer.headingFont(for: headingAttr.level, snapshot: snapshot)
-            } else {
-                font = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
+            guard selectedRange().length == 0,
+                  let layoutManager = layoutManager,
+                  let textContainer = textContainer,
+                  let storage = textStorage else {
+                return nil
             }
-        } else {
-            font = rawFont
-        }
 
-        let textBaselineOffset = (charAttrs?[.baselineOffset] as? CGFloat)
-            ?? (typingAttributes[.baselineOffset] as? CGFloat)
-            ?? 0
+            let loc = selectedRange().location
+            let origin = textContainerOrigin
 
-        let lineX: CGFloat
-        let baselineY: CGFloat
-        let charWidth: CGFloat
+            let charAttrs: [NSAttributedString.Key: Any]? = (storage.length > 0 && loc < storage.length)
+                ? storage.attributes(at: loc, effectiveRange: nil)
+                : nil
 
-        if storage.length == 0 {
-            let lineRect = layoutManager.extraLineFragmentRect
-            baselineY = lineRect.maxY + origin.y + font.descender - textBaselineOffset
-            lineX = lineRect.minX + origin.x
-            charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
-        } else if loc >= storage.length {
-            let extra = layoutManager.extraLineFragmentRect
-            if extra.height > 0 {
-                baselineY = extra.maxY + origin.y + font.descender - textBaselineOffset
-                lineX = extra.minX + origin.x
+            let rawFont = (charAttrs?[.font] as? NSFont)
+                ?? (typingAttributes[.font] as? NSFont)
+                ?? .monospacedSystemFont(ofSize: 14, weight: .regular)
+
+            let probeIndex = storage.length > 0 ? min(max(0, loc > 0 ? loc - 1 : 0), storage.length - 1) : 0
+            let headingAttr = storage.length > 0
+                ? (storage.attribute(.valentineHeading, at: probeIndex, effectiveRange: nil) as? ValentineRenderedHeading)
+                : nil
+
+            let snapshot = ValentineTypographySettings.shared.snapshot
+            let font: NSFont
+            if rawFont.pointSize < 1.0 {
+                if let headingAttr {
+                    font = HeadingRenderer.headingFont(for: headingAttr.level, snapshot: snapshot)
+                } else {
+                    font = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
+                }
             } else {
-                let lastGlyphIndex = max(0, layoutManager.numberOfGlyphs - 1)
-                let lastFrag = layoutManager.lineFragmentRect(forGlyphAt: lastGlyphIndex, effectiveRange: nil)
-                let lastGlyphLoc = layoutManager.location(forGlyphAt: lastGlyphIndex)
-                let lastAdvance = layoutManager.boundingRect(
-                    forGlyphRange: NSRange(location: lastGlyphIndex, length: 1),
-                    in: textContainer
-                ).maxX
+                font = rawFont
+            }
+
+            let textBaselineOffset = (charAttrs?[.baselineOffset] as? CGFloat)
+                ?? (typingAttributes[.baselineOffset] as? CGFloat)
+                ?? 0
+
+            func lineBaselineY(forFragment fragRect: NSRect, glyphBaselineY: CGFloat?) -> CGFloat {
+                if let glyphBaselineY {
+                    return fragRect.minY + glyphBaselineY + origin.y
+                }
+                let lineHeight = ceil(font.ascender - font.descender + font.leading)
+                return fragRect.maxY + origin.y - max(0, lineHeight + font.descender)
+            }
+
+            let lineX: CGFloat
+            let baselineY: CGFloat
+            let charWidth: CGFloat
+
+            if storage.length == 0 {
+                let lineRect = layoutManager.extraLineFragmentRect
+                baselineY = lineBaselineY(forFragment: lineRect, glyphBaselineY: nil) - textBaselineOffset
+                lineX = lineRect.minX + origin.x
+                charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
+            } else if loc >= storage.length {
+                let nsText = storage.string as NSString
+                let endsWithNewline = nsText.character(at: storage.length - 1) == 10 || nsText.character(at: storage.length - 1) == 13
+                let extra = layoutManager.extraLineFragmentRect
+
+                if endsWithNewline && extra.height > 0 {
+                    baselineY = lineBaselineY(forFragment: extra, glyphBaselineY: nil) - textBaselineOffset
+                    lineX = extra.minX + origin.x
+                } else {
+                    let lastGlyphIndex = max(0, layoutManager.numberOfGlyphs - 1)
+                    let lastFrag = layoutManager.lineFragmentRect(forGlyphAt: lastGlyphIndex, effectiveRange: nil)
+                    let lastGlyphLoc = layoutManager.location(forGlyphAt: lastGlyphIndex)
+                    let lastAdvance = layoutManager.boundingRect(
+                        forGlyphRange: NSRange(location: lastGlyphIndex, length: 1),
+                        in: textContainer
+                    ).maxX
+
+                    if headingAttr != nil, rawFont.pointSize < 1.0 {
+                        let headingHeight = ceil(font.ascender - font.descender + font.leading)
+                        baselineY = lastFrag.minY + origin.y + headingHeight + font.descender
+                    } else {
+                        baselineY = lineBaselineY(forFragment: lastFrag, glyphBaselineY: lastGlyphLoc.y)
+                    }
+                    lineX = lastAdvance + origin.x
+                }
+                charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
+            } else {
+                let glyphIndex = layoutManager.glyphIndexForCharacter(at: loc)
+                let fragRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
+                let glyphLoc = layoutManager.location(forGlyphAt: glyphIndex)
+                let nsText = storage.string as NSString
+                let char = nsText.substring(with: NSRange(location: loc, length: 1))
 
                 if headingAttr != nil, rawFont.pointSize < 1.0 {
                     let headingHeight = ceil(font.ascender - font.descender + font.leading)
-                    baselineY = lastFrag.minY + origin.y + headingHeight + font.descender
+                    baselineY = fragRect.minY + origin.y + headingHeight + font.descender
+                } else if char == "\n" || char == "\r", loc > 0 {
+                    let prevGlyphIndex = layoutManager.glyphIndexForCharacter(at: loc - 1)
+                    let prevFrag = layoutManager.lineFragmentRect(forGlyphAt: prevGlyphIndex, effectiveRange: nil)
+                    if abs(prevFrag.minY - fragRect.minY) < 0.5 {
+                        let prevGlyphLoc = layoutManager.location(forGlyphAt: prevGlyphIndex)
+                        baselineY = lineBaselineY(forFragment: prevFrag, glyphBaselineY: prevGlyphLoc.y)
+                    } else {
+                        baselineY = lineBaselineY(forFragment: fragRect, glyphBaselineY: glyphLoc.y)
+                    }
                 } else {
-                    baselineY = lastFrag.minY + lastGlyphLoc.y + origin.y
+                    baselineY = lineBaselineY(forFragment: fragRect, glyphBaselineY: glyphLoc.y)
                 }
-                lineX = lastAdvance + origin.x
-            }
-            charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
-        } else {
-            let glyphIndex = layoutManager.glyphIndexForCharacter(at: loc)
-            let fragRect = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
-            let glyphLoc = layoutManager.location(forGlyphAt: glyphIndex)
-            let rawBaselineY = fragRect.minY + glyphLoc.y + origin.y
 
-            if headingAttr != nil, rawFont.pointSize < 1.0 {
-                let headingHeight = ceil(font.ascender - font.descender + font.leading)
-                baselineY = fragRect.minY + origin.y + headingHeight + font.descender
-            } else {
-                baselineY = rawBaselineY
+                lineX = fragRect.minX + glyphLoc.x + origin.x
+
+                if char == "\n" || char == "\t" {
+                    charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
+                } else {
+                    charWidth = max(7, (char as NSString).size(withAttributes: [.font: font]).width)
+                }
             }
 
-            lineX = fragRect.minX + glyphLoc.x + origin.x
+            let thickness: CGFloat = min(3.0, max(2.0, round(font.pointSize * 0.08 * 2.0) / 2.0))
+            let gapBelowBaseline: CGFloat = 2.0
+            let x = floor(lineX)
+            let y = round(baselineY + gapBelowBaseline)
 
-            let char = (storage.string as NSString).substring(with: NSRange(location: loc, length: 1))
-            if char == "\n" || char == "\t" {
-                charWidth = max(8, ("0" as NSString).size(withAttributes: [.font: font]).width)
-            } else {
-                charWidth = max(7, (char as NSString).size(withAttributes: [.font: font]).width)
-            }
+            return NSRect(x: x, y: y, width: ceil(charWidth), height: thickness)
         }
 
-        // Épaisseur proportionnelle (2 pt en texte courant, jusqu'à 3 pt sur H1/H2)
-        let thickness: CGFloat = min(3.0, max(2.0, round(font.pointSize * 0.08 * 2.0) / 2.0))
-        let gapBelowBaseline: CGFloat = 2.0
-        let x = floor(lineX)
-        let y = round(baselineY + gapBelowBaseline)
-        
-        
-        return NSRect(x: x, y: y, width: ceil(charWidth), height: thickness)
-    }
-    
     override func becomeFirstResponder() -> Bool {
         let result = super.becomeFirstResponder()
         if result {
