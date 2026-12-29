@@ -1,6 +1,6 @@
 import AppKit
 
-struct ValentineRenderedLink: Equatable {
+struct ValentineRenderedLink: Hashable {
     let fullRange: NSRange
     let labelRange: NSRange
     let url: URL

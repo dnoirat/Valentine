@@ -5,7 +5,7 @@ extension NSAttributedString.Key {
     static let valentineFolded = NSAttributedString.Key("ValentineFolded")
 }
 
-struct ValentineRenderedHeading: Equatable {
+struct ValentineRenderedHeading: Hashable {
     let level: Int
     let lineRange: NSRange
     let markerRange: NSRange
