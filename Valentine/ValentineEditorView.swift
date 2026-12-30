@@ -36,6 +36,8 @@ struct ValentineEditorView: View {
     @StateObject private var selectionOverlay = ValentineSelectionOverlayState()
     @StateObject private var findController = ValentineFindController()
     @ObservedObject private var typography = ValentineTypographySettings.shared
+    @State private var isQuickJumpPresented = false
+    @State private var quickJumpHeadings: [QuickHeadingItem] = []
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -70,9 +72,40 @@ struct ValentineEditorView: View {
                 .zIndex(30)
             }
 
+            if isQuickJumpPresented && !isPreviewModeEnabled {
+                Color.black.opacity(0.08)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        isQuickJumpPresented = false
+                    }
+                    .zIndex(35)
+
+                VStack {
+                    QuickHeadingJumpView(
+                        headings: quickJumpHeadings,
+                        onSelect: { item in
+                            isQuickJumpPresented = false
+                            NotificationCenter.default.post(
+                                name: .valentineNavigateToRange,
+                                object: NSValue(range: item.lineRange)
+                            )
+                        },
+                        onDismiss: {
+                            isQuickJumpPresented = false
+                        }
+                    )
+                    .padding(.top, isFocusModeEnabled ? 28 : max(60, selectionOverlay.titlebarHeight + 16))
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity)
+                .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+                .zIndex(40)
+            }
+
             bottomPaletteOverlay
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: findController.isPresented)
+        .animation(.easeOut(duration: 0.14), value: isQuickJumpPresented)
         .modifier(
             ValentineFindEventsModifier(
                 findController: findController,
@@ -81,6 +114,13 @@ struct ValentineEditorView: View {
                 isPreviewModeEnabled: isPreviewModeEnabled
             )
         )
+        .onReceive(NotificationCenter.default.publisher(for: .valentineShowQuickHeadingJump)) { _ in
+            guard !isPreviewModeEnabled else { return }
+            if let tv = findController.textView {
+                quickJumpHeadings = tv.extractQuickHeadings()
+                isQuickJumpPresented.toggle()
+            }
+        }
         .overlay(alignment: .bottomTrailing) {
             if !isPreviewModeEnabled {
                 ValentineEditorStatusHUD(text: text)

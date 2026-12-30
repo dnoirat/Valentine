@@ -707,6 +707,43 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
         }
     }
     
+    // MARK: - Navigation rapide des titres
+
+        func extractQuickHeadings() -> [QuickHeadingItem] {
+            guard let storage = textStorage, storage.length > 0 else { return [] }
+            let nsText = storage.string as NSString
+            let scanned = HeadingRenderer.scanHeadings(in: nsText)
+
+            return scanned.enumerated().map { index, heading in
+                let rawLine = nsText.substring(with: heading.lineRange)
+                let title = rawLine
+                    .replacingOccurrences(of: #"^#{1,6}[ \t]+"#, with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+
+                return QuickHeadingItem(
+                    id: index,
+                    level: heading.level,
+                    title: title.isEmpty ? "Titre sans nom" : title,
+                    lineRange: heading.lineRange
+                )
+            }
+        }
+
+        func jumpToHeading(_ item: QuickHeadingItem) {
+            guard let storage = textStorage else { return }
+            let safeLoc = min(max(0, item.lineRange.location), storage.length)
+            let targetRange = NSRange(location: safeLoc, length: 0)
+
+            // Déplie automatiquement les sections parentes si le titre est masqué
+            _ = HeadingRenderer.unfoldSectionsContaining(targetRange, in: self)
+
+            window?.makeFirstResponder(self)
+            setSelectedRange(targetRange)
+            scrollRangeToVisible(item.lineRange)
+            centerCurrentLineIfNeeded(animated: true)
+            needsDisplay = true
+        }
+    
     // MARK: - Poignées Liquid Glass de redimensionnement
     
     func updateImageResizeHandles() {

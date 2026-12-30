@@ -40,6 +40,7 @@ extension Notification.Name {
     static let valentineFindNext = Notification.Name("valentineFindNext")
     static let valentineFindPrevious = Notification.Name("valentineFindPrevious")
     static let valentineUseSelectionForFind = Notification.Name("valentineUseSelectionForFind")
+    static let valentineShowQuickHeadingJump = Notification.Name("valentineShowQuickHeadingJump")
 }
 
 final class ValentineWorkspaceDocumentState: ObservableObject {
@@ -829,10 +830,25 @@ struct ValentineApp: App {
             ValentineFindCommands()
             ValentineViewCommands()
             ValentineMarkupCommands()
+            ValentineGoToCommands()
         }
 
         Settings {
             ValentineSettingsView()
+        }
+    }
+}
+
+private struct ValentineGoToCommands: Commands {
+    var body: some Commands {
+        CommandMenu("Aller à") {
+            Button("Aller au titre…") {
+                NotificationCenter.default.post(
+                    name: .valentineShowQuickHeadingJump,
+                    object: nil
+                )
+            }
+            .keyboardShortcut("j", modifiers: [.command])
         }
     }
 }
