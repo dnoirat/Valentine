@@ -611,6 +611,8 @@ struct ValentineEditorStatusHUD: View {
     @State private var currentCount: Int = 0
     @State private var countWorkItem: DispatchWorkItem?
     @State private var isHovered: Bool = false
+    @State private var isEditingGoal: Bool = false
+    @State private var goalDraft: String = ""
 
     private var chrome: ValentineFloatingChromeStyle {
         ValentineFloatingChromeStyle(typography: typography)
@@ -631,50 +633,94 @@ struct ValentineEditorStatusHUD: View {
 
         Group {
             if isGoalEnabled {
-                HStack(spacing: 6) {
-                    ZStack {
-                        Circle()
-                            .stroke(style.secondaryTextColor.opacity(0.28), lineWidth: 2.2)
+                Button {
+                    goalDraft = "\(safeTarget)"
+                    isEditingGoal = true
+                } label: {
+                    HStack(spacing: 6) {
+                        ZStack {
+                            Circle()
+                                .stroke(style.secondaryTextColor.opacity(0.28), lineWidth: 2.2)
 
-                        Circle()
-                            .trim(from: 0, to: clampedProgress)
-                            .stroke(
-                                goalRingColor,
-                                style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                            .animation(.easeOut(duration: 0.25), value: clampedProgress)
+                            Circle()
+                                .trim(from: 0, to: clampedProgress)
+                                .stroke(
+                                    goalRingColor,
+                                    style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+                                )
+                                .rotationEffect(.degrees(-90))
+                                .animation(.easeOut(duration: 0.25), value: clampedProgress)
 
-                        if isGoalCompleted {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 7.5, weight: .bold))
-                                .foregroundStyle(goalRingColor)
+                            if isGoalCompleted {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 7.5, weight: .bold))
+                                    .foregroundStyle(goalRingColor)
+                            }
                         }
-                    }
-                    .frame(width: 15, height: 15)
+                        .frame(width: 15, height: 15)
 
-                    Text(isHovered ? "\(currentCount) / \(safeTarget)" : "\(percentage) %")
-                        .font(.system(size: 11, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(isGoalCompleted ? goalRingColor : style.textColor)
+                        Text(isHovered ? "\(currentCount) / \(safeTarget)" : "\(percentage) %")
+                            .font(.system(size: 11, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(isGoalCompleted ? goalRingColor : style.textColor)
+                    }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background {
+                        Capsule()
+                            .fill(style.fillColor)
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(style.borderColor, lineWidth: 1)
+                            )
+                    }
+                    .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 8, x: 0, y: 3)
+                    .opacity(isHovered ? 1.0 : 0.92)
                 }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .background {
-                    Capsule()
-                        .fill(style.fillColor)
-                        .overlay(
-                            Capsule()
-                                .strokeBorder(style.borderColor, lineWidth: 1)
-                        )
-                }
-                .shadow(color: Color.black.opacity(style.shadowOpacity), radius: 8, x: 0, y: 3)
-                .opacity(isHovered ? 1.0 : 0.92)
-                .help("Objectif : \(currentCount) / \(safeTarget) \(goalUnit == .words ? "mots" : "signes")")
+                .buttonStyle(.plain)
+                .help("Objectif : \(currentCount) / \(safeTarget) \(goalUnit == .words ? "mots" : "signes") — Cliquer pour modifier")
                 .onHover { hovering in
                     withAnimation(.easeOut(duration: 0.14)) {
                         isHovered = hovering
                     }
+                }
+                .popover(isPresented: $isEditingGoal, arrowEdge: .top) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Objectif")
+                            .font(.system(size: 12, weight: .semibold))
+
+                        Picker("Unité", selection: $goalUnitRaw) {
+                            Text("Mots").tag(ValentineGoalUnit.words.rawValue)
+                            Text("Signes").tag(ValentineGoalUnit.characters.rawValue)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+
+                        HStack(spacing: 6) {
+                            TextField("Ex. 1000", text: $goalDraft)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 96)
+                                .onSubmit {
+                                    applyGoal()
+                                }
+
+                            Button("OK") {
+                                applyGoal()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        }
+
+                        Button("Désactiver l'objectif") {
+                            isGoalEnabled = false
+                            isEditingGoal = false
+                        }
+                        .buttonStyle(.link)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    }
+                    .padding(12)
+                    .frame(width: 184)
                 }
             }
         }
@@ -691,6 +737,14 @@ struct ValentineEditorStatusHUD: View {
             countWorkItem?.cancel()
             countWorkItem = nil
         }
+    }
+
+    private func applyGoal() {
+        let trimmed = goalDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let value = Int(trimmed), value > 0 {
+            goalTarget = value
+        }
+        isEditingGoal = false
     }
 
     private func updateCountImmediately(from source: String) {
