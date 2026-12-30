@@ -83,6 +83,7 @@ struct ValentineEditorView: View {
                 VStack {
                     QuickHeadingJumpView(
                         headings: quickJumpHeadings,
+                        currentCaretLocation: findController.textView?.selectedRange().location,
                         onSelect: { item in
                             isQuickJumpPresented = false
                             NotificationCenter.default.post(
@@ -119,6 +120,16 @@ struct ValentineEditorView: View {
             if let tv = findController.textView {
                 quickJumpHeadings = tv.extractQuickHeadings()
                 isQuickJumpPresented.toggle()
+            }
+        }
+        .onChange(of: fileURL) { _, _ in
+            if isQuickJumpPresented {
+                isQuickJumpPresented = false
+            }
+        }
+        .onChange(of: isPreviewModeEnabled) { _, newValue in
+            if newValue && isQuickJumpPresented {
+                isQuickJumpPresented = false
             }
         }
         .overlay(alignment: .bottomTrailing) {
