@@ -22,6 +22,13 @@ final class ValentineFindController: ObservableObject {
             }
         }
     }
+    @Published var isWholeWord: Bool = false {
+        didSet {
+            if oldValue != isWholeWord {
+                refreshMatches(selectNearestToCaret: true)
+            }
+        }
+    }
     @Published private(set) var matchRanges: [NSRange] = []
     @Published private(set) var currentMatchIndex: Int? = nil
 
@@ -100,7 +107,10 @@ final class ValentineFindController: ObservableObject {
             let searchRange = NSRange(location: searchLocation, length: totalLength - searchLocation)
             let range = nsText.range(of: searchQuery, options: options, range: searchRange)
             guard range.location != NSNotFound, range.length > 0 else { break }
-            found.append(range)
+
+            if !isWholeWord || isWholeWordBoundary(range, in: nsText) {
+                found.append(range)
+            }
             searchLocation = NSMaxRange(range)
         }
 
@@ -130,6 +140,27 @@ final class ValentineFindController: ObservableObject {
             currentMatchIndex = 0
             syncHighlightsToTextView()
         }
+    }
+
+    private func isWholeWordBoundary(_ range: NSRange, in nsText: NSString) -> Bool {
+        let wordChars = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_"))
+
+        if range.location > 0 {
+            let prevChar = nsText.character(at: range.location - 1)
+            if let scalar = UnicodeScalar(prevChar), wordChars.contains(scalar) {
+                return false
+            }
+        }
+
+        let end = NSMaxRange(range)
+        if end < nsText.length {
+            let nextChar = nsText.character(at: end)
+            if let scalar = UnicodeScalar(nextChar), wordChars.contains(scalar) {
+                return false
+            }
+        }
+
+        return true
     }
 
     func findNext() {
@@ -395,6 +426,23 @@ struct ValentineFindReplaceBar: View {
                 }
                 .buttonStyle(.plain)
                 .help("Respecter la casse")
+
+                Button {
+                    controller.isWholeWord.toggle()
+                } label: {
+                    Text("ab")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .underline(controller.isWholeWord)
+                        .foregroundStyle(controller.isWholeWord ? activeAccent : .secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(controller.isWholeWord ? activeAccent.opacity(0.16) : Color.clear)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("Mot entier")
 
                 Button {
                     controller.findPrevious()
