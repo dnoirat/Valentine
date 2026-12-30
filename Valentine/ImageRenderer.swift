@@ -5,7 +5,7 @@ extension NSAttributedString.Key {
     static let valentineImage = NSAttributedString.Key("ValentineImage")
 }
 
-struct ValentineRenderedImage: Equatable {
+struct ValentineRenderedImage: Hashable {
     let lineRange: NSRange
     let altTextRange: NSRange
     let pathRange: NSRange

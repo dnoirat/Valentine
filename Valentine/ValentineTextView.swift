@@ -473,15 +473,21 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
     
     private func computeUnderlineCursorRect() -> NSRect? {
-            guard selectedRange().length == 0,
-                  let layoutManager = layoutManager,
-                  let textContainer = textContainer,
-                  let storage = textStorage else {
-                return nil
-            }
+        guard selectedRange().length == 0,
+              let layoutManager = layoutManager,
+              let textContainer = textContainer,
+              let storage = textStorage else {
+            return nil
+        }
 
-            let loc = selectedRange().location
-            let origin = textContainerOrigin
+        let loc = selectedRange().location
+        // Ne pas dessiner le curseur tiret bas (_) quand le curseur est dans un tableau
+        // (TableRenderer gère déjà son propre curseur de cellule)
+        if TableRenderer.isLocationInsideTable(loc, in: self) {
+            return nil
+        }
+
+        let origin = textContainerOrigin
 
             let charAttrs: [NSAttributedString.Key: Any]? = (storage.length > 0 && loc < storage.length)
                 ? storage.attributes(at: loc, effectiveRange: nil)

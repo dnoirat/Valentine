@@ -32,14 +32,14 @@ struct ActiveTableCellContext: Equatable {
     let insertionLocation: Int
 }
 
-struct MarkdownTableBlock {
-    enum ColumnAlignment: Sendable, Equatable {
+struct MarkdownTableBlock: Hashable {
+    enum ColumnAlignment: Sendable, Hashable {
         case left
         case center
         case right
     }
 
-    struct CellSpan {
+    struct CellSpan: Hashable {
         let columnIndex: Int
         let text: String
         let renderedAttributedText: NSAttributedString
@@ -53,7 +53,7 @@ struct MarkdownTableBlock {
         let wrappedHeight: CGFloat
     }
 
-    struct RowLayout {
+    struct RowLayout: Hashable {
         let lineRange: NSRange
         let cells: [CellSpan]
     }
@@ -551,245 +551,252 @@ enum TableRenderer {
     }
 
     private static func drawRowCells(
-        _ row: MarkdownTableBlock.RowLayout,
-        bandTopY: CGFloat,
-        bandHeight: CGFloat,
-        tableStartX: CGFloat,
-        equalColWidth: CGFloat,
-        columnCount: Int,
-        alignments: [MarkdownTableBlock.ColumnAlignment],
-        font: NSFont,
-        textColor: NSColor,
-        selectedRange: NSRange,
-        caretLocation: Int?,
-        caretColor: NSColor,
-        isHeaderRow: Bool
-    ) {
-        let lineHeight = ceil(font.ascender - font.descender)
+            _ row: MarkdownTableBlock.RowLayout,
+            bandTopY: CGFloat,
+            bandHeight: CGFloat,
+            tableStartX: CGFloat,
+            equalColWidth: CGFloat,
+            columnCount: Int,
+            alignments: [MarkdownTableBlock.ColumnAlignment],
+            font: NSFont,
+            textColor: NSColor,
+            selectedRange: NSRange,
+            caretLocation: Int?,
+            caretColor: NSColor,
+            isHeaderRow: Bool
+        ) {
+            let lineHeight = ceil(font.ascender - font.descender)
 
-        for cell in row.cells where cell.columnIndex < columnCount {
-            let colIdx = cell.columnIndex
-            let nsCellText = cell.text as NSString
+            for cell in row.cells where cell.columnIndex < columnCount {
+                let colIdx = cell.columnIndex
+                let nsCellText = cell.text as NSString
 
-            let cellSelection = NSIntersectionRange(selectedRange, cell.contentRange)
-            let hasCellSelection = cellSelection.length > 0 && nsCellText.length > 0
+                let cellSelection = NSIntersectionRange(selectedRange, cell.contentRange)
+                let hasCellSelection = cellSelection.length > 0 && nsCellText.length > 0
 
-            let isCaretInCell: Bool
-            if let caretLocation {
-                isCaretInCell = caretLocation >= cell.contentRange.location && caretLocation <= NSMaxRange(cell.contentRange)
-            } else {
-                isCaretInCell = false
-            }
+                let cellHitStart = cell.leadingSpacesRange?.location ?? cell.contentRange.location
+                let cellHitEnd = cell.trailingSpacesRange.map { NSMaxRange($0) } ?? NSMaxRange(cell.contentRange)
 
-            let isCellActive = isCaretInCell || hasCellSelection
-            guard !cell.text.isEmpty || isCellActive else { continue }
-
-            let alignment = colIdx < alignments.count ? alignments[colIdx] : .left
-            let trailingPad = isCellActive
-                ? max(cellHorizontalPadding, activeCellTrailingReserve)
-                : cellHorizontalPadding
-            let cellClipLeft = tableStartX + (CGFloat(colIdx) * equalColWidth) + cellHorizontalPadding
-            let cellClipWidth = max(10, equalColWidth - cellHorizontalPadding - trailingPad)
-
-            NSGraphicsContext.saveGraphicsState()
-            NSRect(x: cellClipLeft - 2, y: bandTopY, width: cellClipWidth + 4, height: bandHeight).clip()
-
-            if isHeaderRow {
-                let nsAlignment: NSTextAlignment = {
-                    switch alignment {
-                    case .left: return .left
-                    case .center: return .center
-                    case .right: return .right
+                let isCaretInCell: Bool
+                if let caretLocation {
+                    if colIdx < columnCount - 1 {
+                        isCaretInCell = caretLocation >= cellHitStart && caretLocation < cellHitEnd
+                    } else {
+                        isCaretInCell = caretLocation >= cellHitStart && caretLocation <= cellHitEnd
                     }
-                }()
-                let paraStyle = NSMutableParagraphStyle()
-                paraStyle.alignment = nsAlignment
-                paraStyle.lineBreakMode = .byWordWrapping
-
-                let displayAttr: NSMutableAttributedString
-                if isCellActive {
-                    displayAttr = NSMutableAttributedString(
-                        string: cell.text,
-                        attributes: [
-                            .font: font,
-                            .foregroundColor: textColor,
-                            .paragraphStyle: paraStyle
-                        ]
-                    )
                 } else {
-                    displayAttr = NSMutableAttributedString(attributedString: cell.renderedAttributedText)
-                    let fullRange = NSRange(location: 0, length: displayAttr.length)
-                    displayAttr.addAttribute(.paragraphStyle, value: paraStyle, range: fullRange)
-                    displayAttr.enumerateAttribute(.link, in: fullRange, options: []) { linkValue, subRange, _ in
-                        displayAttr.addAttribute(
+                    isCaretInCell = false
+                }
+
+                let isCellActive = isCaretInCell || hasCellSelection
+                guard !cell.text.isEmpty || isCellActive else { continue }
+
+                let alignment = colIdx < alignments.count ? alignments[colIdx] : .left
+                let trailingPad = isCellActive
+                    ? max(cellHorizontalPadding, activeCellTrailingReserve)
+                    : cellHorizontalPadding
+                let cellClipLeft = tableStartX + (CGFloat(colIdx) * equalColWidth) + cellHorizontalPadding
+                let cellClipWidth = max(10, equalColWidth - cellHorizontalPadding - trailingPad)
+
+                NSGraphicsContext.saveGraphicsState()
+                NSRect(x: cellClipLeft - 2, y: bandTopY, width: cellClipWidth + 4, height: bandHeight).clip()
+
+                if isHeaderRow {
+                    let nsAlignment: NSTextAlignment = {
+                        switch alignment {
+                        case .left: return .left
+                        case .center: return .center
+                        case .right: return .right
+                        }
+                    }()
+                    let paraStyle = NSMutableParagraphStyle()
+                    paraStyle.alignment = nsAlignment
+                    paraStyle.lineBreakMode = .byWordWrapping
+
+                    let displayAttr: NSMutableAttributedString
+                    if isCellActive {
+                        displayAttr = NSMutableAttributedString(
+                            string: cell.text,
+                            attributes: [
+                                .font: font,
+                                .foregroundColor: textColor,
+                                .paragraphStyle: paraStyle
+                            ]
+                        )
+                    } else {
+                        displayAttr = NSMutableAttributedString(attributedString: cell.renderedAttributedText)
+                        let fullRange = NSRange(location: 0, length: displayAttr.length)
+                        displayAttr.addAttribute(.paragraphStyle, value: paraStyle, range: fullRange)
+                        displayAttr.enumerateAttribute(.link, in: fullRange, options: []) { linkValue, subRange, _ in
+                            displayAttr.addAttribute(
+                                .foregroundColor,
+                                value: linkValue == nil ? textColor : ValentinePalette.linkNS,
+                                range: subRange
+                            )
+                        }
+                    }
+
+                    let textBounds = displayAttr.boundingRect(
+                        with: NSSize(width: cellClipWidth, height: CGFloat.greatestFiniteMagnitude),
+                        options: [.usesLineFragmentOrigin, .usesFontLeading]
+                    )
+                    let textHeight = max(lineHeight, ceil(textBounds.height))
+                    let drawY = bandTopY + max(0, (bandHeight - textHeight) / 2.0)
+                    let drawRect = NSRect(x: cellClipLeft, y: drawY, width: cellClipWidth, height: textHeight)
+
+                    if isCellActive {
+                        let helper = makeWrappedCellLayoutHelper(
+                            attributedText: displayAttr,
+                            containerWidth: cellClipWidth
+                        )
+
+                        if hasCellSelection {
+                            let localStart = max(0, cellSelection.location - cell.contentRange.location)
+                            let localLen = min(cellSelection.length, max(0, nsCellText.length - localStart))
+                            let selCharRange = NSRange(location: localStart, length: localLen)
+                            let selGlyphRange = helper.layoutManager.glyphRange(forCharacterRange: selCharRange, actualCharacterRange: nil)
+                            helper.layoutManager.enumerateEnclosingRects(
+                                forGlyphRange: selGlyphRange,
+                                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                                in: helper.textContainer
+                            ) { rect, _ in
+                                let highlightRect = NSRect(
+                                    x: drawRect.minX + rect.minX - 1.5,
+                                    y: drawRect.minY + rect.minY,
+                                    width: rect.width + 3,
+                                    height: rect.height
+                                )
+                                let path = NSBezierPath(roundedRect: highlightRect, xRadius: 3, yRadius: 3)
+                                ValentinePalette.selectionFillNS.setFill()
+                                path.fill()
+                            }
+                        }
+
+                        displayAttr.draw(with: drawRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
+
+                        if isCaretInCell, let caretLocation {
+                            let localOffset = max(0, min(caretLocation - cell.contentRange.location, nsCellText.length))
+                            let caretRect = wrappedCaretRect(
+                                atLocalOffset: localOffset,
+                                helper: helper,
+                                drawRect: drawRect,
+                                alignment: alignment,
+                                lineHeight: lineHeight
+                            )
+                            caretColor.setFill()
+                            caretRect.fill()
+                        }
+                    } else if displayAttr.length > 0 {
+                        displayAttr.draw(with: drawRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
+                    }
+
+                    NSGraphicsContext.restoreGraphicsState()
+                    continue
+                }
+
+                let drawY = bandTopY + max(0, (bandHeight - lineHeight) / 2.0)
+
+                if isCellActive {
+                    let rawAttrs: [NSAttributedString.Key: Any] = [
+                        .font: font,
+                        .foregroundColor: textColor
+                    ]
+                    let fullRawWidth = nsCellText.length > 0 ? nsCellText.size(withAttributes: rawAttrs).width : 0
+
+                    let rawCaretOffset: Int
+                    if let caretLocation {
+                        rawCaretOffset = max(0, min(caretLocation - cell.contentRange.location, nsCellText.length))
+                    } else if let dragFocus = TableRenderer.activeDragFocusLocation,
+                              dragFocus >= cell.contentRange.location,
+                              dragFocus <= NSMaxRange(cell.contentRange) {
+                        rawCaretOffset = dragFocus - cell.contentRange.location
+                    } else {
+                        rawCaretOffset = max(0, min(NSMaxRange(cellSelection) - cell.contentRange.location, nsCellText.length))
+                    }
+
+                    let caretOffsetX = rawCaretOffset > 0
+                        ? (nsCellText.substring(to: rawCaretOffset) as NSString).size(withAttributes: rawAttrs).width
+                        : 0
+
+                    let scrollX = cellHorizontalScrollOffset(
+                        caretOffsetX: caretOffsetX,
+                        contentWidth: fullRawWidth,
+                        cellClipWidth: cellClipWidth
+                    )
+
+                    let baseDrawX = (fullRawWidth <= cellClipWidth)
+                        ? alignedTextStartX(
+                            tableStartX: tableStartX,
+                            colIdx: colIdx,
+                            equalColWidth: equalColWidth,
+                            textWidth: fullRawWidth,
+                            alignment: alignment,
+                            reserveTrailingHandle: true
+                        )
+                        : (cellClipLeft - scrollX)
+
+                    if hasCellSelection {
+                        let localStart = max(0, cellSelection.location - cell.contentRange.location)
+                        let localLen = min(cellSelection.length, max(0, nsCellText.length - localStart))
+                        let startX = localStart > 0
+                            ? (nsCellText.substring(to: localStart) as NSString).size(withAttributes: rawAttrs).width
+                            : 0
+                        let selWidth = localLen > 0
+                            ? (nsCellText.substring(with: NSRange(location: localStart, length: localLen)) as NSString).size(withAttributes: rawAttrs).width
+                            : 0
+
+                        if selWidth > 0 {
+                            let highlightRect = NSRect(
+                                x: baseDrawX + startX - 1.5,
+                                y: drawY,
+                                width: selWidth + 3,
+                                height: lineHeight
+                            )
+                            let highlightPath = NSBezierPath(roundedRect: highlightRect, xRadius: 3, yRadius: 3)
+                            ValentinePalette.selectionFillNS.setFill()
+                            highlightPath.fill()
+                        }
+                    }
+
+                    if nsCellText.length > 0 {
+                        nsCellText.draw(at: NSPoint(x: baseDrawX, y: drawY), withAttributes: rawAttrs)
+                    }
+
+                    if isCaretInCell {
+                        let caretX = max(cellClipLeft, min(baseDrawX + caretOffsetX, cellClipLeft + cellClipWidth - 1.5))
+                        let caretRect = NSRect(x: floor(caretX), y: drawY + 1, width: 1.5, height: max(12, lineHeight - 2))
+                        caretColor.setFill()
+                        caretRect.fill()
+                    }
+                } else {
+                    let textWidth = cell.text.isEmpty ? 0 : cell.renderedWidth
+                    let textDrawX = alignedTextStartX(
+                        tableStartX: tableStartX,
+                        colIdx: colIdx,
+                        equalColWidth: equalColWidth,
+                        textWidth: textWidth,
+                        alignment: alignment,
+                        reserveTrailingHandle: false
+                    )
+
+                    let styledCell = NSMutableAttributedString(attributedString: cell.renderedAttributedText)
+                    let fullCellRange = NSRange(location: 0, length: styledCell.length)
+                    styledCell.enumerateAttribute(.link, in: fullCellRange, options: []) { linkValue, subRange, _ in
+                        styledCell.addAttribute(
                             .foregroundColor,
                             value: linkValue == nil ? textColor : ValentinePalette.linkNS,
                             range: subRange
                         )
                     }
-                }
 
-                let textBounds = displayAttr.boundingRect(
-                    with: NSSize(width: cellClipWidth, height: CGFloat.greatestFiniteMagnitude),
-                    options: [.usesLineFragmentOrigin, .usesFontLeading]
-                )
-                let textHeight = max(lineHeight, ceil(textBounds.height))
-                let drawY = bandTopY + max(0, (bandHeight - textHeight) / 2.0)
-                let drawRect = NSRect(x: cellClipLeft, y: drawY, width: cellClipWidth, height: textHeight)
-
-                if isCellActive {
-                    let helper = makeWrappedCellLayoutHelper(
-                        attributedText: displayAttr,
-                        containerWidth: cellClipWidth
-                    )
-
-                    if hasCellSelection {
-                        let localStart = max(0, cellSelection.location - cell.contentRange.location)
-                        let localLen = min(cellSelection.length, max(0, nsCellText.length - localStart))
-                        let selCharRange = NSRange(location: localStart, length: localLen)
-                        let selGlyphRange = helper.layoutManager.glyphRange(forCharacterRange: selCharRange, actualCharacterRange: nil)
-                        helper.layoutManager.enumerateEnclosingRects(
-                            forGlyphRange: selGlyphRange,
-                            withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-                            in: helper.textContainer
-                        ) { rect, _ in
-                            let highlightRect = NSRect(
-                                x: drawRect.minX + rect.minX - 1.5,
-                                y: drawRect.minY + rect.minY,
-                                width: rect.width + 3,
-                                height: rect.height
-                            )
-                            let path = NSBezierPath(roundedRect: highlightRect, xRadius: 3, yRadius: 3)
-                            ValentinePalette.selectionFillNS.setFill()
-                            path.fill()
-                        }
+                    if styledCell.length > 0 {
+                        styledCell.draw(at: NSPoint(x: textDrawX, y: drawY))
                     }
-
-                    displayAttr.draw(with: drawRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
-
-                    if isCaretInCell, let caretLocation {
-                        let localOffset = max(0, min(caretLocation - cell.contentRange.location, nsCellText.length))
-                        let caretRect = wrappedCaretRect(
-                            atLocalOffset: localOffset,
-                            helper: helper,
-                            drawRect: drawRect,
-                            alignment: alignment,
-                            lineHeight: lineHeight
-                        )
-                        caretColor.setFill()
-                        caretRect.fill()
-                    }
-                } else if displayAttr.length > 0 {
-                    displayAttr.draw(with: drawRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
                 }
 
                 NSGraphicsContext.restoreGraphicsState()
-                continue
             }
-
-            let drawY = bandTopY + max(0, (bandHeight - lineHeight) / 2.0)
-
-            if isCellActive {
-                let rawAttrs: [NSAttributedString.Key: Any] = [
-                    .font: font,
-                    .foregroundColor: textColor
-                ]
-                let fullRawWidth = nsCellText.length > 0 ? nsCellText.size(withAttributes: rawAttrs).width : 0
-
-                let rawCaretOffset: Int
-                if let caretLocation {
-                    rawCaretOffset = max(0, min(caretLocation - cell.contentRange.location, nsCellText.length))
-                } else if let dragFocus = TableRenderer.activeDragFocusLocation,
-                          dragFocus >= cell.contentRange.location,
-                          dragFocus <= NSMaxRange(cell.contentRange) {
-                    rawCaretOffset = dragFocus - cell.contentRange.location
-                } else {
-                    rawCaretOffset = max(0, min(NSMaxRange(cellSelection) - cell.contentRange.location, nsCellText.length))
-                }
-
-                let caretOffsetX = rawCaretOffset > 0
-                    ? (nsCellText.substring(to: rawCaretOffset) as NSString).size(withAttributes: rawAttrs).width
-                    : 0
-
-                let scrollX = cellHorizontalScrollOffset(
-                    caretOffsetX: caretOffsetX,
-                    contentWidth: fullRawWidth,
-                    cellClipWidth: cellClipWidth
-                )
-
-                let baseDrawX = (fullRawWidth <= cellClipWidth)
-                    ? alignedTextStartX(
-                        tableStartX: tableStartX,
-                        colIdx: colIdx,
-                        equalColWidth: equalColWidth,
-                        textWidth: fullRawWidth,
-                        alignment: alignment,
-                        reserveTrailingHandle: true
-                    )
-                    : (cellClipLeft - scrollX)
-
-                if hasCellSelection {
-                    let localStart = max(0, cellSelection.location - cell.contentRange.location)
-                    let localLen = min(cellSelection.length, max(0, nsCellText.length - localStart))
-                    let startX = localStart > 0
-                        ? (nsCellText.substring(to: localStart) as NSString).size(withAttributes: rawAttrs).width
-                        : 0
-                    let selWidth = localLen > 0
-                        ? (nsCellText.substring(with: NSRange(location: localStart, length: localLen)) as NSString).size(withAttributes: rawAttrs).width
-                        : 0
-
-                    if selWidth > 0 {
-                        let highlightRect = NSRect(
-                            x: baseDrawX + startX - 1.5,
-                            y: drawY,
-                            width: selWidth + 3,
-                            height: lineHeight
-                        )
-                        let highlightPath = NSBezierPath(roundedRect: highlightRect, xRadius: 3, yRadius: 3)
-                        ValentinePalette.selectionFillNS.setFill()
-                        highlightPath.fill()
-                    }
-                }
-
-                if nsCellText.length > 0 {
-                    nsCellText.draw(at: NSPoint(x: baseDrawX, y: drawY), withAttributes: rawAttrs)
-                }
-
-                if isCaretInCell {
-                    let caretX = max(cellClipLeft, min(baseDrawX + caretOffsetX + 1, cellClipLeft + cellClipWidth))
-                    let caretRect = NSRect(x: round(caretX), y: drawY + 1, width: 1.5, height: max(12, lineHeight - 2))
-                    caretColor.setFill()
-                    caretRect.fill()
-                }
-            } else {
-                let textWidth = cell.text.isEmpty ? 0 : cell.renderedWidth
-                let textDrawX = alignedTextStartX(
-                    tableStartX: tableStartX,
-                    colIdx: colIdx,
-                    equalColWidth: equalColWidth,
-                    textWidth: textWidth,
-                    alignment: alignment,
-                    reserveTrailingHandle: false
-                )
-
-                let styledCell = NSMutableAttributedString(attributedString: cell.renderedAttributedText)
-                let fullCellRange = NSRange(location: 0, length: styledCell.length)
-                styledCell.enumerateAttribute(.link, in: fullCellRange, options: []) { linkValue, subRange, _ in
-                    styledCell.addAttribute(
-                        .foregroundColor,
-                        value: linkValue == nil ? textColor : ValentinePalette.linkNS,
-                        range: subRange
-                    )
-                }
-
-                if styledCell.length > 0 {
-                    styledCell.draw(at: NSPoint(x: textDrawX, y: drawY))
-                }
-            }
-
-            NSGraphicsContext.restoreGraphicsState()
         }
-    }
 
     // MARK: - Helpers de mise en page multi-ligne pour l'en-tête
 
