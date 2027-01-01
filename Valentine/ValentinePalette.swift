@@ -69,70 +69,70 @@ enum ValentinePalette {
         ColorPair(light: light, dark: dark).color
     }
 
-    // MARK: - Couleurs fondamentales Selenized officielles (Light / Dark)
+    // MARK: - Couleurs fondamentales Rosé Pine Dawn (Light) / Main (Dark)
 
-    // bg_0 : #FBF3DB en clair / #103C48 en sombre
+    // Base : #FAF4ED en clair / #191724 en sombre
     static let backgroundPair = ColorPair(
-        light: (251, 243, 219, 1.0),
-        dark:  (16, 60, 72, 1.0)
+        light: (250, 244, 237, 1.0),
+        dark:  (25, 23, 36, 1.0)
     )
     static var backgroundNS: NSColor { backgroundPair.nsColor }
 
-    // Signature Rouge Selenized (#D2212D / #FA5750)
+    // Signature Love (Rosé Pine) : #B4637A en clair / #EB6F92 en sombre
     static let olivettiRedPair = ColorPair(
-        light: (210, 33, 45, 1.0),
-        dark:  (250, 87, 80, 1.0)
+        light: (180, 99, 122, 1.0),
+        dark:  (235, 111, 146, 1.0)
     )
     static var olivettiRedNS: NSColor { olivettiRedPair.nsColor }
     static var olivettiRed: Color { olivettiRedPair.color }
 
-    // fg_0 : #53676D en clair / #ADBCBC en sombre
+    // Text : #575279 en clair / #E0DEF4 en sombre
     static let textPair = ColorPair(
-        light: (83, 103, 109, 1.0),
-        dark:  (173, 188, 188, 1.0)
+        light: (87, 82, 121, 1.0),
+        dark:  (224, 222, 244, 1.0)
     )
     static var textNS: NSColor { textPair.nsColor }
 
-    // Encre secondaire calibrée entre fg_0 et dim_0
+    // Subtle : #797593 en clair / #908CAA en sombre
     static let secondaryTextPair = ColorPair(
-        light: (112, 128, 130, 1.0),
-        dark:  (142, 162, 165, 1.0)
+        light: (121, 117, 147, 1.0),
+        dark:  (144, 140, 170, 1.0)
     )
     static var secondaryTextNS: NSColor { secondaryTextPair.nsColor }
 
-    // dim_0 : #909995 en clair / #72898F en sombre
+    // Muted : #9893A5 en clair / #6E6A86 en sombre
     static let syntaxPair = ColorPair(
-        light: (144, 153, 149, 1.0),
-        dark:  (114, 137, 143, 1.0)
+        light: (152, 147, 165, 1.0),
+        dark:  (110, 106, 134, 1.0)
     )
     static var syntaxNS: NSColor { syntaxPair.nsColor }
 
-    // fg_1 : #3A4D53 en clair / #CAD8D9 en sombre
+    // Encre accentuée : #403D52 en clair / #F2F0FF en sombre
     static let accentPair = ColorPair(
-        light: (58, 77, 83, 1.0),
-        dark:  (202, 216, 217, 1.0)
+        light: (64, 61, 82, 1.0),
+        dark:  (242, 240, 255, 1.0)
     )
     static var accentNS: NSColor { accentPair.nsColor }
 
     // MARK: - Tokens sémantiques : Sélection, Surlignage & Citations
 
-    // Sélection de texte (contrastée sur #FBF3DB et #103C48)
+    // Sélection de texte (Highlight Med teinté doux)
     static let selectionFillPair = ColorPair(
-        light: (0, 114, 212, 0.28),
-        dark:  (65, 199, 185, 0.38)
+        light: (215, 130, 126, 0.24),
+        dark:  (235, 188, 186, 0.28)
     )
     static var selectionFillNS: NSColor { selectionFillPair.nsColor }
 
-    // Surlignage ==texte== et <mark>
+    // Surlignage ==texte== et <mark> (Gold : #EA9D34 / #F6C177)
     static let highlightFillPair = ColorPair(
-        light: (219, 179, 45, 0.38),
-        dark:  (219, 179, 45, 0.34)
+        light: (234, 157, 52, 0.26),
+        dark:  (246, 193, 119, 0.28)
     )
     static var highlightFillNS: NSColor { highlightFillPair.nsColor }
 
     static let highlightTextPair = ColorPair(
-        light: (58, 77, 83, 1.0),
-        dark:  (251, 243, 219, 1.0)
+        light: (87, 82, 121, 1.0),
+        dark:  (250, 244, 237, 1.0)
     )
     static var highlightTextNS: NSColor { highlightTextPair.nsColor }
 
@@ -143,36 +143,36 @@ enum ValentinePalette {
 
     static let blockquoteBarPair = syntaxPair
     static var blockquoteBarNS: NSColor { blockquoteBarPair.nsColor }
-    
-    // Marqueurs de listes à puces et numérotées (niveau 1 à 6 -> couleurs H1 à H6)
-        static func listMarkerNS(forLevel level: Int) -> NSColor {
-            headingNS(for: min(max(1, level), 6))
-        }
 
-    // Liens Markdown (bleu Selenized identique au H6)
+    // Marqueurs de listes à puces et numérotées (niveau 1 à 6 -> couleurs H1 à H6)
+    static func listMarkerNS(forLevel level: Int) -> NSColor {
+        headingNS(for: min(max(1, level), 6))
+    }
+
+    // Liens Markdown (Foam : #56949F / #9CCFD8)
     static let linkPair = codeCallPair
     static var linkNS: NSColor { linkPair.nsColor }
 
     // MARK: - Blocs, surfaces & filets
 
-    // bg_1 : #ECE3CC en clair / #184956 en sombre
+    // Surface / Overlay : #F2E9E1 en clair / #1F1D2E en sombre
     static let codeFillPair = ColorPair(
-        light: (236, 227, 204, 0.92),
-        dark:  (24, 73, 86, 0.95)
+        light: (242, 233, 225, 0.94),
+        dark:  (31, 29, 46, 0.96)
     )
     static var codeFillNS: NSColor { codeFillPair.nsColor }
 
-    // fg_1 : #3A4D53 en clair / #CAD8D9 en sombre
+    // Text
     static let codeTextPair = ColorPair(
-        light: (58, 77, 83, 1.0),
-        dark:  (202, 216, 217, 1.0)
+        light: (87, 82, 121, 1.0),
+        dark:  (224, 222, 244, 1.0)
     )
     static var codeTextNS: NSColor { codeTextPair.nsColor }
 
-    // bg_2 : #D5CDB6 en clair / #2D5B69 en sombre
+    // Highlight Med : #DFDAD9 en clair / #403D52 en sombre
     static let borderPair = ColorPair(
-        light: (213, 205, 182, 1.0),
-        dark:  (45, 91, 105, 1.0)
+        light: (223, 218, 217, 1.0),
+        dark:  (64, 61, 82, 1.0)
     )
     static var borderNS: NSColor { borderPair.nsColor }
     static var ruleNS: NSColor { borderPair.nsColor }
@@ -180,31 +180,31 @@ enum ValentinePalette {
     // MARK: - Tableaux
 
     static let tableHeaderFillPair = ColorPair(
-        light: (236, 227, 204, 0.88),
-        dark:  (24, 73, 86, 0.90)
+        light: (242, 233, 225, 0.92),
+        dark:  (31, 29, 46, 0.94)
     )
     static var tableHeaderFillNS: NSColor { tableHeaderFillPair.nsColor }
 
     static let tableAlternatingRowPair = ColorPair(
-        light: (236, 227, 204, 0.45),
-        dark:  (24, 73, 86, 0.42)
+        light: (242, 233, 225, 0.48),
+        dark:  (31, 29, 46, 0.48)
     )
     static var tableAlternatingRowNS: NSColor { tableAlternatingRowPair.nsColor }
 
     static let tableInnerGridPair = ColorPair(
-        light: (213, 205, 182, 0.85),
-        dark:  (45, 91, 105, 0.85)
+        light: (223, 218, 217, 0.88),
+        dark:  (64, 61, 82, 0.88)
     )
     static var tableInnerGridNS: NSColor { tableInnerGridPair.nsColor }
 
-    // MARK: - Coloration syntaxique Selenized (accents CIELAB équilibrés)
+    // MARK: - Coloration syntaxique Rosé Pine Dawn / Main
 
-    static let codeAttributePair = ColorPair(light: (194, 93, 30, 1.0),  dark: (237, 134, 73, 1.0))  // Orange
-    static let codeStringPair    = ColorPair(light: (72, 145, 0, 1.0),   dark: (117, 185, 56, 1.0))  // Green
-    static let codeNumberPair    = ColorPair(light: (202, 72, 152, 1.0), dark: (242, 117, 190, 1.0)) // Magenta
-    static let codeTypePair      = ColorPair(light: (173, 137, 0, 1.0),  dark: (219, 179, 45, 1.0))  // Yellow
-    static let codeCallPair      = ColorPair(light: (0, 114, 212, 1.0),  dark: (70, 149, 247, 1.0))  // Blue
-    static let codePropertyPair  = ColorPair(light: (0, 156, 143, 1.0),  dark: (65, 199, 185, 1.0))  // Cyan
+    static let codeAttributePair = ColorPair(light: (215, 130, 126, 1.0), dark: (235, 188, 186, 1.0)) // Rose
+    static let codeStringPair    = ColorPair(light: (40, 105, 131, 1.0),  dark: (49, 116, 143, 1.0))  // Pine
+    static let codeNumberPair    = ColorPair(light: (144, 122, 169, 1.0), dark: (196, 167, 231, 1.0)) // Iris
+    static let codeTypePair      = ColorPair(light: (234, 157, 52, 1.0),  dark: (246, 193, 119, 1.0)) // Gold
+    static let codeCallPair      = ColorPair(light: (86, 148, 159, 1.0),  dark: (156, 207, 216, 1.0)) // Foam
+    static let codePropertyPair  = ColorPair(light: (180, 99, 122, 1.0),  dark: (235, 111, 146, 1.0)) // Love
 
     static var codeAttributeNS: NSColor { codeAttributePair.nsColor }
     static var codeStringNS: NSColor    { codeStringPair.nsColor }
@@ -215,17 +215,16 @@ enum ValentinePalette {
 
     // MARK: - Couleurs des titres H1 à H6
 
-
-        static func headingPair(for level: Int) -> ColorPair {
-            switch level {
-            case 1: return olivettiRedPair
-            case 2: return accentPair
-            case 3: return accentPair
-            case 4: return textPair
-            case 5: return secondaryTextPair
-            default: return secondaryTextPair
-            }
+    static func headingPair(for level: Int) -> ColorPair {
+        switch level {
+        case 1: return olivettiRedPair
+        case 2: return accentPair
+        case 3: return accentPair
+        case 4: return textPair
+        case 5: return secondaryTextPair
+        default: return secondaryTextPair
         }
+    }
 
     static func headingNS(for level: Int) -> NSColor {
         headingPair(for: level).nsColor
@@ -237,10 +236,10 @@ enum ValentinePalette {
 
     // MARK: - Interfaces SwiftUI (barre flottante, réglages, inspecteurs)
 
-    // Fond des panneaux latéraux : suit l'apparence système macOS (clair / sombre)
+    // Fond des panneaux latéraux : Surface (#F2E9E1 / #1F1D2E)
     static let sidebarBackgroundPair = ColorPair(
-        light: (236, 227, 204, 1.0),
-        dark:  (24, 73, 86, 1.0)
+        light: (242, 233, 225, 1.0),
+        dark:  (31, 29, 46, 1.0)
     )
     static var sidebarBackgroundNS: NSColor {
         NSColor(name: nil) { appearance in
@@ -261,16 +260,16 @@ enum ValentinePalette {
     }
 
     static let floatingBarBackground = dynamicColor(
-        light: NSColor(srgbRed: 236.0 / 255.0, green: 227.0 / 255.0, blue: 204.0 / 255.0, alpha: 0.96),
-        dark: NSColor(srgbRed: 24.0 / 255.0, green: 73.0 / 255.0, blue: 86.0 / 255.0, alpha: 0.96)
+        light: NSColor(srgbRed: 242.0 / 255.0, green: 233.0 / 255.0, blue: 225.0 / 255.0, alpha: 0.96),
+        dark: NSColor(srgbRed: 31.0 / 255.0, green: 29.0 / 255.0, blue: 46.0 / 255.0, alpha: 0.96)
     )
 
     static let floatingBarBorder = dynamicColor(
-        light: NSColor(srgbRed: 210.0 / 255.0, green: 33.0 / 255.0, blue: 45.0 / 255.0, alpha: 0.55),
-        dark: NSColor(srgbRed: 250.0 / 255.0, green: 87.0 / 255.0, blue: 80.0 / 255.0, alpha: 0.60)
+        light: NSColor(srgbRed: 180.0 / 255.0, green: 99.0 / 255.0, blue: 122.0 / 255.0, alpha: 0.55),
+        dark: NSColor(srgbRed: 235.0 / 255.0, green: 111.0 / 255.0, blue: 146.0 / 255.0, alpha: 0.60)
     )
 
-    /// Fond translucide natif macOS (floute ce qui est derrière la fenêtre, sans teinte Selenized)
+    /// Fond translucide natif macOS (floute ce qui est derrière la fenêtre, sans teinte)
     struct NativeSidebarBackground: NSViewRepresentable {
         func makeNSView(context: Context) -> NSVisualEffectView {
             let view = NSVisualEffectView()
@@ -403,3 +402,4 @@ extension View {
         )
     }
 }
+
