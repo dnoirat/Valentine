@@ -169,23 +169,21 @@ struct ValentineLeftSidebarView: View {
                             )
                         }
 
-                        Divider()
-
                         Menu {
-                            ForEach(ValentineWorkspaceSortOrder.allCases) { order in
-                                Button {
-                                    workspace.sortOrder = order
-                                } label: {
-                                    if workspace.sortOrder == order {
-                                        Label(order.title, systemImage: "checkmark")
-                                    } else {
-                                        Text(order.title)
-                                    }
-                                }
-                            }
-                        } label: {
-                            Label("Trier par", systemImage: "arrow.up.arrow.down")
-                        }
+                                                    Picker("Trier par", selection: $workspace.sortOrder) {
+                                                        ForEach(ValentineWorkspaceSortOrder.allCases) { order in
+                                                            Text(order.title).tag(order)
+                                                        }
+                                                    }
+                                                    .pickerStyle(.inline)
+                                                    .labelsHidden()
+
+                                                    Divider()
+
+                                                    Toggle("Dossiers en haut", isOn: $workspace.showFoldersFirst)
+                                                } label: {
+                                                    Label("Trier par", systemImage: "arrow.up.arrow.down")
+                                                }
 
                         Divider()
 

@@ -58,10 +58,18 @@ final class ValentineWorkspaceManager: ObservableObject {
         }
     }
 
+    @Published var showFoldersFirst: Bool {
+        didSet {
+            UserDefaults.standard.set(showFoldersFirst, forKey: showFoldersFirstKey)
+            refresh()
+        }
+    }
+
     private let bookmarkKey = "valentine.workspace.rootFolderBookmark"
     private let imgFolderHiddenKey = "valentine.workspace.isImgFolderHidden"
     private let showFileExtensionsKey = "valentine.workspace.showFileExtensions"
     private let sortOrderKey = "valentine.workspace.sortOrder"
+    private let showFoldersFirstKey = "valentine.workspace.showFoldersFirst"
 
     private let textExtensions: Set<String> = ["md", "markdown", "txt"]
     private static let exportedExtensions: Set<String> = ["html", "htm", "pdf"]
@@ -108,6 +116,10 @@ final class ValentineWorkspaceManager: ObservableObject {
 
         self.showFileExtensions = defaults.bool(forKey: showFileExtensionsKey)
 
+        self.showFoldersFirst = defaults.object(forKey: showFoldersFirstKey) != nil
+            ? defaults.bool(forKey: showFoldersFirstKey)
+            : true
+
         if let rawSort = defaults.string(forKey: sortOrderKey),
            let savedSort = ValentineWorkspaceSortOrder(rawValue: rawSort) {
             self.sortOrder = savedSort
@@ -152,13 +164,15 @@ final class ValentineWorkspaceManager: ObservableObject {
         let targetRoot = rootFolderURL
         let hideImg = isImgFolderHidden
         let currentSort = sortOrder
+        let foldersFirst = showFoldersFirst
 
         DispatchQueue.global(qos: .utility).async { [weak self] in
             guard let self else { return }
             let scanned = self.scanDirectory(
                 at: targetRoot,
                 hideImgFolder: hideImg,
-                sortOrder: currentSort
+                sortOrder: currentSort,
+                foldersFirst: foldersFirst
             )
             DispatchQueue.main.async {
                 guard self.rootFolderURL?.standardizedFileURL == targetRoot.standardizedFileURL else { return }
@@ -399,10 +413,32 @@ final class ValentineWorkspaceManager: ObservableObject {
         }
     }
 
+    private func sortNodes(
+        lhs: ValentineFileNode,
+        rhs: ValentineFileNode,
+        sortOrder: ValentineWorkspaceSortOrder
+    ) -> Bool {
+        switch sortOrder {
+        case .name:
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        case .creationDate:
+            if lhs.creationDate != rhs.creationDate {
+                return lhs.creationDate > rhs.creationDate
+            }
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        case .modificationDate:
+            if lhs.modificationDate != rhs.modificationDate {
+                return lhs.modificationDate > rhs.modificationDate
+            }
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+    }
+
     private func scanDirectory(
         at directoryURL: URL,
         hideImgFolder: Bool,
-        sortOrder: ValentineWorkspaceSortOrder
+        sortOrder: ValentineWorkspaceSortOrder,
+        foldersFirst: Bool
     ) -> [ValentineFileNode] {
         guard let contents = try? FileManager.default.contentsOfDirectory(
             at: directoryURL,
@@ -428,7 +464,8 @@ final class ValentineWorkspaceManager: ObservableObject {
                 let subItems = scanDirectory(
                     at: url,
                     hideImgFolder: hideImgFolder,
-                    sortOrder: sortOrder
+                    sortOrder: sortOrder,
+                    foldersFirst: foldersFirst
                 )
                 folders.append(
                     ValentineFileNode(
@@ -461,24 +498,14 @@ final class ValentineWorkspaceManager: ObservableObject {
             }
         }
 
-        folders.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        files.sort { lhs, rhs in
-            switch sortOrder {
-            case .name:
-                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-            case .creationDate:
-                if lhs.creationDate != rhs.creationDate {
-                    return lhs.creationDate > rhs.creationDate
-                }
-                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-            case .modificationDate:
-                if lhs.modificationDate != rhs.modificationDate {
-                    return lhs.modificationDate > rhs.modificationDate
-                }
-                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-            }
+        if foldersFirst {
+            folders.sort { sortNodes(lhs: $0, rhs: $1, sortOrder: sortOrder) }
+            files.sort { sortNodes(lhs: $0, rhs: $1, sortOrder: sortOrder) }
+            return folders + files
+        } else {
+            var combined = folders + files
+            combined.sort { sortNodes(lhs: $0, rhs: $1, sortOrder: sortOrder) }
+            return combined
         }
-
-        return folders + files
     }
 }
