@@ -801,22 +801,24 @@ final class MarkdownHighlighter {
         }
 
         // 7. Listes numérotées (1. , y compris imbriquées et dans une citation)
-        applyRegex(Self.numberedListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
-            let quotePrefixStr = nsText.substring(with: match.range(at: 1))
-            let quoteDepth = quotePrefixStr.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
-            let indentStr = nsText.substring(with: match.range(at: 2))
-            let expandedIndentCount = indentStr.reduce(into: 0) { count, ch in
-                count += (ch == "\t") ? 2 : 1
-            }
-            let listStyle = self.bulletListParagraphStyle(forIndentColumns: expandedIndentCount + 1, quoteDepth: quoteDepth)
+                applyRegex(Self.numberedListRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in
+                    let quotePrefixStr = nsText.substring(with: match.range(at: 1))
+                    let quoteDepth = quotePrefixStr.reduce(0) { $0 + ($1 == ">" ? 1 : 0) }
+                    let indentStr = nsText.substring(with: match.range(at: 2))
+                    let expandedIndentCount = indentStr.reduce(into: 0) { count, ch in
+                        count += (ch == "\t") ? 2 : 1
+                    }
+                    let indentLevel = max(0, expandedIndentCount / 2)
+                    let listStyle = self.bulletListParagraphStyle(forIndentColumns: expandedIndentCount + 1, quoteDepth: quoteDepth)
+                    let markerColor = (indentLevel == 0) ? ValentinePalette.olivettiRedNS : m.syntaxColor
 
-            textStorage.addAttribute(.paragraphStyle, value: listStyle, range: match.range)
-            textStorage.addAttribute(.foregroundColor, value: m.syntaxColor, range: match.range(at: 3))
+                    textStorage.addAttribute(.paragraphStyle, value: listStyle, range: match.range)
+                    textStorage.addAttribute(.foregroundColor, value: markerColor, range: match.range(at: 3))
 
-            if quoteDepth > 0 {
-                self.hideRange(match.range(at: 1), in: textStorage)
-            }
-        }
+                    if quoteDepth > 0 {
+                        self.hideRange(match.range(at: 1), in: textStorage)
+                    }
+                }
 
         // 8. Définitions de notes de bas de page ([^1]: note) et lignes de continuation indentées
         applyRegex(Self.footnoteDefRegex, in: text, searchRange: targetRange, excluding: excludedRanges) { match in

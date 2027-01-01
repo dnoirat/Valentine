@@ -1783,67 +1783,68 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
     }
 
     private func drawBulletMarkers(in dirtyRect: NSRect) {
-        guard let storage = textStorage,
-              let layoutManager,
-              let textContainer,
-              storage.length > 0 else {
-            return
-        }
+            guard let storage = textStorage,
+                  let layoutManager,
+                  let textContainer,
+                  storage.length > 0 else {
+                return
+            }
 
-        let snapshot = ValentineTypographySettings.shared.snapshot
-        let bulletColor = snapshot.accentColor
-        let origin = textContainerOrigin
+            let origin = textContainerOrigin
 
-        let visibleGlyphRange = layoutManager.glyphRange(
-            forBoundingRectWithoutAdditionalLayout: dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y),
-            in: textContainer
-        )
-        let visibleCharRange = layoutManager.characterRange(forGlyphRange: visibleGlyphRange, actualGlyphRange: nil)
-        guard visibleCharRange.length > 0 else { return }
-
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-
-        storage.enumerateAttribute(.valentineBulletLevel, in: visibleCharRange, options: []) { value, charRange, _ in
-            guard let level = value as? Int else { return }
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
-            guard glyphRange.length > 0 else { return }
-
-            let rect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
-            let centerX = origin.x + rect.midX
-            let centerY = origin.y + rect.midY
-            let size: CGFloat = 5.0
-            let markerRect = NSRect(
-                x: centerX - (size / 2.0),
-                y: centerY - (size / 2.0),
-                width: size,
-                height: size
+            let visibleGlyphRange = layoutManager.glyphRange(
+                forBoundingRectWithoutAdditionalLayout: dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y),
+                in: textContainer
             )
-            guard markerRect.insetBy(dx: -3, dy: -3).intersects(dirtyRect) else { return }
+            let visibleCharRange = layoutManager.characterRange(forGlyphRange: visibleGlyphRange, actualGlyphRange: nil)
+            guard visibleCharRange.length > 0 else { return }
 
-            switch level {
-            case 0:
-                bulletColor.setFill()
-                NSBezierPath(ovalIn: markerRect).fill()
-            case 1:
-                bulletColor.setFill()
-                NSBezierPath(rect: markerRect).fill()
-            case 2:
-                bulletColor.setStroke()
-                let circle = NSBezierPath(ovalIn: markerRect)
-                circle.lineWidth = 1.1
-                circle.stroke()
-            default:
-                bulletColor.setStroke()
-                let dash = NSBezierPath()
-                dash.lineWidth = 1.3
-                dash.move(to: NSPoint(x: centerX - 3.5, y: centerY))
-                dash.line(to: NSPoint(x: centerX + 3.5, y: centerY))
-                dash.stroke()
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+
+            storage.enumerateAttribute(.valentineBulletLevel, in: visibleCharRange, options: []) { value, charRange, _ in
+                guard let level = value as? Int else { return }
+                let glyphRange = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+                guard glyphRange.length > 0 else { return }
+
+                let rect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+                let centerX = origin.x + rect.midX
+                let centerY = origin.y + rect.midY
+                let size: CGFloat = 5.0
+                let markerRect = NSRect(
+                    x: centerX - (size / 2.0),
+                    y: centerY - (size / 2.0),
+                    width: size,
+                    height: size
+                )
+                guard markerRect.insetBy(dx: -3, dy: -3).intersects(dirtyRect) else { return }
+
+                // Rouge Olivetti pour le niveau 1, puis orange, jaune, vert, cyan, bleu Selenized
+                let bulletColor = ValentinePalette.headingNS(for: min(level + 1, 6))
+
+                switch level {
+                case 0:
+                    bulletColor.setFill()
+                    NSBezierPath(ovalIn: markerRect).fill()
+                case 1:
+                    bulletColor.setFill()
+                    NSBezierPath(rect: markerRect).fill()
+                case 2:
+                    bulletColor.setStroke()
+                    let circle = NSBezierPath(ovalIn: markerRect)
+                    circle.lineWidth = 1.1
+                    circle.stroke()
+                default:
+                    bulletColor.setStroke()
+                    let dash = NSBezierPath()
+                    dash.lineWidth = 1.3
+                    dash.move(to: NSPoint(x: centerX - 3.5, y: centerY))
+                    dash.line(to: NSPoint(x: centerX + 3.5, y: centerY))
+                    dash.stroke()
+                }
             }
         }
-    }
-
+    
     private func drawSearchHighlights(in dirtyRect: NSRect) {
         guard !searchHighlightRanges.isEmpty,
               let layoutManager,

@@ -143,6 +143,11 @@ enum ValentinePalette {
 
     static let blockquoteBarPair = syntaxPair
     static var blockquoteBarNS: NSColor { blockquoteBarPair.nsColor }
+    
+    // Marqueurs de listes à puces et numérotées (niveau 1 à 6 -> couleurs H1 à H6)
+        static func listMarkerNS(forLevel level: Int) -> NSColor {
+            headingNS(for: min(max(1, level), 6))
+        }
 
     // Liens Markdown (bleu Selenized identique au H6)
     static let linkPair = codeCallPair
@@ -210,16 +215,17 @@ enum ValentinePalette {
 
     // MARK: - Couleurs des titres H1 à H6
 
-    static func headingPair(for level: Int) -> ColorPair {
-        switch level {
-        case 1: return olivettiRedPair
-        case 2: return codeAttributePair
-        case 3: return codeTypePair
-        case 4: return codeStringPair
-        case 5: return codePropertyPair
-        default: return codeCallPair
+
+        static func headingPair(for level: Int) -> ColorPair {
+            switch level {
+            case 1: return olivettiRedPair
+            case 2: return accentPair
+            case 3: return accentPair
+            case 4: return textPair
+            case 5: return secondaryTextPair
+            default: return secondaryTextPair
+            }
         }
-    }
 
     static func headingNS(for level: Int) -> NSColor {
         headingPair(for: level).nsColor
