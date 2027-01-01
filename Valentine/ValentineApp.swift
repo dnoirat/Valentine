@@ -325,20 +325,20 @@ private struct ValentineEditorPaneContainer: View {
     let canPreviewActiveFile: Bool
     let onTogglePreviewMode: () -> Void
     let onToggleRawMode: () -> Void
-
+    
     @State private var scrollProgress: Double = 0
-
+    
     private var activeTextBinding: Binding<String> {
         Binding(
             get: { documentState.editorText },
             set: { documentState.updateTextFromEditor($0) }
         )
     }
-
+    
     private var isTextDocumentActive: Bool {
         documentState.activeFileURL != nil && !documentState.isActiveFileReadOnlyMedia
     }
-
+    
     var body: some View {
         ZStack(alignment: .topTrailing) {
             ValentineEditorView(
@@ -350,10 +350,10 @@ private struct ValentineEditorPaneContainer: View {
                 isRawModeEnabled: isRawModeEnabled,
                 scrollProgress: $scrollProgress
             )
-            .scrollEdgeEffectStyle(isFocusModeEnabled ? .hard : .soft, for: .top)
+            .scrollEdgeEffectStyle(.hard, for: .top)
             .opacity(isTextDocumentActive && !isPreviewModeEnabled ? 1 : 0)
             .allowsHitTesting(isTextDocumentActive && !isPreviewModeEnabled)
-
+            
             if isTextDocumentActive && isPreviewModeEnabled {
                 ValentineMarkdownPreviewView(
                     markdown: documentState.editorText,
@@ -367,7 +367,7 @@ private struct ValentineEditorPaneContainer: View {
                 .transition(.opacity)
                 .zIndex(15)
             }
-
+            
             if let activeURL = documentState.activeFileURL {
                 if documentState.isActiveFileImage {
                     ValentineImagePreviewView(imageURL: activeURL)
@@ -389,7 +389,22 @@ private struct ValentineEditorPaneContainer: View {
             } else {
                 ValentineEmptyEditorView()
             }
-
+            
+            if !isFocusModeEnabled {
+                LinearGradient(
+                    colors: [
+                        Color(nsColor: ValentinePalette.backgroundNS).opacity(0.72),
+                        Color(nsColor: ValentinePalette.backgroundNS).opacity(0.55),
+                        Color(nsColor: ValentinePalette.backgroundNS).opacity(0.50)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 52)
+                .allowsHitTesting(false)
+                .zIndex(30)
+            }
+            
             if !isFocusModeEnabled {
                 HStack(spacing: 8) {
                     ValentineTitlebarCircleButton(
@@ -399,7 +414,7 @@ private struct ValentineEditorPaneContainer: View {
                         helpText: isRawModeEnabled ? "Revenir à l'éditeur enrichi (⌘⌥R)" : "Afficher le texte brut (⌘⌥R)",
                         action: onToggleRawMode
                     )
-
+                    
                     ValentineTitlebarCircleButton(
                         systemImage: isPreviewModeEnabled ? "pencil" : "play.fill",
                         isActive: isPreviewModeEnabled,
@@ -575,17 +590,19 @@ struct ValentineMainView: View {
     }
 
     private func applyWindowAppearance() {
-        NSApp.appearance = nil
+        let targetAppearance = typography.effectiveAppearance
+        NSApp.appearance = targetAppearance
 
         guard let window = hostedWindow ?? NSApp.keyWindow else { return }
 
-        window.appearance = nil
-        window.contentView?.appearance = nil
-        window.backgroundColor = .windowBackgroundColor
+        window.appearance = targetAppearance
+        window.contentView?.appearance = targetAppearance
+        window.backgroundColor = ValentinePalette.backgroundNS
         window.isOpaque = true
+        window.titlebarAppearsTransparent = true
 
         if let titlebarView = window.standardWindowButton(.closeButton)?.superview?.superview {
-            titlebarView.appearance = nil
+            titlebarView.appearance = targetAppearance
             titlebarView.needsDisplay = true
         }
 
@@ -595,42 +612,43 @@ struct ValentineMainView: View {
     }
 
     private var splitWorkspaceView: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            ValentineLeftSidebarView(
-                activeFileURL: documentState.activeFileURL,
-                onSelectFile: { documentState.loadFile($0) },
-                onItemRenamed: { documentState.handleItemRenamed(from: $0, to: $1) },
-                onItemDeleted: { documentState.handleItemDeleted(at: $0) }
-            )
-        } detail: {
-            ValentineEditorPaneContainer(
-                documentState: documentState,
-                isFocusModeEnabled: isFocusModeEnabled,
-                isPreviewModeEnabled: isPreviewModeEnabled,
-                isRawModeEnabled: typography.isRawModeEnabled,
-                isRightSidebarPresented: isRightSidebarPresented,
-                canPreviewActiveFile: canPreviewActiveFile,
-                onTogglePreviewMode: { togglePreviewMode() },
-                onToggleRawMode: { toggleRawMode() }
-            )
-        }
-        .navigationTitle(documentState.activeFileURL?.lastPathComponent ?? "Valentine")
-        .inspector(isPresented: $isRightSidebarPresented) {
-            ValentineInspectorPaneContainer(documentState: documentState)
-        }
-        .toolbar {
-            if !isFocusModeEnabled {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        toggleRightSidebar()
-                    } label: {
-                        Image(systemName: "sidebar.right")
+            NavigationSplitView(columnVisibility: $columnVisibility) {
+                ValentineLeftSidebarView(
+                    activeFileURL: documentState.activeFileURL,
+                    onSelectFile: { documentState.loadFile($0) },
+                    onItemRenamed: { documentState.handleItemRenamed(from: $0, to: $1) },
+                    onItemDeleted: { documentState.handleItemDeleted(at: $0) }
+                )
+            } detail: {
+                ValentineEditorPaneContainer(
+                    documentState: documentState,
+                    isFocusModeEnabled: isFocusModeEnabled,
+                    isPreviewModeEnabled: isPreviewModeEnabled,
+                    isRawModeEnabled: typography.isRawModeEnabled,
+                    isRightSidebarPresented: isRightSidebarPresented,
+                    canPreviewActiveFile: canPreviewActiveFile,
+                    onTogglePreviewMode: { togglePreviewMode() },
+                    onToggleRawMode: { toggleRawMode() }
+                )
+            }
+            .navigationTitle(documentState.activeFileURL?.lastPathComponent ?? "Valentine")
+            .inspector(isPresented: $isRightSidebarPresented) {
+                ValentineInspectorPaneContainer(documentState: documentState)
+            }
+            .toolbar {
+                if !isFocusModeEnabled {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            toggleRightSidebar()
+                        } label: {
+                            Image(systemName: "sidebar.right")
+                        }
+                        .help(isRightSidebarPresented ? "Masquer l'inspecteur" : "Afficher l'inspecteur")
                     }
-                    .help(isRightSidebarPresented ? "Masquer l'inspecteur" : "Afficher l'inspecteur")
                 }
             }
+            .toolbarBackground(.hidden, for: .windowToolbar)
         }
-    }
 
     private func toggleLeftSidebar() {
         withAnimation(.easeInOut(duration: 0.18)) {
