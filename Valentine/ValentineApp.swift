@@ -33,6 +33,7 @@ extension Notification.Name {
     static let valentineEditorSelectionDidChange = Notification.Name("valentineEditorSelectionDidChange")
     static let valentineExportHTML = Notification.Name("valentineExportHTML")
     static let valentineExportPDF = Notification.Name("valentineExportPDF")
+    static let valentineExportTXT = Notification.Name("valentineExportTXT")
     static let valentineFormatTaskList = Notification.Name("valentineFormatTaskList")
     static let valentinePrintDocument = Notification.Name("valentinePrintDocument")
     static let valentineShowFind = Notification.Name("valentineShowFind")
@@ -724,97 +725,103 @@ private struct ValentineWorkspaceEventsModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content
-            .background(
-                ValentineWindowResolver { window in
-                    if hostedWindow !== window {
-                        hostedWindow = window
+            let base = content
+                .background(
+                    ValentineWindowResolver { window in
+                        if hostedWindow !== window {
+                            hostedWindow = window
+                        }
                     }
-                }
-            )
-            .onChange(of: documentState.activeFileURL) { _, _ in
-                if documentState.activeFileURL == nil || documentState.isActiveFileReadOnlyMedia {
-                    isPreviewModeEnabled = false
-                    isRawModeEnabled = false
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .valentineNewDocument)) { _ in
-                guard isTargetWindowActive else { return }
-                let window = hostedWindow ?? NSApp.keyWindow
-                documentState.createNewDocument(presentingWindow: window)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .valentineToggleLeftSidebar)) { _ in
-                guard isTargetWindowActive, !isFocusModeEnabled else { return }
-                onToggleLeftSidebar()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .valentineToggleRightSidebar)) { _ in
-                guard isTargetWindowActive, !isFocusModeEnabled else { return }
-                onToggleRightSidebar()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .valentineTogglePreview)) { _ in
-                guard isTargetWindowActive, canPreviewActiveFile else { return }
-                onTogglePreviewMode()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .valentineToggleRawMode)) { _ in
-                guard isTargetWindowActive, canPreviewActiveFile else { return }
-                onToggleRawMode()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .valentineNavigateToRange)) { _ in
-                if isPreviewModeEnabled {
-                    withAnimation(.easeInOut(duration: 0.16)) {
+                )
+                .onChange(of: documentState.activeFileURL) { _, _ in
+                    if documentState.activeFileURL == nil || documentState.isActiveFileReadOnlyMedia {
                         isPreviewModeEnabled = false
+                        isRawModeEnabled = false
                     }
                 }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .valentineToggleFocusMode)) { _ in
-                guard isTargetWindowActive else { return }
-                onSetFocusMode(!isFocusModeEnabled)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { notification in
-                guard let window = notification.object as? NSWindow,
-                      window == hostedWindow,
-                      isFocusModeEnabled else { return }
-                onRestoreLayoutAfterFocusMode()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .valentineExportHTML)) { _ in
-                guard let window = hostedWindow ?? NSApp.keyWindow,
-                      isTargetWindowActive,
-                      canPreviewActiveFile else { return }
-                ValentineDocumentExporter.shared.export(
-                    markdown: documentState.editorText,
-                    sourceURL: documentState.activeFileURL,
-                    format: .html,
-                    presentingWindow: window
-                )
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .valentineExportPDF)) { _ in
-                guard let window = hostedWindow ?? NSApp.keyWindow,
-                      isTargetWindowActive,
-                      canPreviewActiveFile else { return }
-                ValentineDocumentExporter.shared.export(
-                    markdown: documentState.editorText,
-                    sourceURL: documentState.activeFileURL,
-                    format: .pdf,
-                    presentingWindow: window
-                )
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .valentinePrintDocument)) { _ in
-                guard let window = hostedWindow ?? NSApp.keyWindow,
-                      isTargetWindowActive,
-                      canPreviewActiveFile else { return }
-                ValentineDocumentExporter.shared.printDocument(
-                    markdown: documentState.editorText,
-                    sourceURL: documentState.activeFileURL,
-                    presentingWindow: window
-                )
-            }
-            .onOpenURL { url in
-                documentState.loadFile(url)
-            }
-            .onDisappear {
-                documentState.flushFileSave(synchronous: true)
-            }
-    }
+                .onOpenURL { url in
+                    documentState.loadFile(url)
+                }
+                .onDisappear {
+                    documentState.flushFileSave(synchronous: true)
+                }
+
+            return applyNotifications(to: base)
+        }
+
+        @ViewBuilder
+        private func applyNotifications<Content: View>(to content: Content) -> some View {
+            content
+                .onReceive(NotificationCenter.default.publisher(for: .valentineNewDocument)) { _ in
+                    guard isTargetWindowActive else { return }
+                    let window = hostedWindow ?? NSApp.keyWindow
+                    documentState.createNewDocument(presentingWindow: window)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .valentineToggleLeftSidebar)) { _ in
+                    guard isTargetWindowActive, !isFocusModeEnabled else { return }
+                    onToggleLeftSidebar()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .valentineToggleRightSidebar)) { _ in
+                    guard isTargetWindowActive, !isFocusModeEnabled else { return }
+                    onToggleRightSidebar()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .valentineTogglePreview)) { _ in
+                    guard isTargetWindowActive, canPreviewActiveFile else { return }
+                    onTogglePreviewMode()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .valentineToggleRawMode)) { _ in
+                    guard isTargetWindowActive, canPreviewActiveFile else { return }
+                    onToggleRawMode()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .valentineNavigateToRange)) { _ in
+                    if isPreviewModeEnabled {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            isPreviewModeEnabled = false
+                        }
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .valentineToggleFocusMode)) { _ in
+                    guard isTargetWindowActive else { return }
+                    onSetFocusMode(!isFocusModeEnabled)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { notification in
+                    guard let window = notification.object as? NSWindow,
+                          window == hostedWindow,
+                          isFocusModeEnabled else { return }
+                    onRestoreLayoutAfterFocusMode()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .valentineExportHTML)) { _ in
+                    exportActiveDocument(format: .html)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .valentineExportPDF)) { _ in
+                    exportActiveDocument(format: .pdf)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .valentineExportTXT)) { _ in
+                    exportActiveDocument(format: .txt)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .valentinePrintDocument)) { _ in
+                    guard let window = hostedWindow ?? NSApp.keyWindow,
+                          isTargetWindowActive,
+                          canPreviewActiveFile else { return }
+                    ValentineDocumentExporter.shared.printDocument(
+                        markdown: documentState.editorText,
+                        sourceURL: documentState.activeFileURL,
+                        presentingWindow: window
+                    )
+                }
+        }
+
+        private func exportActiveDocument(format: ValentineExportFormat) {
+            guard let window = hostedWindow ?? NSApp.keyWindow,
+                  isTargetWindowActive,
+                  canPreviewActiveFile else { return }
+            ValentineDocumentExporter.shared.export(
+                markdown: documentState.editorText,
+                sourceURL: documentState.activeFileURL,
+                format: format,
+                presentingWindow: window
+            )
+        }
 }
 
 @main
@@ -916,6 +923,9 @@ private struct ValentineFileCommands: Commands {
                     NotificationCenter.default.post(name: .valentineExportPDF, object: nil)
                 }
                 .keyboardShortcut("e", modifiers: [.command, .option])
+                Button("Exporter en TXT…") {
+                                    NotificationCenter.default.post(name: .valentineExportTXT, object: nil)
+                                }
             }
         }
     }
