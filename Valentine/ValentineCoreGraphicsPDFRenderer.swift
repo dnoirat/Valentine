@@ -838,18 +838,18 @@ enum ValentineCoreGraphicsPDFRenderer {
     // MARK: - Mesure et rendu CoreText
 
     private static func measureTextHeight(_ attr: NSAttributedString, width: CGFloat) -> CGFloat {
-        guard attr.length > 0 else { return 0 }
-        let framesetter = CTFramesetterCreateWithAttributedString(attr)
-        let suggested = CTFramesetterSuggestFrameSizeWithConstraints(
-            framesetter,
-            CFRange(location: 0, length: attr.length),
-            nil,
-            CGSize(width: width, height: .greatestFiniteMagnitude),
-            nil
-        )
-        return ceil(suggested.height) + 1
-    }
+            guard attr.length > 0 else { return 0 }
+            let textStorage = NSTextStorage(attributedString: attr)
+            let layoutManager = NSLayoutManager()
+            let textContainer = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+            textContainer.lineFragmentPadding = 0
+            layoutManager.addTextContainer(textContainer)
+            textStorage.addLayoutManager(layoutManager)
 
+            layoutManager.ensureLayout(for: textContainer)
+            let used = layoutManager.usedRect(for: textContainer)
+            return ceil(used.height) + 1
+        }
     private static func drawText(_ attr: NSAttributedString, in rect: CGRect, context ctx: CGContext) {
         drawAttributedTextWithAppKit(attr, in: rect, context: ctx)
     }
@@ -865,42 +865,52 @@ enum ValentineCoreGraphicsPDFRenderer {
         ) {
             guard attr.length > 0 else { return }
             let ctx = cursor.context
-            let framesetter = CTFramesetterCreateWithAttributedString(attr)
-            var currentIndex = 0
-            let totalLength = attr.length
+            let textStorage = NSTextStorage(attributedString: attr)
+            let layoutManager = NSLayoutManager()
+            textStorage.addLayoutManager(layoutManager)
 
-            while currentIndex < totalLength {
+            var currentGlyphIndex = 0
+            let totalGlyphs = layoutManager.numberOfGlyphs
+
+            while currentGlyphIndex < totalGlyphs {
                 let availableHeight = cursor.y - contentBottomY
                 if availableHeight < 20 {
                     cursor.beginNewPage()
                     continue
                 }
 
-                let rect = CGRect(x: x, y: contentBottomY, width: width, height: availableHeight)
-                let path = CGPath(rect: rect, transform: nil)
-                let frame = CTFramesetterCreateFrame(
-                    framesetter,
-                    CFRange(location: currentIndex, length: totalLength - currentIndex),
-                    path,
-                    nil
-                )
-                let visibleRange = CTFrameGetVisibleStringRange(frame)
-                guard visibleRange.length > 0 else {
+                let textContainer = NSTextContainer(size: CGSize(width: width, height: availableHeight))
+                textContainer.lineFragmentPadding = 0
+                layoutManager.addTextContainer(textContainer)
+
+                let glyphRange = layoutManager.glyphRange(for: textContainer)
+                guard glyphRange.length > 0 else {
                     cursor.beginNewPage()
                     continue
                 }
 
                 let topY = cursor.y
-                let slice = attr.attributedSubstring(from: NSRange(location: visibleRange.location, length: visibleRange.length))
-                let usedHeight = measureTextHeight(slice, width: width)
-                let drawRect = CGRect(x: x, y: cursor.y - usedHeight, width: width, height: usedHeight)
+                let usedRect = layoutManager.usedRect(for: textContainer)
+                let usedHeight = ceil(usedRect.height) + 1
 
-                drawAttributedTextWithAppKit(slice, in: drawRect, context: ctx)
+                ctx.saveGState()
+                ctx.translateBy(x: x, y: cursor.y)
+                ctx.scaleBy(x: 1.0, y: -1.0)
+
+                let nsContext = NSGraphicsContext(cgContext: ctx, flipped: true)
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = nsContext
+
+                layoutManager.drawBackground(forGlyphRange: glyphRange, at: .zero)
+                layoutManager.drawGlyphs(forGlyphRange: glyphRange, at: .zero)
+
+                NSGraphicsContext.restoreGraphicsState()
+                ctx.restoreGState()
 
                 cursor.y -= usedHeight
-                currentIndex += visibleRange.length
+                currentGlyphIndex = NSMaxRange(glyphRange)
 
-                let isLastChunk = (currentIndex >= totalLength)
+                let isLastChunk = (currentGlyphIndex >= totalGlyphs)
                 if quoteDepth > 0 {
                     let barBottom = isLastChunk ? (cursor.y - (spaceAfter * 0.4)) : cursor.y
                     drawQuoteBars(depth: quoteDepth, topY: topY, bottomY: barBottom, in: ctx)
@@ -917,312 +927,311 @@ enum ValentineCoreGraphicsPDFRenderer {
     // MARK: - Formatage inline
 
     private static func makeStyledText(
-        _ raw: String,
-        baseFont: NSFont,
-        boldFont: NSFont,
-        italicFont: NSFont,
-        boldItalicFont: NSFont,
-        codeFont: NSFont,
-        baseColor: NSColor,
-        lineSpacing: CGFloat,
-        firstLineIndent: CGFloat = 0,
-        alignment: NSTextAlignment = .left,
-        hyphenationFactor: Float = 0.0,
-        footnoteNumbers: [String: Int]
-    ) -> NSAttributedString {
-        let pStyle = NSMutableParagraphStyle()
-        pStyle.lineSpacing = lineSpacing
-        pStyle.firstLineHeadIndent = firstLineIndent
-        pStyle.alignment = alignment
-        pStyle.lineBreakMode = .byWordWrapping
+            _ raw: String,
+            baseFont: NSFont,
+            boldFont: NSFont,
+            italicFont: NSFont,
+            boldItalicFont: NSFont,
+            codeFont: NSFont,
+            baseColor: NSColor,
+            lineSpacing: CGFloat,
+            firstLineIndent: CGFloat = 0,
+            alignment: NSTextAlignment = .left,
+            hyphenationFactor: Float = 0.0,
+            footnoteNumbers: [String: Int]
+        ) -> NSAttributedString {
+            let pStyle = NSMutableParagraphStyle()
+            pStyle.lineSpacing = lineSpacing
+            pStyle.firstLineHeadIndent = firstLineIndent
+            pStyle.alignment = alignment
+            pStyle.lineBreakMode = .byWordWrapping
+            pStyle.hyphenationFactor = hyphenationFactor
 
-        let baseAttrs: [NSAttributedString.Key: Any] = [
-            .font: baseFont,
-            .foregroundColor: baseColor,
-            .paragraphStyle: pStyle
-        ]
+            let baseAttrs: [NSAttributedString.Key: Any] = [
+                .font: baseFont,
+                .foregroundColor: baseColor,
+                .paragraphStyle: pStyle
+            ]
 
-        guard !raw.isEmpty else {
-            return NSAttributedString(string: "", attributes: baseAttrs)
-        }
+            guard !raw.isEmpty else {
+                return NSAttributedString(string: "", attributes: baseAttrs)
+            }
 
-        var protectedTokens: [NSAttributedString] = []
-        let tokenizedText = NSMutableString()
-        let nsRaw = raw as NSString
-        let length = nsRaw.length
-        var idx = 0
-        var inCode = false
-        var codeFenceLen = 0
-        let codeBuffer = NSMutableString()
+            var protectedTokens: [NSAttributedString] = []
+            let tokenizedText = NSMutableString()
+            let nsRaw = raw as NSString
+            let length = nsRaw.length
+            var idx = 0
+            var inCode = false
+            var codeFenceLen = 0
+            let codeBuffer = NSMutableString()
 
-        while idx < length {
-            let ch = nsRaw.character(at: idx)
+            while idx < length {
+                let ch = nsRaw.character(at: idx)
 
-            if ch == 96 { // '`'
-                var run = 1
-                while idx + run < length && nsRaw.character(at: idx + run) == 96 {
-                    run += 1
-                }
-                if !inCode {
-                    let remaining = nsRaw.substring(from: idx + run)
-                    if remaining.contains(String(repeating: "`", count: run)) {
-                        inCode = true
-                        codeFenceLen = run
-                        codeBuffer.setString("")
+                if ch == 96 { // '`'
+                    var run = 1
+                    while idx + run < length && nsRaw.character(at: idx + run) == 96 {
+                        run += 1
+                    }
+                    if !inCode {
+                        let remaining = nsRaw.substring(from: idx + run)
+                        if remaining.contains(String(repeating: "`", count: run)) {
+                            inCode = true
+                            codeFenceLen = run
+                            codeBuffer.setString("")
+                            idx += run
+                            continue
+                        }
+                    } else if run == codeFenceLen {
+                        inCode = false
+                        codeFenceLen = 0
+                        let codeAttr = NSAttributedString(
+                            string: codeBuffer as String,
+                            attributes: [
+                                .font: codeFont,
+                                .foregroundColor: accentColor,
+                                .backgroundColor: inlineCodeFill,
+                                .paragraphStyle: pStyle
+                            ]
+                        )
+                        let tokenIndex = protectedTokens.count
+                        protectedTokens.append(codeAttr)
+                        tokenizedText.append("\u{E000}\(tokenIndex)\u{E001}")
                         idx += run
                         continue
                     }
-                } else if run == codeFenceLen {
-                    inCode = false
-                    codeFenceLen = 0
-                    let codeAttr = NSAttributedString(
-                        string: codeBuffer as String,
-                        attributes: [
-                            .font: codeFont,
-                            .foregroundColor: accentColor,
-                            .backgroundColor: inlineCodeFill,
-                            .paragraphStyle: pStyle
-                        ]
-                    )
-                    let tokenIndex = protectedTokens.count
-                    protectedTokens.append(codeAttr)
-                    tokenizedText.append("\u{E000}\(tokenIndex)\u{E001}")
-                    idx += run
+                }
+
+                if inCode {
+                    codeBuffer.appendFormat("%C", ch)
+                    idx += 1
                     continue
                 }
+
+                if ch == 92 && idx + 1 < length { // '\'
+                    let nextCh = nsRaw.character(at: idx + 1)
+                    if isASCIIPunctuation(nextCh) {
+                        let escapedAttr = NSAttributedString(
+                            string: String(format: "%C", nextCh),
+                            attributes: baseAttrs
+                        )
+                        let tokenIndex = protectedTokens.count
+                        protectedTokens.append(escapedAttr)
+                        tokenizedText.append("\u{E000}\(tokenIndex)\u{E001}")
+                        idx += 2
+                        continue
+                    }
+                }
+
+                tokenizedText.appendFormat("%C", ch)
+                idx += 1
             }
 
             if inCode {
-                codeBuffer.appendFormat("%C", ch)
-                idx += 1
-                continue
+                tokenizedText.append(String(repeating: "`", count: codeFenceLen))
+                tokenizedText.append(codeBuffer as String)
             }
 
-            if ch == 92 && idx + 1 < length { // '\'
-                let nextCh = nsRaw.character(at: idx + 1)
-                if isASCIIPunctuation(nextCh) {
-                    let escapedAttr = NSAttributedString(
-                        string: String(format: "%C", nextCh),
-                        attributes: baseAttrs
-                    )
-                    let tokenIndex = protectedTokens.count
-                    protectedTokens.append(escapedAttr)
-                    tokenizedText.append("\u{E000}\(tokenIndex)\u{E001}")
-                    idx += 2
-                    continue
+            let workingText = tokenizedText as String
+            let attr = NSMutableAttributedString(string: workingText, attributes: baseAttrs)
+
+            func applyRegex(
+                _ regex: NSRegularExpression,
+                handler: (NSTextCheckingResult, NSMutableAttributedString) -> Void
+            ) {
+                let matches = regex.matches(in: attr.string, range: NSRange(location: 0, length: attr.length))
+                for match in matches.reversed() {
+                    handler(match, attr)
                 }
             }
 
-            tokenizedText.appendFormat("%C", ch)
-            idx += 1
-        }
+            if workingText.contains("<") {
+                let smallSubSupFont = makePDFFont(size: max(7.5, baseFont.pointSize - 3), weight: .regular)
 
-        if inCode {
-            tokenizedText.append(String(repeating: "`", count: codeFenceLen))
-            tokenizedText.append(codeBuffer as String)
-        }
+                applyRegex(htmlCommentRegex) { match, mutable in
+                    mutable.replaceCharacters(in: match.range, with: "")
+                }
 
-        let workingText = tokenizedText as String
-        let attr = NSMutableAttributedString(string: workingText, attributes: baseAttrs)
+                applyRegex(htmlBrRegex) { match, mutable in
+                    mutable.replaceCharacters(in: match.range, with: NSAttributedString(string: "\n", attributes: baseAttrs))
+                }
 
-        func applyRegex(
-            _ regex: NSRegularExpression,
-            handler: (NSTextCheckingResult, NSMutableAttributedString) -> Void
-        ) {
-            let matches = regex.matches(in: attr.string, range: NSRange(location: 0, length: attr.length))
-            for match in matches.reversed() {
-                handler(match, attr)
+                applyRegex(htmlKbdRegex) { match, mutable in
+                    let inner = (mutable.string as NSString).substring(with: match.range(at: 1))
+                    mutable.replaceCharacters(
+                        in: match.range,
+                        with: NSAttributedString(
+                            string: " \(inner) ",
+                            attributes: [
+                                .font: codeFont,
+                                .foregroundColor: inkColor,
+                                .backgroundColor: inlineCodeFill,
+                                .paragraphStyle: pStyle
+                            ]
+                        )
+                    )
+                }
+
+                applyRegex(htmlMarkRegex) { match, mutable in
+                    let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                    inner.addAttributes([
+                        .foregroundColor: inkColor,
+                        .backgroundColor: highlightFill
+                    ], range: NSRange(location: 0, length: inner.length))
+                    mutable.replaceCharacters(in: match.range, with: inner)
+                }
+
+                applyRegex(htmlSubRegex) { match, mutable in
+                    let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                    inner.addAttributes([
+                        .font: smallSubSupFont,
+                        .baselineOffset: -2.5
+                    ], range: NSRange(location: 0, length: inner.length))
+                    mutable.replaceCharacters(in: match.range, with: inner)
+                }
+
+                applyRegex(htmlSupRegex) { match, mutable in
+                    let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                    inner.addAttributes([
+                        .font: smallSubSupFont,
+                        .baselineOffset: 3.5
+                    ], range: NSRange(location: 0, length: inner.length))
+                    mutable.replaceCharacters(in: match.range, with: inner)
+                }
+
+                applyRegex(htmlDelRegex) { match, mutable in
+                    let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                    inner.addAttributes([
+                        .foregroundColor: secondaryColor,
+                        .strikethroughStyle: NSUnderlineStyle.single.rawValue
+                    ], range: NSRange(location: 0, length: inner.length))
+                    mutable.replaceCharacters(in: match.range, with: inner)
+                }
+
+                applyRegex(htmlUnderlineRegex) { match, mutable in
+                    let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                    inner.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(location: 0, length: inner.length))
+                    mutable.replaceCharacters(in: match.range, with: inner)
+                }
+
+                applyRegex(htmlResidualTagRegex) { match, mutable in
+                    mutable.replaceCharacters(in: match.range, with: "")
+                }
             }
-        }
 
-        if workingText.contains("<") {
-            let smallSubSupFont = makePDFFont(size: max(7.5, baseFont.pointSize - 3), weight: .regular)
-
-            applyRegex(htmlCommentRegex) { match, mutable in
-                mutable.replaceCharacters(in: match.range, with: "")
+            if workingText.contains("](") {
+                applyRegex(inlineLinkRegex) { match, mutable in
+                    let labelSub = mutable.attributedSubstring(from: match.range(at: 1))
+                    let styledLabel = NSMutableAttributedString(attributedString: labelSub)
+                    styledLabel.addAttributes([
+                        .foregroundColor: accentColor,
+                        .underlineStyle: NSUnderlineStyle.single.rawValue
+                    ], range: NSRange(location: 0, length: styledLabel.length))
+                    mutable.replaceCharacters(in: match.range, with: styledLabel)
+                }
             }
 
-            applyRegex(htmlBrRegex) { match, mutable in
-                mutable.replaceCharacters(in: match.range, with: NSAttributedString(string: "\n", attributes: baseAttrs))
-            }
-
-            applyRegex(htmlKbdRegex) { match, mutable in
-                let inner = (mutable.string as NSString).substring(with: match.range(at: 1))
-                mutable.replaceCharacters(
-                    in: match.range,
-                    with: NSAttributedString(
-                        string: " \(inner) ",
+            if workingText.contains("[^") {
+                applyRegex(inlineFootnoteRegex) { match, mutable in
+                    let id = (mutable.string as NSString).substring(with: match.range(at: 1))
+                    let num = footnoteNumbers[id] ?? 1
+                    let supFont = makePDFFont(size: max(8.0, baseFont.pointSize - 2), weight: .bold)
+                    let refAttr = NSAttributedString(
+                        string: "[\(num)]",
                         attributes: [
-                            .font: codeFont,
-                            .foregroundColor: inkColor,
-                            .backgroundColor: inlineCodeFill,
+                            .font: supFont,
+                            .foregroundColor: accentColor,
+                            .baselineOffset: 3,
                             .paragraphStyle: pStyle
                         ]
                     )
-                )
-            }
-
-            applyRegex(htmlMarkRegex) { match, mutable in
-                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
-                inner.addAttributes([
-                    .foregroundColor: inkColor,
-                    .backgroundColor: highlightFill
-                ], range: NSRange(location: 0, length: inner.length))
-                mutable.replaceCharacters(in: match.range, with: inner)
-            }
-
-            applyRegex(htmlSubRegex) { match, mutable in
-                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
-                inner.addAttributes([
-                    .font: smallSubSupFont,
-                    .baselineOffset: -2.5
-                ], range: NSRange(location: 0, length: inner.length))
-                mutable.replaceCharacters(in: match.range, with: inner)
-            }
-
-            applyRegex(htmlSupRegex) { match, mutable in
-                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
-                inner.addAttributes([
-                    .font: smallSubSupFont,
-                    .baselineOffset: 3.5
-                ], range: NSRange(location: 0, length: inner.length))
-                mutable.replaceCharacters(in: match.range, with: inner)
-            }
-
-            applyRegex(htmlDelRegex) { match, mutable in
-                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
-                inner.addAttributes([
-                    .foregroundColor: secondaryColor,
-                    .strikethroughStyle: NSUnderlineStyle.single.rawValue
-                ], range: NSRange(location: 0, length: inner.length))
-                mutable.replaceCharacters(in: match.range, with: inner)
-            }
-
-            applyRegex(htmlUnderlineRegex) { match, mutable in
-                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
-                inner.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(location: 0, length: inner.length))
-                mutable.replaceCharacters(in: match.range, with: inner)
-            }
-
-            applyRegex(htmlResidualTagRegex) { match, mutable in
-                mutable.replaceCharacters(in: match.range, with: "")
-            }
-        }
-
-        if workingText.contains("](") {
-            applyRegex(inlineLinkRegex) { match, mutable in
-                let labelSub = mutable.attributedSubstring(from: match.range(at: 1))
-                let styledLabel = NSMutableAttributedString(attributedString: labelSub)
-                styledLabel.addAttributes([
-                    .foregroundColor: accentColor,
-                    .underlineStyle: NSUnderlineStyle.single.rawValue
-                ], range: NSRange(location: 0, length: styledLabel.length))
-                mutable.replaceCharacters(in: match.range, with: styledLabel)
-            }
-        }
-
-        if workingText.contains("[^") {
-            applyRegex(inlineFootnoteRegex) { match, mutable in
-                let id = (mutable.string as NSString).substring(with: match.range(at: 1))
-                let num = footnoteNumbers[id] ?? 1
-                let supFont = makePDFFont(size: max(8.0, baseFont.pointSize - 2), weight: .bold)
-                let refAttr = NSAttributedString(
-                    string: "[\(num)]",
-                    attributes: [
-                        .font: supFont,
-                        .foregroundColor: accentColor,
-                        .baselineOffset: 3,
-                        .paragraphStyle: pStyle
-                    ]
-                )
-                mutable.replaceCharacters(in: match.range, with: refAttr)
-            }
-        }
-
-        if workingText.contains("***") || workingText.contains("___") {
-            applyRegex(inlineBoldItalicRegex) { match, mutable in
-                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 2)))
-                inner.addAttribute(.font, value: boldItalicFont, range: NSRange(location: 0, length: inner.length))
-                mutable.replaceCharacters(in: match.range, with: inner)
-            }
-        }
-
-        if workingText.contains("**") {
-            applyRegex(inlineBoldRegex) { match, mutable in
-                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
-                inner.addAttribute(.font, value: boldFont, range: NSRange(location: 0, length: inner.length))
-                mutable.replaceCharacters(in: match.range, with: inner)
-            }
-        }
-
-        if workingText.contains("*") || workingText.contains("_") {
-            applyRegex(inlineItalicRegex) { match, mutable in
-                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 2)))
-                inner.addAttribute(.font, value: italicFont, range: NSRange(location: 0, length: inner.length))
-                mutable.replaceCharacters(in: match.range, with: inner)
-            }
-        }
-
-        if workingText.contains("~~") {
-            applyRegex(inlineStrikeRegex) { match, mutable in
-                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
-                inner.addAttributes([
-                    .foregroundColor: secondaryColor,
-                    .strikethroughStyle: NSUnderlineStyle.single.rawValue
-                ], range: NSRange(location: 0, length: inner.length))
-                mutable.replaceCharacters(in: match.range, with: inner)
-            }
-        }
-
-        if workingText.contains("~") {
-            applyRegex(inlineUnderlineRegex) { match, mutable in
-                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
-                inner.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(location: 0, length: inner.length))
-                mutable.replaceCharacters(in: match.range, with: inner)
-            }
-        }
-
-        if workingText.contains("==") {
-            applyRegex(inlineHighlightRegex) { match, mutable in
-                let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
-                inner.addAttributes([
-                    .foregroundColor: inkColor,
-                    .backgroundColor: highlightFill
-                ], range: NSRange(location: 0, length: inner.length))
-                mutable.replaceCharacters(in: match.range, with: inner)
-            }
-        }
-            
-        if workingText.contains("#") {
-                  applyRegex(inlineTagRegex) { match, mutable in
-                      let rawTag = (mutable.string as NSString).substring(with: match.range)
-                      guard rawTag.hasPrefix("#"), match.range.length > 1 else { return }
-                      let hashRange = NSRange(location: match.range.location, length: 1)
-                      mutable.replaceCharacters(in: hashRange, with: "")
-                  }
-              }
-
-        pStyle.hyphenationFactor = hyphenationFactor
-
-              for (tokenIndex, replacement) in protectedTokens.enumerated() {
-            let token = "\u{E000}\(tokenIndex)\u{E001}"
-            while true {
-                let range = (attr.string as NSString).range(of: token)
-                guard range.location != NSNotFound else { break }
-
-                let surroundingAttrs = attr.attributes(at: range.location, effectiveRange: nil)
-                let finalReplacement = NSMutableAttributedString(attributedString: replacement)
-                let isCodeToken = (replacement.attribute(.font, at: 0, effectiveRange: nil) as? NSFont) == codeFont
-
-                if !isCodeToken {
-                    finalReplacement.addAttributes(surroundingAttrs, range: NSRange(location: 0, length: finalReplacement.length))
+                    mutable.replaceCharacters(in: match.range, with: refAttr)
                 }
-                attr.replaceCharacters(in: range, with: finalReplacement)
             }
-        }
 
-        return attr
-    }
+            if workingText.contains("***") || workingText.contains("___") {
+                applyRegex(inlineBoldItalicRegex) { match, mutable in
+                    let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 2)))
+                    inner.addAttribute(.font, value: boldItalicFont, range: NSRange(location: 0, length: inner.length))
+                    mutable.replaceCharacters(in: match.range, with: inner)
+                }
+            }
+
+            if workingText.contains("**") {
+                applyRegex(inlineBoldRegex) { match, mutable in
+                    let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                    inner.addAttribute(.font, value: boldFont, range: NSRange(location: 0, length: inner.length))
+                    mutable.replaceCharacters(in: match.range, with: inner)
+                }
+            }
+
+            if workingText.contains("*") || workingText.contains("_") {
+                applyRegex(inlineItalicRegex) { match, mutable in
+                    let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 2)))
+                    inner.addAttribute(.font, value: italicFont, range: NSRange(location: 0, length: inner.length))
+                    mutable.replaceCharacters(in: match.range, with: inner)
+                }
+            }
+
+            if workingText.contains("~~") {
+                applyRegex(inlineStrikeRegex) { match, mutable in
+                    let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                    inner.addAttributes([
+                        .foregroundColor: secondaryColor,
+                        .strikethroughStyle: NSUnderlineStyle.single.rawValue
+                    ], range: NSRange(location: 0, length: inner.length))
+                    mutable.replaceCharacters(in: match.range, with: inner)
+                }
+            }
+
+            if workingText.contains("~") {
+                applyRegex(inlineUnderlineRegex) { match, mutable in
+                    let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                    inner.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(location: 0, length: inner.length))
+                    mutable.replaceCharacters(in: match.range, with: inner)
+                }
+            }
+
+            if workingText.contains("==") {
+                applyRegex(inlineHighlightRegex) { match, mutable in
+                    let inner = NSMutableAttributedString(attributedString: mutable.attributedSubstring(from: match.range(at: 1)))
+                    inner.addAttributes([
+                        .foregroundColor: inkColor,
+                        .backgroundColor: highlightFill
+                    ], range: NSRange(location: 0, length: inner.length))
+                    mutable.replaceCharacters(in: match.range, with: inner)
+                }
+            }
+
+            if workingText.contains("#") {
+                applyRegex(inlineTagRegex) { match, mutable in
+                    let rawTag = (mutable.string as NSString).substring(with: match.range)
+                    guard rawTag.hasPrefix("#"), match.range.length > 1 else { return }
+                    let hashRange = NSRange(location: match.range.location, length: 1)
+                    mutable.replaceCharacters(in: hashRange, with: "")
+                }
+            }
+
+            for (tokenIndex, replacement) in protectedTokens.enumerated() {
+                let token = "\u{E000}\(tokenIndex)\u{E001}"
+                while true {
+                    let range = (attr.string as NSString).range(of: token)
+                    guard range.location != NSNotFound else { break }
+
+                    let surroundingAttrs = attr.attributes(at: range.location, effectiveRange: nil)
+                    let finalReplacement = NSMutableAttributedString(attributedString: replacement)
+                    let isCodeToken = (replacement.attribute(.font, at: 0, effectiveRange: nil) as? NSFont) == codeFont
+
+                    if !isCodeToken {
+                        finalReplacement.addAttributes(surroundingAttrs, range: NSRange(location: 0, length: finalReplacement.length))
+                    }
+                    attr.replaceCharacters(in: range, with: finalReplacement)
+                }
+            }
+
+            return attr
+        }
 
     private static func isASCIIPunctuation(_ ch: unichar) -> Bool {
         return (ch >= 33 && ch <= 47) ||

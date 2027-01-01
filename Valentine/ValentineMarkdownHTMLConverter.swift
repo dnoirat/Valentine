@@ -28,130 +28,164 @@ enum ValentineMarkdownHTMLConverter {
     )
     
     static func convert(
-        markdown: String,
-        documentTitle: String,
-        sourceFileURL: URL?,
-        headingFontFamily: ValentineHeadingFontFamily = ValentineTypographySettings.shared.headingFontFamily,
-        firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters,
-        isHyphenationEnabled: Bool = ValentineTypographySettings.shared.isHyphenationEnabled,
-        forceLightTheme: Bool = false
-    ) -> String {
-        let cleanedMarkdown = stripCommentsOutsideCode(in: markdown)
-            .replacingOccurrences(of: "<<", with: "«")
-            .replacingOccurrences(of: ">>", with: "»")
-        let lines = cleanedMarkdown
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .components(separatedBy: "\n")
-        
-        // Extraction des définitions de notes de bas de page (y compris multi-lignes indentées)
-        var definedOrder: [String] = []
-        var footnoteDefinitions: [String: String] = [:]
-        var bodyLines: [String] = []
-        
-        var fenceChar: Character?
-        var fenceLen = 0
-        var lineIndex = 0
-        while lineIndex < lines.count {
-            let line = lines[lineIndex]
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let fence = parseFenceOpener(trimmed) {
-                if let active = fenceChar {
-                    if fence.char == active && fence.length >= fenceLen && fence.info.isEmpty {
-                        fenceChar = nil
-                        fenceLen = 0
+            markdown: String,
+            documentTitle: String,
+            sourceFileURL: URL?,
+            headingFontFamily: ValentineHeadingFontFamily = ValentineTypographySettings.shared.headingFontFamily,
+            firstLineIndentCharacters: Int = ValentineTypographySettings.shared.firstLineIndentCharacters,
+            isHyphenationEnabled: Bool = ValentineTypographySettings.shared.isHyphenationEnabled,
+            forceLightTheme: Bool = false
+        ) -> String {
+            let cleanedMarkdown = stripCommentsOutsideCode(in: markdown)
+            let rawLines = cleanedMarkdown
+                .replacingOccurrences(of: "\r\n", with: "\n")
+                .components(separatedBy: "\n")
+            let lines = replaceGuillemetsOutsideCode(in: rawLines)
+
+            // Extraction des définitions de notes de bas de page (y compris multi-lignes indentées)
+            var definedOrder: [String] = []
+            var footnoteDefinitions: [String: String] = [:]
+            var bodyLines: [String] = []
+
+            var fenceChar: Character?
+            var fenceLen = 0
+            var lineIndex = 0
+            while lineIndex < lines.count {
+                let line = lines[lineIndex]
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if let fence = parseFenceOpener(trimmed) {
+                    if let active = fenceChar {
+                        if fence.char == active && fence.length >= fenceLen && fence.info.isEmpty {
+                            fenceChar = nil
+                            fenceLen = 0
+                        }
+                    } else {
+                        fenceChar = fence.char
+                        fenceLen = fence.length
                     }
-                } else {
-                    fenceChar = fence.char
-                    fenceLen = fence.length
+                    bodyLines.append(line)
+                    lineIndex += 1
+                    continue
                 }
+
+                if fenceChar == nil,
+                   let fnMatch = footnoteDefRegex.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) {
+                    let ns = line as NSString
+                    let id = ns.substring(with: fnMatch.range(at: 1))
+                    var parts: [String] = [ns.substring(with: fnMatch.range(at: 2))]
+                    lineIndex += 1
+
+                    while lineIndex < lines.count {
+                        let nextLine = lines[lineIndex]
+                        if nextLine.hasPrefix("  ") || nextLine.hasPrefix("\t") {
+                            parts.append(nextLine.trimmingCharacters(in: .whitespaces))
+                            lineIndex += 1
+                        } else if nextLine.trimmingCharacters(in: .whitespaces).isEmpty,
+                                  lineIndex + 1 < lines.count,
+                                  (lines[lineIndex + 1].hasPrefix("  ") || lines[lineIndex + 1].hasPrefix("\t")) {
+                            parts.append("")
+                            lineIndex += 1
+                        } else {
+                            break
+                        }
+                    }
+
+                    if footnoteDefinitions[id] == nil {
+                        definedOrder.append(id)
+                    }
+                    footnoteDefinitions[id] = parts.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+                    continue
+                }
+
                 bodyLines.append(line)
                 lineIndex += 1
-                continue
             }
-            
-            if fenceChar == nil,
-               let fnMatch = footnoteDefRegex.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) {
-                let ns = line as NSString
-                let id = ns.substring(with: fnMatch.range(at: 1))
-                var parts: [String] = [ns.substring(with: fnMatch.range(at: 2))]
-                lineIndex += 1
-                
-                while lineIndex < lines.count {
-                    let nextLine = lines[lineIndex]
-                    if nextLine.hasPrefix("  ") || nextLine.hasPrefix("\t") {
-                        parts.append(nextLine.trimmingCharacters(in: .whitespaces))
-                        lineIndex += 1
-                    } else if nextLine.trimmingCharacters(in: .whitespaces).isEmpty,
-                              lineIndex + 1 < lines.count,
-                              (lines[lineIndex + 1].hasPrefix("  ") || lines[lineIndex + 1].hasPrefix("\t")) {
-                        parts.append("")
-                        lineIndex += 1
-                    } else {
-                        break
-                    }
+
+            let fullBodyText = bodyLines.joined(separator: "\n")
+            let fullBodyNS = fullBodyText as NSString
+            var orderedFootnoteIDs: [String] = []
+            footnoteRefRegex.enumerateMatches(in: fullBodyText, range: NSRange(location: 0, length: fullBodyNS.length)) { match, _, _ in
+                guard let match else { return }
+                let id = fullBodyNS.substring(with: match.range(at: 1))
+                if !orderedFootnoteIDs.contains(id) {
+                    orderedFootnoteIDs.append(id)
                 }
-                
-                if footnoteDefinitions[id] == nil {
-                    definedOrder.append(id)
-                }
-                footnoteDefinitions[id] = parts.joined(separator: " ").trimmingCharacters(in: .whitespaces)
-                continue
             }
-            
-            bodyLines.append(line)
-            lineIndex += 1
-        }
-        
-        let fullBodyText = bodyLines.joined(separator: "\n")
-        let fullBodyNS = fullBodyText as NSString
-        var orderedFootnoteIDs: [String] = []
-        footnoteRefRegex.enumerateMatches(in: fullBodyText, range: NSRange(location: 0, length: fullBodyNS.length)) { match, _, _ in
-            guard let match else { return }
-            let id = fullBodyNS.substring(with: match.range(at: 1))
-            if !orderedFootnoteIDs.contains(id) {
+            for id in definedOrder where !orderedFootnoteIDs.contains(id) {
                 orderedFootnoteIDs.append(id)
             }
-        }
-        for id in definedOrder where !orderedFootnoteIDs.contains(id) {
-            orderedFootnoteIDs.append(id)
-        }
-        
-        var footnoteNumbers: [String: Int] = [:]
-        for (idx, id) in orderedFootnoteIDs.enumerated() {
-            footnoteNumbers[id] = idx + 1
-        }
-        
-        var bodyHTML = convertFragment(
-            lines: bodyLines,
-            footnoteNumbers: footnoteNumbers,
-            sourceFileURL: sourceFileURL
-        )
-        
-        if !orderedFootnoteIDs.isEmpty {
-            var notesHTML = "<section class=\"footnotes\">\n<hr>\n<ol>\n"
-            for id in orderedFootnoteIDs {
-                let defRaw = footnoteDefinitions[id] ?? ""
-                let defHTML = formatInline(defRaw, footnoteNumbers: footnoteNumbers)
-                let escapedID = escapeHTML(id)
-                notesHTML += "<li id=\"fn-\(escapedID)\">\(defHTML) <a href=\"#fnref-\(escapedID)\" class=\"footnote-backref\">↩</a></li>\n"
+
+            var footnoteNumbers: [String: Int] = [:]
+            for (idx, id) in orderedFootnoteIDs.enumerated() {
+                footnoteNumbers[id] = idx + 1
             }
-            notesHTML += "</ol>\n</section>"
-            if bodyHTML.isEmpty {
-                bodyHTML = notesHTML
-            } else {
-                bodyHTML += "\n\n" + notesHTML
+
+            var bodyHTML = convertFragment(
+                lines: bodyLines,
+                footnoteNumbers: footnoteNumbers,
+                sourceFileURL: sourceFileURL
+            )
+
+            if !orderedFootnoteIDs.isEmpty {
+                var notesHTML = "<section class=\"footnotes\">\n<hr>\n<ol>\n"
+                for id in orderedFootnoteIDs {
+                    let defRaw = footnoteDefinitions[id] ?? ""
+                    let defHTML = formatInline(defRaw, footnoteNumbers: footnoteNumbers)
+                    let escapedID = escapeHTML(id)
+                    notesHTML += "<li id=\"fn-\(escapedID)\">\(defHTML) <a href=\"#fnref-\(escapedID)\" class=\"footnote-backref\">↩</a></li>\n"
+                }
+                notesHTML += "</ol>\n</section>"
+                if bodyHTML.isEmpty {
+                    bodyHTML = notesHTML
+                } else {
+                    bodyHTML += "\n\n" + notesHTML
+                }
             }
+
+            return wrapInDocumentTemplate(
+                title: documentTitle,
+                bodyHTML: bodyHTML,
+                headingFontFamily: headingFontFamily,
+                firstLineIndentCharacters: firstLineIndentCharacters,
+                isHyphenationEnabled: isHyphenationEnabled,
+                forceLightTheme: forceLightTheme
+            )
         }
-        
-        return wrapInDocumentTemplate(
-            title: documentTitle,
-            bodyHTML: bodyHTML,
-            headingFontFamily: headingFontFamily,
-            firstLineIndentCharacters: firstLineIndentCharacters,
-            isHyphenationEnabled: isHyphenationEnabled,
-            forceLightTheme: forceLightTheme
-        )
-    }
+
+        private static func replaceGuillemetsOutsideCode(in lines: [String]) -> [String] {
+            var fenceChar: Character?
+            var fenceLen = 0
+            var result: [String] = []
+            result.reserveCapacity(lines.count)
+
+            for line in lines {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if let fence = parseFenceOpener(trimmed) {
+                    if let active = fenceChar {
+                        if fence.char == active && fence.length >= fenceLen && fence.info.isEmpty {
+                            fenceChar = nil
+                            fenceLen = 0
+                        }
+                    } else {
+                        fenceChar = fence.char
+                        fenceLen = fence.length
+                    }
+                    result.append(line)
+                    continue
+                }
+
+                if fenceChar != nil {
+                    result.append(line)
+                } else {
+                    result.append(
+                        line
+                            .replacingOccurrences(of: "<<", with: "«")
+                            .replacingOccurrences(of: ">>", with: "»")
+                    )
+                }
+            }
+            return result
+        }
     
     private static func parseFenceOpener(_ trimmedLine: String) -> (char: Character, length: Int, info: String)? {
         guard let first = trimmedLine.first, first == "`" || first == "~" else { return nil }

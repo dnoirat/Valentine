@@ -58,7 +58,7 @@ final class ValentinePDFPageCursor {
 
 enum ValentinePDFMarkdownParser {
     private static let headingRegex = try! NSRegularExpression(pattern: #"^(#{1,6})[ \t]+(.*)$"#)
-    private static let hrRegex = try! NSRegularExpression(pattern: #"^[ \t]*([-*_])(?:\s*\1){2,}[ \t]*$"#)
+    private static let hrRegex = try! NSRegularExpression(pattern: #"^[ \t]*(?:-(?:\s*-){3,}|([*_])(?:\s*\1){2,})[ \t]*$"#)
     private static let taskRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+\[([ xX])\][ \t]+(.*)$"#)
     private static let bulletRegex = try! NSRegularExpression(pattern: #"^([ \t]*)[-*+][ \t]+(.*)$"#)
     private static let numberedRegex = try! NSRegularExpression(pattern: #"^([ \t]*)(\d+\.)[ \t]+(.*)$"#)
@@ -82,9 +82,8 @@ enum ValentinePDFMarkdownParser {
         sourceFileURL: URL?
     ) -> (elements: [ValentinePDFDocumentElement], footnoteNumbers: [String: Int]) {
         let cleaned = stripCommentsOutsideAllFences(in: markdown)
-            .replacingOccurrences(of: "<<", with: "«")
-            .replacingOccurrences(of: ">>", with: "»")
-        let lines = cleaned.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        let rawLines = cleaned.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        let lines = replaceGuillemetsOutsideCode(in: rawLines)
 
         // Extraction des définitions de notes de bas de page (y compris multi-lignes indentées)
         var definedOrder: [String] = []
@@ -184,6 +183,41 @@ enum ValentinePDFMarkdownParser {
         }
 
         return (elements, footnoteNumbers)
+    }
+
+    private static func replaceGuillemetsOutsideCode(in lines: [String]) -> [String] {
+        var fenceChar: Character?
+        var fenceLen = 0
+        var result: [String] = []
+        result.reserveCapacity(lines.count)
+
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let fence = parseFenceOpener(trimmed) {
+                if let active = fenceChar {
+                    if fence.char == active && fence.length >= fenceLen && fence.info.isEmpty {
+                        fenceChar = nil
+                        fenceLen = 0
+                    }
+                } else {
+                    fenceChar = fence.char
+                    fenceLen = fence.length
+                }
+                result.append(line)
+                continue
+            }
+
+            if fenceChar != nil {
+                result.append(line)
+            } else {
+                result.append(
+                    line
+                        .replacingOccurrences(of: "<<", with: "«")
+                        .replacingOccurrences(of: ">>", with: "»")
+                )
+            }
+        }
+        return result
     }
 
     private static func parseBlockElements(
@@ -442,49 +476,27 @@ enum ValentinePDFMarkdownParser {
     }
 
     private static func stripCommentsOutsideAllFences(in markdown: String) -> String {
-        let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
-        var fenceChar: Character?
-        var fenceLen = 0
-        var insideFenceFlags: [Bool] = []
-        insideFenceFlags.reserveCapacity(lines.count)
+        let codeRanges = CodeBlockRenderer.findCodeBlockRanges(in: markdown)
+        let commentRegex = try! NSRegularExpression(pattern: #"%%[\s\S]*?%%"#)
+        let nsText = markdown as NSString
+        let fullRange = NSRange(location: 0, length: nsText.length)
 
-        for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let fence = parseFenceOpener(trimmed) {
-                if let active = fenceChar {
-                    insideFenceFlags.append(true)
-                    if fence.char == active && fence.length >= fenceLen && fence.info.isEmpty {
-                        fenceChar = nil
-                        fenceLen = 0
-                    }
-                } else {
-                    fenceChar = fence.char
-                    fenceLen = fence.length
-                    insideFenceFlags.append(true)
-                }
-            } else {
-                insideFenceFlags.append(fenceChar != nil)
+        var matchesToRemove: [NSRange] = []
+        commentRegex.enumerateMatches(in: markdown, options: [], range: fullRange) { match, _, _ in
+            guard let match else { return }
+            let insideCodeBlock = codeRanges.contains { NSIntersectionRange($0, match.range).length > 0 }
+            if !insideCodeBlock {
+                matchesToRemove.append(match.range)
             }
         }
 
-        var processedLines: [String] = []
-        processedLines.reserveCapacity(lines.count)
-        let commentRegex = try! NSRegularExpression(pattern: #"%%[^%\n]*%%"#)
-        for (idx, line) in lines.enumerated() {
-            if insideFenceFlags[idx] || !line.contains("%%") {
-                processedLines.append(line)
-            } else {
-                let ns = line as NSString
-                let cleaned = commentRegex.stringByReplacingMatches(
-                    in: line,
-                    options: [],
-                    range: NSRange(location: 0, length: ns.length),
-                    withTemplate: ""
-                )
-                processedLines.append(cleaned)
-            }
+        guard !matchesToRemove.isEmpty else { return markdown }
+
+        let mutable = NSMutableString(string: markdown)
+        for range in matchesToRemove.reversed() {
+            mutable.replaceCharacters(in: range, with: "")
         }
-        return processedLines.joined(separator: "\n")
+        return mutable as String
     }
 
     private static func isDefinitionStart(at index: Int, in lines: [String]) -> Bool {
@@ -615,3 +627,4 @@ enum ValentinePDFMarkdownParser {
         return nil
     }
 }
+
