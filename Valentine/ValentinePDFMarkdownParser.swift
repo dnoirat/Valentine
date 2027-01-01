@@ -627,4 +627,3 @@ enum ValentinePDFMarkdownParser {
         return nil
     }
 }
-

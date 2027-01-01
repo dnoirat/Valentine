@@ -364,6 +364,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
         context.coordinator.isSmartEllipsisEnabled = currentTypography.isSmartEllipsisEnabled
         context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
+        context.coordinator.highlighter.isParagraphFocusEnabled = currentTypography.isTypewriterScrollingEnabled
         
         textView.delegate = context.coordinator
         if let layoutManager = textView.layoutManager {
@@ -454,6 +455,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.isTypographicApostropheEnabled = currentTypography.isTypographicApostropheEnabled
         context.coordinator.isSmartEllipsisEnabled = currentTypography.isSmartEllipsisEnabled
         context.coordinator.isSmartEmDashEnabled = currentTypography.isSmartEmDashEnabled
+        context.coordinator.highlighter.isParagraphFocusEnabled = currentTypography.isTypewriterScrollingEnabled
         
         let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
         let rawModeChanged = textView.isRawModeEnabled != isRawModeEnabled
@@ -588,6 +590,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         private var appearanceCancellable: AnyCancellable?
         private var isApplyingTypographicSubstitution = false
         private var previousCaretLineRange: NSRange?
+        private var previousCaretParagraphRange: NSRange?
         private var lastHighlightedVisibleRange: NSRange?
         private var isHandlingTextChange = false
         
@@ -599,6 +602,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         ) {
             self.parent = parent
             self.highlighter = MarkdownHighlighter(typography: typography)
+            self.highlighter.isParagraphFocusEnabled = typography.isTypewriterScrollingEnabled
             self.fileURL = fileURL
             self.selectionOverlay = selectionOverlay
             self.isFrenchQuotesEnabled = typography.isFrenchQuotesEnabled
@@ -655,7 +659,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 
                 if let storage = textView.textStorage {
                     let highlightRange: NSRange
-                    if didUnfold {
+                    if didUnfold || self.highlighter.isParagraphFocusEnabled {
                         highlightRange = NSRange(location: 0, length: storage.length)
                     } else {
                         let highlightStart = max(0, safeLocation - 1_500)
@@ -872,6 +876,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         
         func resetForOpenedDocument() {
             previousCaretLineRange = nil
+            previousCaretParagraphRange = nil
             lastHighlightedVisibleRange = nil
             lastEditorEmittedText = nil
         }
@@ -977,44 +982,44 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
             }
             
             if selection.length == 0 {
-                            let snapshot = parent.typography.snapshot
-                            var typing = textView.typingAttributes
-                            let targetFont: NSFont
-                            var targetParagraphStyle: NSParagraphStyle?
-                            var targetBaselineOffset: CGFloat?
+                let snapshot = parent.typography.snapshot
+                var typing = textView.typingAttributes
+                let targetFont: NSFont
+                var targetParagraphStyle: NSParagraphStyle?
+                var targetBaselineOffset: CGFloat?
 
-                            if storage.length > 0 {
-                                let probeIndex = selection.location > 0 ? min(selection.location - 1, storage.length - 1) : 0
-                                if let lineFont = storage.attribute(.font, at: probeIndex, effectiveRange: nil) as? NSFont,
-                                   lineFont.pointSize > 1.0 {
-                                    targetFont = lineFont
-                                } else {
-                                    targetFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
-                                }
-                                targetParagraphStyle = storage.attribute(.paragraphStyle, at: probeIndex, effectiveRange: nil) as? NSParagraphStyle
-                                targetBaselineOffset = storage.attribute(.baselineOffset, at: probeIndex, effectiveRange: nil) as? CGFloat
-                            } else {
-                                targetFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
-                            }
+                if storage.length > 0 {
+                    let probeIndex = selection.location > 0 ? min(selection.location - 1, storage.length - 1) : 0
+                    if let lineFont = storage.attribute(.font, at: probeIndex, effectiveRange: nil) as? NSFont,
+                       lineFont.pointSize > 1.0 {
+                        targetFont = lineFont
+                    } else {
+                        targetFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
+                    }
+                    targetParagraphStyle = storage.attribute(.paragraphStyle, at: probeIndex, effectiveRange: nil) as? NSParagraphStyle
+                    targetBaselineOffset = storage.attribute(.baselineOffset, at: probeIndex, effectiveRange: nil) as? CGFloat
+                } else {
+                    targetFont = snapshot.bodyFont(size: snapshot.fontSize, weight: .regular)
+                }
 
-                            var didChangeTyping = false
-                            if (typing[.font] as? NSFont) != targetFont {
-                                typing[.font] = targetFont
-                                didChangeTyping = true
-                            }
-                            if let targetParagraphStyle, (typing[.paragraphStyle] as? NSParagraphStyle) != targetParagraphStyle {
-                                typing[.paragraphStyle] = targetParagraphStyle
-                                didChangeTyping = true
-                            }
-                            if let targetBaselineOffset, (typing[.baselineOffset] as? CGFloat) != targetBaselineOffset {
-                                typing[.baselineOffset] = targetBaselineOffset
-                                didChangeTyping = true
-                            }
+                var didChangeTyping = false
+                if (typing[.font] as? NSFont) != targetFont {
+                    typing[.font] = targetFont
+                    didChangeTyping = true
+                }
+                if let targetParagraphStyle, (typing[.paragraphStyle] as? NSParagraphStyle) != targetParagraphStyle {
+                    typing[.paragraphStyle] = targetParagraphStyle
+                    didChangeTyping = true
+                }
+                if let targetBaselineOffset, (typing[.baselineOffset] as? CGFloat) != targetBaselineOffset {
+                    typing[.baselineOffset] = targetBaselineOffset
+                    didChangeTyping = true
+                }
 
-                            if didChangeTyping {
-                                textView.typingAttributes = typing
-                            }
-                        }
+                if didChangeTyping {
+                    textView.typingAttributes = typing
+                }
+            }
             
             guard selection.length > 0, NSMaxRange(selection) <= storage.length else {
                 if selectionOverlay.activeFormats != ValentineSelectionFormats() {
@@ -1288,9 +1293,13 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 let nsText = textStorage.string as NSString
                 let safeLoc = min(max(0, selectedRange.location), nsText.length)
                 let currentLineRange = nsText.lineRange(for: NSRange(location: safeLoc, length: 0))
+                let currentParagraphRange = nsText.paragraphRange(for: NSRange(location: safeLoc, length: 0))
+
+                let paragraphChanged = previousCaretParagraphRange != currentParagraphRange
+                previousCaretParagraphRange = currentParagraphRange
 
                 var dirtyLineRange = currentLineRange
-                if didUnfold {
+                if didUnfold || (highlighter.isParagraphFocusEnabled && paragraphChanged) {
                     dirtyLineRange = NSRange(location: 0, length: textStorage.length)
                 } else if let prev = previousCaretLineRange, NSMaxRange(prev) <= nsText.length {
                     dirtyLineRange = NSUnionRange(dirtyLineRange, prev)
@@ -1321,6 +1330,7 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
                 textView.needsDisplay = true
             } else {
                 previousCaretLineRange = nil
+                previousCaretParagraphRange = nil
             }
 
             if let valentineTextView = textView as? ValentineTextView {
