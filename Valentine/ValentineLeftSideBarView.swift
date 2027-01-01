@@ -203,6 +203,13 @@ struct ValentineLeftSidebarView: View {
                             } label: {
                                 Label("PDF…", systemImage: "doc.fill")
                             }
+                            Button {
+                                if let fileURL = exportableActiveFileURL {
+                                        ValentineDocumentExporter.shared.exportFile(at: fileURL, format: .txt)
+                                }
+                            } label: {
+                                Label("TXT…", systemImage: "doc.plaintext")
+                            }
                         } label: {
                             Label("Exporter", systemImage: "square.and.arrow.up")
                         }
@@ -625,17 +632,20 @@ private struct ValentineFileRowView: View {
     }
 
     private var fileIconName: String {
-        if ValentineImageStore.isSupportedImageURL(node.url) {
-            return "photo"
+            if ValentineImageStore.isSupportedImageURL(node.url) {
+                return "photo"
+            }
+            if ValentineWorkspaceManager.isPDFFileURL(node.url) {
+                return "doc.fill"
+            }
+            if ValentineWorkspaceManager.isHTMLFileURL(node.url) {
+                return "doc.richtext"
+            }
+            if node.url.pathExtension.lowercased() == "txt" {
+                return "doc.plaintext"
+            }
+            return "doc.text"
         }
-        if ValentineWorkspaceManager.isPDFFileURL(node.url) {
-            return "doc.fill"
-        }
-        if ValentineWorkspaceManager.isHTMLFileURL(node.url) {
-            return "doc.richtext"
-        }
-        return "doc.text"
-    }
 
     private var rowAccentColor: Color {
         ValentinePalette.olivettiRed
@@ -748,6 +758,12 @@ private struct ValentineFileRowView: View {
                         ValentineDocumentExporter.shared.exportFile(at: node.url, format: .pdf)
                     } label: {
                         Label("PDF…", systemImage: "doc.fill")
+                    }
+
+                    Button {
+                        ValentineDocumentExporter.shared.exportFile(at: node.url, format: .txt)
+                    } label: {
+                        Label("TXT…", systemImage: "doc.plaintext")
                     }
                 } label: {
                     Label("Exporter", systemImage: "square.and.arrow.up")

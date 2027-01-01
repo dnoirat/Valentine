@@ -215,6 +215,7 @@ final class MarkdownHighlighter {
     }
 
     var isRawModeEnabled: Bool = false
+    var isPlainTextMode: Bool = false
     var isParagraphFocusEnabled: Bool = false
     private var typography: ValentineTypographySnapshot
     private var metrics: TypographyMetrics
@@ -268,7 +269,7 @@ final class MarkdownHighlighter {
             return
         }
 
-        if isRawModeEnabled {
+        if isRawModeEnabled || isPlainTextMode {
             let m = metrics
             textStorage.beginEditing()
             textStorage.setAttributes([

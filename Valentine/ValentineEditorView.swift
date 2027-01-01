@@ -404,8 +404,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         
         applyTypography(currentTypography, to: textView, in: scrollView)
         
-        textView.isRawModeEnabled = isRawModeEnabled
-        context.coordinator.highlighter.isRawModeEnabled = isRawModeEnabled
+        let effectiveRawMode = isRawModeEnabled || fileURL?.pathExtension.lowercased() == "txt"
+        textView.isRawModeEnabled = effectiveRawMode
+        context.coordinator.highlighter.isRawModeEnabled = effectiveRawMode
         
         textView.string = text
         if let storage = textView.textStorage {
@@ -458,8 +459,9 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         context.coordinator.highlighter.isParagraphFocusEnabled = currentTypography.isTypewriterScrollingEnabled
         
         let typographyChanged = context.coordinator.highlighter.updateTypography(currentTypography)
-        let rawModeChanged = textView.isRawModeEnabled != isRawModeEnabled
-        || context.coordinator.highlighter.isRawModeEnabled != isRawModeEnabled
+        let effectiveRawMode = isRawModeEnabled || fileURL?.pathExtension.lowercased() == "txt"
+        let rawModeChanged = textView.isRawModeEnabled != effectiveRawMode
+        || context.coordinator.highlighter.isRawModeEnabled != effectiveRawMode
         let appearanceChanged = textView.appearance?.name != currentTypography.appearance?.name
         || nsView.appearance?.name != currentTypography.appearance?.name
         
@@ -489,8 +491,8 @@ private struct ValentineEditorRepresentable: NSViewRepresentable {
         }
         
         if rawModeChanged {
-            textView.isRawModeEnabled = isRawModeEnabled
-            context.coordinator.highlighter.isRawModeEnabled = isRawModeEnabled
+            textView.isRawModeEnabled = effectiveRawMode
+            context.coordinator.highlighter.isRawModeEnabled = effectiveRawMode
         }
         
         if typographyChanged || appearanceChanged || rawModeChanged {
