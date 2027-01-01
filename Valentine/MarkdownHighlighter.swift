@@ -17,7 +17,7 @@ final class MarkdownHighlighter {
         options: [.anchorsMatchLines]
     )
     private static let hrRegex = try! NSRegularExpression(
-        pattern: #"^[ \t]*(?:>[ \t]*)*(?:-(?:\s*-){3,}|([*_])(?:\s*\1){2,})[ \t]*$"#,
+        pattern: #"^[ \t]*(?:>[ \t]*)*([-*_])(?:\s*\1){2,}[ \t]*$"#,
         options: [.anchorsMatchLines]
     )
     private static let bulletListRegex = try! NSRegularExpression(
