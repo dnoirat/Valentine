@@ -918,7 +918,7 @@ final class MarkdownHighlighter {
 
                 if closingPartRange.length > 0 {
                     let lastHiddenChar = NSRange(location: NSMaxRange(closingPartRange) - 1, length: 1)
-                    textStorage.addAttribute(.kern, value: 24.0, range: lastHiddenChar)
+                    textStorage.addAttribute(.kern, value: 15.0, range: lastHiddenChar)
                 }
 
                 if let url = URL(string: urlString) {
