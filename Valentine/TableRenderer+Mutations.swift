@@ -43,7 +43,8 @@ extension TableRenderer {
         for cell in currentRow.cells {
             let start = cell.leadingPipeRange?.location ?? cell.contentRange.location
             let end = cell.trailingPipeRange.map(NSMaxRange) ?? NSMaxRange(cell.contentRange)
-            if location >= start && location <= end {
+            let isLast = cell.columnIndex == table.columnCount - 1
+            if location >= start && (isLast ? location <= end : location < end) {
                 colIdx = cell.columnIndex
                 break
             }
@@ -159,6 +160,7 @@ extension TableRenderer {
             headers: headers,
             alignments: alignments,
             rows: rows,
+            quoteDepth: table.quoteDepth,
             trailingNewline: hasTrailingNewline
         )
 
@@ -205,15 +207,23 @@ extension TableRenderer {
         return serializeAlignedMarkdownTable(
             headers: headers,
             alignments: alignments,
-            rows: rows
+            rows: rows,
+            quoteDepth: table.quoteDepth
         )
+    }
+
+    private static func quotePrefix(for depth: Int) -> String {
+        let clamped = min(max(0, depth), 6)
+        return clamped > 0 ? String(repeating: "> ", count: clamped) : ""
     }
 
     private static func serializeAlignedMarkdownTable(
         headers: [String],
         alignments: [MarkdownTableBlock.ColumnAlignment],
-        rows: [[String]]
+        rows: [[String]],
+        quoteDepth: Int
     ) -> String {
+        let prefix = quotePrefix(for: quoteDepth)
         let colCount = headers.count
         var colWidths = Array(repeating: 3, count: colCount)
 
@@ -244,7 +254,7 @@ extension TableRenderer {
                 let align = col < alignments.count ? alignments[col] : .left
                 return " " + padCell(raw, width: colWidths[col], alignment: align) + " "
             }
-            return "|" + padded.joined(separator: "|") + "|"
+            return prefix + "|" + padded.joined(separator: "|") + "|"
         }
 
         let headerLine = formatRow(headers)
@@ -262,7 +272,7 @@ extension TableRenderer {
                 return " " + String(repeating: "-", count: dashes) + ": "
             }
         }
-        let separatorLine = "|" + separatorCells.joined(separator: "|") + "|"
+        let separatorLine = prefix + "|" + separatorCells.joined(separator: "|") + "|"
         let bodyLines = rows.map(formatRow)
 
         return ([headerLine, separatorLine] + bodyLines).joined(separator: "\n")
@@ -272,13 +282,16 @@ extension TableRenderer {
         headers: [String],
         alignments: [MarkdownTableBlock.ColumnAlignment],
         rows: [[String]],
+        quoteDepth: Int,
         trailingNewline: Bool
     ) -> String {
+        let prefix = quotePrefix(for: quoteDepth)
+
         func formatRow(_ cells: [String]) -> String {
             let formattedCells = cells.map { cell in
                 cell.isEmpty ? "  " : " \(cell) "
             }
-            return "|" + formattedCells.joined(separator: "|") + "|"
+            return prefix + "|" + formattedCells.joined(separator: "|") + "|"
         }
 
         let headerLine = formatRow(headers)
@@ -289,7 +302,7 @@ extension TableRenderer {
             case .right:  return " ---: "
             }
         }
-        let separatorLine = "|" + separatorCells.joined(separator: "|") + "|"
+        let separatorLine = prefix + "|" + separatorCells.joined(separator: "|") + "|"
         let bodyLines = rows.map(formatRow)
 
         let allLines = [headerLine, separatorLine] + bodyLines

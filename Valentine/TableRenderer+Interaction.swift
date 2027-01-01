@@ -146,14 +146,15 @@ extension TableRenderer {
             }
 
             var colIdx = 0
-            for cell in resolved.row.cells {
-                let start = cell.leadingPipeRange?.location ?? cell.contentRange.location
-                let end = cell.trailingPipeRange.map(NSMaxRange) ?? NSMaxRange(cell.contentRange)
-                if location >= start && location <= end {
-                    colIdx = cell.columnIndex
-                    break
-                }
-            }
+                        for cell in resolved.row.cells {
+                            let start = cell.leadingPipeRange?.location ?? cell.contentRange.location
+                            let end = cell.trailingPipeRange.map(NSMaxRange) ?? NSMaxRange(cell.contentRange)
+                            let isLast = cell.columnIndex == table.columnCount - 1
+                            if location >= start && (isLast ? location <= end : location < end) {
+                                colIdx = cell.columnIndex
+                                break
+                            }
+                        }
 
             let clampedCol = min(max(0, colIdx), max(0, table.columnCount - 1))
             let headerBottomY = (lineRects.first?.maxY ?? tableRect.minY) + origin.y
@@ -586,23 +587,24 @@ extension TableRenderer {
     }
 
     private static func cellSpanContaining(
-        location: Int,
-        in table: MarkdownTableBlock,
-        nsString: NSString
-    ) -> (cell: MarkdownTableBlock.CellSpan, isHeader: Bool)? {
-        guard let resolved = rowContaining(location: location, in: table, nsString: nsString) else {
-            return nil
-        }
-
-        for cell in resolved.row.cells {
-            let start = cell.leadingPipeRange?.location ?? cell.contentRange.location
-            let end = cell.trailingPipeRange.map(NSMaxRange) ?? NSMaxRange(cell.contentRange)
-            if location >= start && location <= end {
-                return (cell, resolved.isHeader)
+            location: Int,
+            in table: MarkdownTableBlock,
+            nsString: NSString
+        ) -> (cell: MarkdownTableBlock.CellSpan, isHeader: Bool)? {
+            guard let resolved = rowContaining(location: location, in: table, nsString: nsString) else {
+                return nil
             }
+
+            for cell in resolved.row.cells {
+                let start = cell.leadingPipeRange?.location ?? cell.contentRange.location
+                let end = cell.trailingPipeRange.map(NSMaxRange) ?? NSMaxRange(cell.contentRange)
+                let isLast = cell.columnIndex == table.columnCount - 1
+                if location >= start && (isLast ? location <= end : location < end) {
+                    return (cell, resolved.isHeader)
+                }
+            }
+            return resolved.row.cells.first.map { ($0, resolved.isHeader) }
         }
-        return resolved.row.cells.first.map { ($0, resolved.isHeader) }
-    }
 
     private static func wrappedCharacterOffset(
         at point: NSPoint,
