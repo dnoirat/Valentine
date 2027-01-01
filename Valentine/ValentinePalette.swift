@@ -86,12 +86,16 @@ enum ValentinePalette {
     static var olivettiRedNS: NSColor { olivettiRedPair.nsColor }
     static var olivettiRed: Color { olivettiRedPair.color }
 
-    // Text : #575279 en clair / #E0DEF4 en sombre
+    // Text officiel : #575279 en clair / #E0DEF4 en sombre
     static let textPair = ColorPair(
         light: (87, 82, 121, 1.0),
         dark:  (224, 222, 244, 1.0)
     )
     static var textNS: NSColor { textPair.nsColor }
+
+    // Encre accentuée alignée sur Text officiel
+    static let accentPair = textPair
+    static var accentNS: NSColor { accentPair.nsColor }
 
     // Subtle : #797593 en clair / #908CAA en sombre
     static let secondaryTextPair = ColorPair(
@@ -107,16 +111,9 @@ enum ValentinePalette {
     )
     static var syntaxNS: NSColor { syntaxPair.nsColor }
 
-    // Encre accentuée : #403D52 en clair / #F2F0FF en sombre
-    static let accentPair = ColorPair(
-        light: (64, 61, 82, 1.0),
-        dark:  (242, 240, 255, 1.0)
-    )
-    static var accentNS: NSColor { accentPair.nsColor }
-
     // MARK: - Tokens sémantiques : Sélection, Surlignage & Citations
 
-    // Sélection de texte (Highlight Med teinté doux)
+    // Sélection de texte (Rose teinté doux)
     static let selectionFillPair = ColorPair(
         light: (215, 130, 126, 0.24),
         dark:  (235, 188, 186, 0.28)
@@ -155,9 +152,9 @@ enum ValentinePalette {
 
     // MARK: - Blocs, surfaces & filets
 
-    // Surface / Overlay : #F2E9E1 en clair / #1F1D2E en sombre
+    // Surface : #FFFAF3 en clair / #1F1D2E en sombre
     static let codeFillPair = ColorPair(
-        light: (242, 233, 225, 0.94),
+        light: (255, 250, 243, 0.94),
         dark:  (31, 29, 46, 0.96)
     )
     static var codeFillNS: NSColor { codeFillPair.nsColor }
@@ -180,13 +177,13 @@ enum ValentinePalette {
     // MARK: - Tableaux
 
     static let tableHeaderFillPair = ColorPair(
-        light: (242, 233, 225, 0.92),
+        light: (255, 250, 243, 0.92),
         dark:  (31, 29, 46, 0.94)
     )
     static var tableHeaderFillNS: NSColor { tableHeaderFillPair.nsColor }
 
     static let tableAlternatingRowPair = ColorPair(
-        light: (242, 233, 225, 0.48),
+        light: (255, 250, 243, 0.48),
         dark:  (31, 29, 46, 0.48)
     )
     static var tableAlternatingRowNS: NSColor { tableAlternatingRowPair.nsColor }
@@ -236,9 +233,9 @@ enum ValentinePalette {
 
     // MARK: - Interfaces SwiftUI (barre flottante, réglages, inspecteurs)
 
-    // Fond des panneaux latéraux : Surface (#F2E9E1 / #1F1D2E)
+    // Fond des panneaux latéraux : Surface (#FFFAF3 / #1F1D2E)
     static let sidebarBackgroundPair = ColorPair(
-        light: (242, 233, 225, 1.0),
+        light: (255, 250, 243, 1.0),
         dark:  (31, 29, 46, 1.0)
     )
     static var sidebarBackgroundNS: NSColor {
@@ -260,7 +257,7 @@ enum ValentinePalette {
     }
 
     static let floatingBarBackground = dynamicColor(
-        light: NSColor(srgbRed: 242.0 / 255.0, green: 233.0 / 255.0, blue: 225.0 / 255.0, alpha: 0.96),
+        light: NSColor(srgbRed: 255.0 / 255.0, green: 250.0 / 255.0, blue: 243.0 / 255.0, alpha: 0.96),
         dark: NSColor(srgbRed: 31.0 / 255.0, green: 29.0 / 255.0, blue: 46.0 / 255.0, alpha: 0.96)
     )
 
