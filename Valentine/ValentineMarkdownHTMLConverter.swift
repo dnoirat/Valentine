@@ -1252,20 +1252,23 @@ enum ValentineMarkdownHTMLConverter {
                 margin: 0 auto;
               }
               h1, h2, h3, h4, h5, h6 {
-                \(headingTypo.headingFontRule)
-                line-height: 1.25;
-                margin: 1.5em 0 0.55em;
-                font-weight: 700;
-                color: var(--text);
-                hyphens: none;
-                -webkit-hyphens: none;
-              }
-              h1 { font-size: 40px; margin-top: 0; color: var(--h1, var(--text)); }
-              h2 { font-size: 32px; color: var(--h2, var(--text)); }
-              h3 { font-size: 28px; color: var(--h3, var(--text)); }
-              h4 { font-size: 24px; color: var(--h4, var(--text)); }
-              h5 { font-size: 20px; font-weight: 400; color: var(--h5, var(--secondary)); }
-              h6 { font-size: 18px; font-weight: 400; color: var(--h6, var(--secondary)); }
+                              \(headingTypo.headingFontRule)
+                              line-height: 1.2;
+                              margin: 0.9em 0 0.35em;
+                              font-weight: 700;
+                              color: var(--text);
+                              hyphens: none;
+                              -webkit-hyphens: none;
+                            }
+                            h1 + h2, h2 + h3, h3 + h4, h4 + h5, h5 + h6 {
+                              margin-top: 0.35em;
+                            }
+                            h1 { font-size: 40px; margin-top: 0; color: var(--h1, var(--text)); }
+                            h2 { font-size: 32px; color: var(--h2, var(--text)); }
+                            h3 { font-size: 28px; color: var(--h3, var(--text)); }
+                            h4 { font-size: 24px; color: var(--h4, var(--text)); }
+                            h5 { font-size: 20px; font-weight: 400; color: var(--h5, var(--secondary)); }
+                            h6 { font-size: 18px; font-weight: 400; color: var(--h6, var(--secondary)); }
             p {
                 margin: 0 0 1.1em;
                 text-indent: var(--first-line-indent, 0);
