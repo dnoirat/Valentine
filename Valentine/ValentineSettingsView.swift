@@ -151,7 +151,7 @@ struct ValentineSettingsView: View {
         .onAppear {
             syncSettingsWindowAppearance()
         }
-        .frame(width: 440, height: 560, alignment: .top)
+        .frame(width: 440, height: 610, alignment: .top)
     }
 
     private func syncSettingsWindowAppearance() {
@@ -519,6 +519,7 @@ private struct ValentineGeneralSettingsTab: View {
                         typography.paragraphSpacingPreset = .none
                         typography.columnWidthPreset = .sixtyFour
                         typography.firstLineIndentPreset = .none
+                        typography.isEyeComfortEnabled = false
                     }
                 } label: {
                                     HStack(spacing: 5) {
@@ -689,7 +690,6 @@ private struct ValentineEditorSettingsTab: View {
                         typography.isFormattingBarVisible = false
                         typography.isRawModeEnabled = false
                         typography.isTaskAutoSortEnabled = false
-                        typography.isEyeComfortEnabled = false
                     }
                 } label: {
                                     HStack(spacing: 5) {

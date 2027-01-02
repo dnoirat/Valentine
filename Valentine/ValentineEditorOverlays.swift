@@ -117,7 +117,7 @@ private struct ValentineFloatingChromeStyle {
         let accent = Color(nsColor: snapshot.accentColor)
         self.accentColor = accent
         self.fillColor = snapshot.floatingBarBackgroundColor
-        self.borderColor = snapshot.floatingBarBorderColor
+        self.borderColor = accent.opacity(0.9)
         self.textColor = Color(nsColor: snapshot.textColor)
         self.secondaryTextColor = Color(nsColor: snapshot.secondaryTextColor)
         self.hoverFillColor = accent

@@ -22,7 +22,7 @@ enum HorizontalRuleRenderer {
         let ruleWidth = textView.textContainer?.size.width ?? max(0, textView.bounds.width - (insetX * 2))
         guard ruleWidth > 0 else { return }
 
-        let ruleColor = ValentineTypographySettings.shared.snapshot.ruleColor
+        let ruleColor = ValentineTypographySettings.shared.snapshot.accentColor
 
         textStorage.enumerateAttribute(.valentineHorizontalRule, in: fullCharRange, options: []) { value, attrRange, _ in
             guard value as? Bool == true else { return }

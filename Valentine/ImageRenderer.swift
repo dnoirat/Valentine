@@ -50,7 +50,9 @@ enum ImageRenderer {
     static let minDisplayWidth: CGFloat = 120
     static let maxDisplayHeight: CGFloat = 460
     static let handleSize: CGFloat = 24
-    static let selectionBorderColor = ValentinePalette.olivettiRedNS
+    static var selectionBorderColor: NSColor {
+        NSColor.controlAccentColor
+    }
 
     private static let standaloneImageRegex = try! NSRegularExpression(
         pattern: #"^[ \t]*!\[([^\]]*)\]\(([^)\r\n]+)\)[ \t]*\r?$"#,

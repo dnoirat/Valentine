@@ -101,7 +101,7 @@ struct QuickHeadingJumpView: View {
                                     .background(
                                         RoundedRectangle(cornerRadius: 6)
                                             .fill(index == selectedIndex
-                                                  ? Color(nsColor: ValentinePalette.olivettiRedNS).opacity(0.16)
+                                                  ? Color(nsColor: ValentinePalette.olivettiRedNS).opacity(0.38)
                                                   : Color.clear)
                                     )
                                 }
@@ -140,10 +140,9 @@ struct QuickHeadingJumpView: View {
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(Color.primary.opacity(0.12), lineWidth: 0.5)
-        )
-        .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color(nsColor: ValentinePalette.olivettiRedNS).opacity(0.65), lineWidth: 1)
+                )        .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
         .onAppear {
             isSearchFocused = true
         }

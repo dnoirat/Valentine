@@ -416,13 +416,13 @@ struct ValentineFindReplaceBar: View {
                 } label: {
                     Text("Aa")
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(controller.isCaseSensitive ? activeAccent : .secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(controller.isCaseSensitive ? activeAccent.opacity(0.16) : Color.clear)
-                        )
+                        .foregroundStyle(controller.isCaseSensitive ? .primary : .secondary)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 3)
+                                                .background(
+                                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                        .fill(controller.isCaseSensitive ? activeAccent.opacity(0.38) : Color.clear)
+                                                )
                 }
                 .buttonStyle(.plain)
                 .help("Respecter la casse")
@@ -433,13 +433,13 @@ struct ValentineFindReplaceBar: View {
                     Text("ab")
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .underline(controller.isWholeWord)
-                        .foregroundStyle(controller.isWholeWord ? activeAccent : .secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(controller.isWholeWord ? activeAccent.opacity(0.16) : Color.clear)
-                        )
+                        .foregroundStyle(controller.isWholeWord ? .primary : .secondary)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 3)
+                                                .background(
+                                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                        .fill(controller.isWholeWord ? activeAccent.opacity(0.38) : Color.clear)
+                                                )
                 }
                 .buttonStyle(.plain)
                 .help("Mot entier")
@@ -535,6 +535,10 @@ struct ValentineFindReplaceBar: View {
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             }
         }
+        .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(activeAccent.opacity(0.65), lineWidth: 1)
+                )
         .shadow(color: .black.opacity(0.14), radius: 14, x: 0, y: 6)
     }
 }
