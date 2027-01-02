@@ -114,7 +114,7 @@ struct ValentineRightSidebarView: View {
                     } label: {
                         Image(systemName: tab.systemImage)
                             .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
-                            .foregroundStyle(isSelected ? themeAccentColor : .secondary)
+                            .foregroundStyle(isSelected ? .primary : .secondary)
                             .frame(maxWidth: .infinity)
                             .frame(height: 28)
                             .contentShape(Capsule())

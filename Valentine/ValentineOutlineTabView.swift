@@ -190,7 +190,7 @@ private struct ValentineHeadingRowView: View {
             HStack(spacing: 6) {
                 Text(node.title)
                     .font(.system(size: fontSize(for: node.level), weight: fontWeight(for: node.level, isActive: isActive)))
-                    .foregroundStyle(isActive ? rowAccentColor : .primary)
+                    .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 1)
@@ -262,14 +262,14 @@ private struct ValentineHeadingRowView: View {
     }
 
     private var backgroundColor: Color {
-        if isActive {
-            return rowAccentColor.opacity(0.11)
+            if isActive {
+                return rowAccentColor.opacity(0.38)
+            }
+            if isHovering {
+                return Color.primary.opacity(0.06)
+            }
+            return Color.clear
         }
-        if isHovering {
-            return Color.primary.opacity(0.06)
-        }
-        return Color.clear
-    }
 
     private func fontSize(for level: Int) -> CGFloat {
         switch level {

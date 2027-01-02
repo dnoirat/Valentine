@@ -652,14 +652,14 @@ private struct ValentineFileRowView: View {
     }
 
     private var rowLabelColor: Color {
-        if isActive && !node.isDirectory {
-            return rowAccentColor
+            if isActive && !node.isDirectory {
+                return .primary
+            }
+            if !node.isDirectory && isExportedDocument {
+                return .secondary
+            }
+            return .primary
         }
-        if !node.isDirectory && isExportedDocument {
-            return .secondary
-        }
-        return .primary
-    }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -789,14 +789,14 @@ private struct ValentineFileRowView: View {
     }
 
     private var backgroundColor: Color {
-        if isActive {
-            return node.isDirectory
-                ? Color.primary.opacity(0.09)
-                : rowAccentColor.opacity(0.11)
+            if isActive {
+                return node.isDirectory
+                    ? Color.primary.opacity(0.14)
+                    : rowAccentColor.opacity(0.38)
+            }
+            if isHovering {
+                return Color.primary.opacity(0.06)
+            }
+            return Color.clear
         }
-        if isHovering {
-            return Color.primary.opacity(0.06)
-        }
-        return Color.clear
-    }
 }

@@ -1051,6 +1051,8 @@ private struct ValentineViewCommands: Commands {
                         Text(mode.label).tag(mode)
                     }
                 }
+                Toggle("Réduire la fatigue visuelle", isOn: $typography.isEyeComfortEnabled)
+                                    .keyboardShortcut("y", modifiers: [.command, .shift])
 
                 Toggle("Barre de balisage flottante", isOn: $typography.isFormattingBarVisible)
                     .keyboardShortcut("b", modifiers: [.command, .option])
