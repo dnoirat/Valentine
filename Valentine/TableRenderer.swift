@@ -614,16 +614,18 @@ enum TableRenderer {
                     paraStyle.lineBreakMode = .byWordWrapping
 
                     let displayAttr: NSMutableAttributedString
-                    if isCellActive {
-                        displayAttr = NSMutableAttributedString(
-                            string: cell.text,
-                            attributes: [
-                                .font: font,
-                                .foregroundColor: textColor,
-                                .paragraphStyle: paraStyle
-                            ]
-                        )
-                    } else {
+                    let trailingPadCount = max(0, (cell.trailingSpacesRange?.length ?? 0) - 1)
+                                        if isCellActive {
+                                            let displayText = cell.text + String(repeating: " ", count: trailingPadCount)
+                                            displayAttr = NSMutableAttributedString(
+                                                string: displayText,
+                                                attributes: [
+                                                    .font: font,
+                                                    .foregroundColor: textColor,
+                                                    .paragraphStyle: paraStyle
+                                                ]
+                                            )
+                                        } else {
                         displayAttr = NSMutableAttributedString(attributedString: cell.renderedAttributedText)
                         let fullRange = NSRange(location: 0, length: displayAttr.length)
                         displayAttr.addAttribute(.paragraphStyle, value: paraStyle, range: fullRange)
@@ -675,8 +677,9 @@ enum TableRenderer {
                         displayAttr.draw(with: drawRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
 
                         if isCaretInCell, let caretLocation {
-                            let localOffset = max(0, min(caretLocation - cell.contentRange.location, nsCellText.length))
-                            let caretRect = wrappedCaretRect(
+                                                    let maxDisplayOffset = nsCellText.length + trailingPadCount
+                                                    let localOffset = max(0, min(caretLocation - cell.contentRange.location, maxDisplayOffset))
+                                                    let caretRect = wrappedCaretRect(
                                 atLocalOffset: localOffset,
                                 helper: helper,
                                 drawRect: drawRect,
@@ -705,7 +708,11 @@ enum TableRenderer {
 
                     let rawCaretOffset: Int
                     if let caretLocation {
-                        rawCaretOffset = max(0, min(caretLocation - cell.contentRange.location, nsCellText.length))
+                        let rawOffset = caretLocation - cell.contentRange.location
+                        let trailingPadCount = max(0, (cell.trailingSpacesRange?.length ?? 0) - 1)
+                        let maxDisplayOffset = nsCellText.length + trailingPadCount
+                        rawCaretOffset = max(0, min(rawOffset, maxDisplayOffset))
+                        
                     } else if let dragFocus = TableRenderer.activeDragFocusLocation,
                               dragFocus >= cell.contentRange.location,
                               dragFocus <= NSMaxRange(cell.contentRange) {
@@ -714,9 +721,13 @@ enum TableRenderer {
                         rawCaretOffset = max(0, min(NSMaxRange(cellSelection) - cell.contentRange.location, nsCellText.length))
                     }
 
-                    let caretOffsetX = rawCaretOffset > 0
-                        ? (nsCellText.substring(to: rawCaretOffset) as NSString).size(withAttributes: rawAttrs).width
+                    let spaceWidth = (" " as NSString).size(withAttributes: rawAttrs).width
+                    let clampedTextOffset = min(rawCaretOffset, nsCellText.length)
+                    let extraSpaces = max(0, rawCaretOffset - nsCellText.length)
+                    let baseOffsetX = clampedTextOffset > 0
+                        ? (nsCellText.substring(to: clampedTextOffset) as NSString).size(withAttributes: rawAttrs).width
                         : 0
+                    let caretOffsetX = baseOffsetX + (CGFloat(extraSpaces) * spaceWidth)
 
                     let scrollX = cellHorizontalScrollOffset(
                         caretOffsetX: caretOffsetX,
