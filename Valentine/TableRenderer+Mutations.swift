@@ -76,6 +76,10 @@ extension TableRenderer {
                 removalRange.length += 1
             }
 
+            let scrollView = textView.enclosingScrollView
+            let clipView = scrollView?.contentView
+            let savedOrigin = clipView?.bounds.origin
+
             guard textView.shouldChangeText(in: removalRange, replacementString: "") else {
                 return false
             }
@@ -83,7 +87,15 @@ extension TableRenderer {
             textView.didChangeText()
 
             let finalCaret = min(removalRange.location, (textView.string as NSString).length)
-            moveCaret(to: finalCaret, in: textView)
+            textView.setSelectedRange(NSRange(location: finalCaret, length: 0))
+
+            if let scrollView, let clipView, let savedOrigin {
+                let maxY = max(-clipView.contentInsets.top, textView.bounds.height - clipView.bounds.height + clipView.contentInsets.bottom)
+                let clampedY = min(max(savedOrigin.y, -clipView.contentInsets.top), maxY)
+                clipView.setBoundsOrigin(NSPoint(x: savedOrigin.x, y: clampedY))
+                scrollView.reflectScrolledClipView(clipView)
+            }
+            textView.needsDisplay = true
             return true
 
         case .insertRowAbove:
@@ -171,6 +183,10 @@ extension TableRenderer {
             columnIndex: targetCol
         )
 
+        let scrollView = textView.enclosingScrollView
+        let clipView = scrollView?.contentView
+        let savedOrigin = clipView?.bounds.origin
+
         guard textView.shouldChangeText(in: table.fullRange, replacementString: serialized) else {
             return false
         }
@@ -178,7 +194,16 @@ extension TableRenderer {
         textView.didChangeText()
 
         let finalCaret = table.fullRange.location + caretOffset
-        moveCaret(to: finalCaret, in: textView)
+        let safeCaret = max(0, min(finalCaret, (textView.string as NSString).length))
+        textView.setSelectedRange(NSRange(location: safeCaret, length: 0))
+
+        if let scrollView, let clipView, let savedOrigin {
+            let maxY = max(-clipView.contentInsets.top, textView.bounds.height - clipView.bounds.height + clipView.contentInsets.bottom)
+            let clampedY = min(max(savedOrigin.y, -clipView.contentInsets.top), maxY)
+            clipView.setBoundsOrigin(NSPoint(x: savedOrigin.x, y: clampedY))
+            scrollView.reflectScrolledClipView(clipView)
+        }
+        textView.needsDisplay = true
         return true
     }
 

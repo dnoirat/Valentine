@@ -9,23 +9,20 @@ enum ValentineFloatingHandlePalette {
     }
 
     static func colors(
-        accent: NSColor,
-        isHovered: Bool,
-        isActive: Bool
-    ) -> Colors {
-        let isHighlighted = isHovered || isActive
-        let surface = ValentinePalette.dynamicNSColor(
-            light: NSColor(srgbRed: 236.0 / 255.0, green: 227.0 / 255.0, blue: 204.0 / 255.0, alpha: 0.96),
-            dark: NSColor(srgbRed: 24.0 / 255.0, green: 73.0 / 255.0, blue: 86.0 / 255.0, alpha: 0.96)
-        )
-        let onAccent = ValentinePalette.backgroundNS
-        if isHighlighted {
-            return Colors(fill: accent, border: accent, icon: onAccent, glassTint: accent)
-        } else {
-            return Colors(fill: surface, border: accent.withAlphaComponent(0.45), icon: accent, glassTint: surface)
+            accent: NSColor,
+            isHovered: Bool,
+            isActive: Bool
+        ) -> Colors {
+            let isHighlighted = isHovered || isActive
+            let surface = ValentinePalette.backgroundNS.withAlphaComponent(0.96)
+            let onAccent = ValentinePalette.backgroundNS
+            if isHighlighted {
+                return Colors(fill: accent, border: accent, icon: onAccent, glassTint: accent)
+            } else {
+                return Colors(fill: surface, border: accent.withAlphaComponent(0.65), icon: accent, glassTint: surface)
+            }
         }
     }
-}
 
 final class ValentineTableCellHandleView: NSView {
     static let handleSize: CGFloat = 20
@@ -84,7 +81,7 @@ final class ValentineTableCellHandleView: NSView {
         }
 
         layer?.cornerRadius = cornerRadius
-        layer?.borderWidth = 0.5
+        layer?.borderWidth = 1.0
         layer?.shadowColor = NSColor.black.cgColor
         layer?.shadowOpacity = 0.12
         layer?.shadowRadius = 2.5
