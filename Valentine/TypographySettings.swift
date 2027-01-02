@@ -207,6 +207,7 @@ struct ValentineTypographySnapshot: Equatable {
     let isSmartEllipsisEnabled: Bool
     let isSmartEmDashEnabled: Bool
     let isHyphenationEnabled: Bool
+    let isEyeComfortEnabled: Bool
 
     private static var isSystemDark: Bool {
         UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
@@ -310,7 +311,8 @@ struct ValentineTypographySnapshot: Equatable {
             isTypographicApostropheEnabled: false,
             isSmartEllipsisEnabled: true,
             isSmartEmDashEnabled: true,
-            isHyphenationEnabled: false
+            isHyphenationEnabled: false,
+            isEyeComfortEnabled: false
         )
     }()
 }
@@ -340,6 +342,7 @@ final class ValentineTypographySettings: ObservableObject {
         static let smartEllipsis = "valentine.typography.smartEllipsis"
         static let smartEmDash = "valentine.typography.smartEmDash"
         static let hyphenation = "valentine.typography.hyphenationEnabled"
+        static let eyeComfort = "valentine.typography.eyeComfort"
     }
 
     @Published var paragraphSpacingPreset: ValentineParagraphSpacingPreset {
@@ -446,6 +449,13 @@ final class ValentineTypographySettings: ObservableObject {
             UserDefaults.standard.set(isHyphenationEnabled, forKey: Keys.hyphenation)
         }
     }
+    
+    @Published var isEyeComfortEnabled: Bool {
+        didSet {
+            cachedSnapshot = nil
+            UserDefaults.standard.set(isEyeComfortEnabled, forKey: Keys.eyeComfort)
+        }
+    }
 
     private init() {
         let defaults = UserDefaults.standard
@@ -505,6 +515,7 @@ final class ValentineTypographySettings: ObservableObject {
             ? defaults.bool(forKey: Keys.smartEmDash)
             : true
         self.isHyphenationEnabled = defaults.bool(forKey: Keys.hyphenation)
+        self.isEyeComfortEnabled = defaults.bool(forKey: Keys.eyeComfort)
 
         themeChangeObserver = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
@@ -593,7 +604,8 @@ final class ValentineTypographySettings: ObservableObject {
             isTypographicApostropheEnabled: isTypographicApostropheEnabled,
             isSmartEllipsisEnabled: isSmartEllipsisEnabled,
             isSmartEmDashEnabled: isSmartEmDashEnabled,
-            isHyphenationEnabled: isHyphenationEnabled
+            isHyphenationEnabled: isHyphenationEnabled,
+            isEyeComfortEnabled: isEyeComfortEnabled,
         )
         cachedSnapshot = built
         return built
@@ -624,6 +636,7 @@ final class ValentineTypographySettings: ObservableObject {
         firstLineIndentPreset = .none
         columnWidthPreset = .sixtyFour
         themeMode = .automatic
+        isEyeComfortEnabled = false
     }
 
     func resetWritingToDefaults() {

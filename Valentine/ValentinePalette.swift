@@ -89,9 +89,17 @@ enum ValentinePalette {
 
     // MARK: - Couleurs fondamentales natives macOS
 
-    // Fond de l'éditeur
-    static let backgroundPair = ColorPair(system: .textBackgroundColor)
-    static var backgroundNS: NSColor { backgroundPair.nsColor }
+    // Fond de l'éditeur (natif pur, ou légèrement adouci pour réduire la fatigue visuelle)
+        static let eyeComfortLightNS = NSColor(srgbRed: 246/255, green: 244/255, blue: 239/255, alpha: 1.0) // #F6F4EF
+    static let eyeComfortDarkNS = NSColor(srgbRed: 43/255, green: 43/255, blue: 46/255, alpha: 1.0) // #2B2B2E
+    
+        static var backgroundPair: ColorPair {
+            if ValentineTypographySettings.shared.isEyeComfortEnabled {
+                return ColorPair(light: eyeComfortLightNS, dark: eyeComfortDarkNS)
+            }
+            return ColorPair(system: .textBackgroundColor)
+        }
+        static var backgroundNS: NSColor { backgroundPair.nsColor }
 
     // Accent système macOS (mis à jour en direct si l'utilisateur change de couleur)
         static var accentNS: NSColor { NSColor.controlAccentColor }
@@ -99,9 +107,17 @@ enum ValentinePalette {
         static var olivettiRed: Color { Color(nsColor: .controlAccentColor) }
         static var linkNS: NSColor { NSColor.controlAccentColor }
     
-    // Texte principal
-    static let textPair = ColorPair(system: .labelColor)
-    static var textNS: NSColor { textPair.nsColor }
+    // Texte principal (natif pur, ou légèrement adouci en mode sombre pour réduire la fatigue visuelle)
+        static let eyeComfortDarkTextNS = NSColor(srgbRed: 224/255, green: 224/255, blue: 228/255, alpha: 1.0) // #E0E0E4
+
+        static var textPair: ColorPair {
+            if ValentineTypographySettings.shared.isEyeComfortEnabled {
+                let nativeLight = ColorPair(system: .labelColor).light
+                return ColorPair(light: nativeLight, dark: eyeComfortDarkTextNS)
+            }
+            return ColorPair(system: .labelColor)
+        }
+        static var textNS: NSColor { textPair.nsColor }
 
     // Encre accentuée alignée sur l'accent système
     static let accentPair = ColorPair(system: .controlAccentColor)

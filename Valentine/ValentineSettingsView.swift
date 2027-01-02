@@ -314,6 +314,7 @@ private struct ValentineGeneralSettingsTab: View {
             && typography.paragraphSpacingPreset == .none
             && typography.columnWidthPreset == .sixtyFour
             && typography.firstLineIndentPreset == .none
+            && !typography.isEyeComfortEnabled
     }
 
     private var spacingIndex: Int {
@@ -423,6 +424,16 @@ private struct ValentineGeneralSettingsTab: View {
                         .buttonStyle(.plain)
                     }
                 }
+                
+                Divider()
+                                    .opacity(0.45)
+
+                                ValentineSettingsToggleRow(
+                                    title: "Réduire la fatigue visuelle",
+                                    subtitle: "Adoucir légèrement la couleur de fond de l’éditeur",
+                                    isOn: $typography.isEyeComfortEnabled,
+                                    accentColor: accentColor
+                                )
                 .padding(.vertical, 2)
                 .animation(tactileSpring, value: typography.themeMode)
             }
@@ -678,6 +689,7 @@ private struct ValentineEditorSettingsTab: View {
                         typography.isFormattingBarVisible = false
                         typography.isRawModeEnabled = false
                         typography.isTaskAutoSortEnabled = false
+                        typography.isEyeComfortEnabled = false
                     }
                 } label: {
                                     HStack(spacing: 5) {
