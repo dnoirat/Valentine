@@ -67,14 +67,14 @@ struct ValentineMarkdownPreviewView: View {
                 --bg: \(ValentinePalette.backgroundHexDark);
                 --text: \(ValentinePalette.textHexDark);
                 --secondary: \(ValentinePalette.secondaryTextHexDark);
-                --accent: \(ValentinePalette.accentHexDark);
+                --accent: \(ValentinePalette.accentHexLight);
                 --border: \(ValentinePalette.borderCSSDark);
                 --surface: \(ValentinePalette.surfaceCSSDark);
                 --code-bg: \(ValentinePalette.surfaceCSSDark);
                 --table-header: \(ValentinePalette.tableHeaderCSSDark);
                 --table-even: \(ValentinePalette.tableEvenRowCSSDark);
                 --mark-bg: \(ValentinePalette.highlightFillCSSDark);
-                --mark-text: \(ValentinePalette.accentHexDark);
+                --mark-text: \(ValentinePalette.highlightTextCSSDark);
                 --h1: \(ValentinePalette.headingHex(for: 1, isDark: true));
                 --h2: \(ValentinePalette.headingHex(for: 2, isDark: true));
                 --h3: \(ValentinePalette.headingHex(for: 3, isDark: true));

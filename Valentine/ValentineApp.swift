@@ -586,7 +586,13 @@ struct ValentineMainView: View {
                 DispatchQueue.main.async {
                     applyWindowAppearance()
                 }
+                
             }
+            .onReceive(
+                            NotificationCenter.default.publisher(for: NSColor.systemColorsDidChangeNotification)
+                        ) { _ in
+                            applyWindowAppearance()
+                        }
     }
 
     private func applyWindowAppearance() {

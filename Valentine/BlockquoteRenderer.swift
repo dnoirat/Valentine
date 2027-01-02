@@ -91,10 +91,9 @@ enum BlockquoteRenderer {
                 guard barRect.intersects(dirtyRect) else { continue }
 
                 let levelColor = ValentinePalette.blockquoteBarNS(forLevel: level + 1)
-                levelColor.withAlphaComponent(0.90).setFill()
+                levelColor.setFill()
                 let path = NSBezierPath(roundedRect: barRect, xRadius: barWidth / 2, yRadius: barWidth / 2)
-                path.fill()
-            }
+                path.fill()            }
         }
     }
 }

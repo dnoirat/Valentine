@@ -782,7 +782,7 @@ enum HeadingRenderer {
                       var badgeRect = Self.badgeRect(for: heading, attributeRange: attrRange, in: textView) else {
                     return
                 }
-                let headingColor = ValentinePalette.headingNS(for: heading.level)
+                let headingColor = NSColor.controlAccentColor
 
                 var verticalOffset: CGFloat = 0
                 var isClippedByUnfoldingParent = false

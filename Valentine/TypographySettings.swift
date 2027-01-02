@@ -521,6 +521,15 @@ final class ValentineTypographySettings: ObservableObject {
         if let themeChangeObserver {
             DistributedNotificationCenter.default().removeObserver(themeChangeObserver)
         }
+        NotificationCenter.default.addObserver(
+                    forName: NSColor.systemColorsDidChangeNotification,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    guard let self else { return }
+                    self.cachedSnapshot = nil
+                    self.objectWillChange.send()
+                }
     }
 
     var fontSize: CGFloat {

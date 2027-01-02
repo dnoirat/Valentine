@@ -1819,8 +1819,7 @@ final class ValentineTextView: NSTextView, QLPreviewPanelDataSource, QLPreviewPa
                 )
                 guard markerRect.insetBy(dx: -3, dy: -3).intersects(dirtyRect) else { return }
 
-                // Rouge Olivetti pour le niveau 1, puis orange, jaune, vert, cyan, bleu Selenized
-                let bulletColor = ValentinePalette.headingNS(for: min(level + 1, 6))
+                let bulletColor = ValentinePalette.listMarkerNS(forLevel: level + 1)
 
                 switch level {
                 case 0:

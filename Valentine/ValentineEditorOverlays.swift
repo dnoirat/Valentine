@@ -140,10 +140,10 @@ struct ValentineEmptyEditorView: View {
                 .ignoresSafeArea()
 
             Text("VALENTINE")
-                .font(Font(snapshot.fontFamily.makeFont(size: 40, weight: .bold)))
-                .tracking(6)
-                .foregroundStyle(ValentinePalette.olivettiRed)
-                .accessibilityLabel("Valentine")
+                            .font(Font(snapshot.fontFamily.makeFont(size: 40, weight: .bold)))
+                            .tracking(6)
+                            .foregroundStyle(Color(nsColor: snapshot.textColor))
+                            .accessibilityLabel("Valentine")
         }
         .preferredColorScheme(snapshot.colorScheme)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
